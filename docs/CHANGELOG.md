@@ -17,6 +17,26 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-04 — earlier accuracy families re-tried: no survivor
+
+- Added opt-in, default-off ports for re-screening: normalized id-Sobolev
+  (`--jacobian-space normalized-id`, `--jacobian-exclude-origin`),
+  charge-Sobolev on FD-checked OSDI charge Jacobians
+  (`--charge-jacobian`, `scripts/prepare_charge_jacobian_data.py`),
+  `--subthresh` on DirectNet, `--lds-mode density`, and
+  `scripts/screen_retry_candidate.py`. Retrained controls reproduce the
+  preserved controls bit-for-bit in 16/16 bundles.
+- All seven arms are rejected or diverge. Subthreshold and µA-band losses
+  cut cold/nominal off-current error to 0.09–0.55 decades, and
+  charge-Sobolev cuts held-out ∂q/∂V error 3–5×, but all fail the derivative
+  and sign vetoes. Normalization anchoring, a near-null change, fails them
+  just as hard, so those vetoes may sit at retrain-noise level.
+- Derivative losses that map labels through the predicted current run away.
+  A row inflates its predicted current (captured: inner 773) to shrink its
+  label. J with the `hypot` repair still overflows in 3/4 bundles. A float32
+  `sinh` overflow in the first id-Sobolev port was fixed separately.
+  See the [report](accuracy/2026-10-04-earlier-family-retry.md).
+
 ### 2026-10-04 — K drain-slope diagnostic: source-task interference
 
 - Added diagnostic `--mask-target-loss` (drops named columns from training

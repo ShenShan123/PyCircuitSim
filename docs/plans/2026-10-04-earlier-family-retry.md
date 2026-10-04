@@ -1,6 +1,6 @@
 # Re-trying the earlier NN accuracy families
 
-Status: **running (2026-10-04)**. E5 and E7 rejected; E1/E1b re-running after a port fix.
+Status: **closed (2026-10-04)**. No survivor; see the [report](../accuracy/2026-10-04-earlier-family-retry.md).
 
 This campaign re-tries, on the current full-terminal stack, the families that
 the [accuracy plan](2026-10-01-nn-accuracy-improvement.md#earlier-families-priors-not-qualification-evidence)
@@ -50,6 +50,27 @@ failure, is retracted. E1b was registered on that wrong explanation; it
 still runs as registered and tests whether origin rows matter to S10.
 Both re-run at the fixing commit against O″, an O control retrained there.
 
+**Second capture (after the float64 fix): the objective runs away.** E1 at
+`2c59075` failed again in TSMC5 PMOS and TSMC12 PMOS (epochs 3–5) and E1b in
+TSMC5 PMOS. The TSMC12 PMOS capture has one derivative row at i_d output
+219.7 (inner 773). That overflows even float64 `sinh`, and a fully float64
+network also gives NaN gradients. So the float32 fix removed a real
+precision fault but only delayed the failure. Likely mechanism: S10 maps
+the label into normalized units with the *predicted* current, so
+inflating a row's predicted current shrinks its label. The captured
+objective (39.5 × λ = 0.8) dwarfs the value MAE (~0.01). J (E6) builds its
+physical slope from the same predicted factor and runs away the same way.
+This is a property of the ported objective, not of the port. A target-current
+factor would remove that direction, but it is a new mechanism and is not
+run here.
+
+**E4 provenance error (mine).** The first E4 run recorded
+`training_dirty=True`: I edited this tracked plan after launching it, before
+the trainer read `git status` at its loop start. Its code was `a058120`
+unchanged, but the screen correctly refused it. It is kept as
+`checkpoints/E4_dirty_a058120` and is not evidence. E4 re-runs from a
+separate clean worktree pinned at `a058120`, matching O′.
+
 E1b and E4 train at a later commit than the first batch, so each is screened
 against O′, an O control retrained at that commit. O′ must reproduce O
 bit-for-bit.
@@ -85,12 +106,39 @@ relative tolerance became 5e-3.
 - Cycle 5 (0.1 V LEVEL=75 Newton cap) is already the solver default for
   full-terminal NN devices, so every current measurement includes it.
 
+## Outcomes so far
+
+Controls: retrained C, O, O′ and O″ equal the preserved C and O controls
+bit-for-bit in 4/4 bundles each, so the opt-in code leaves the default path
+unchanged. Screens: `results/retry/screen/<arm>/`; summaries
+`results/retry/summary_<arm>.json`.
+
+| Arm | Screen | Derivative groups breached (of 36) | New negative gds | Hot drain p95 × control | Registered readout |
+|---|---|---|---|---|---|
+| E2 | REJECTED 4/4 | 35–36 | 651–1,354 | 0.75–2.08 | **met 4/4**: cold/nominal off-current median 0.53–1.20 → 0.09–0.42 decades |
+| E3 | REJECTED 4/4 | 36 | 1,029–1,557 | 0.62–1.35 | **met 4/4**: 0.53–1.20 → 0.14–0.55 decades |
+| E4 (clean, `a058120`) | REJECTED 4/4 | 35–36 | 389–450 | 0.89–1.53 | **met 4/4**: held-out ∂q/∂V p95 2.9–4.7× lower |
+| E5 | REJECTED 4/4 | 34–36 | 443–580 | 0.94–1.51 | none |
+| E7 | REJECTED 4/4 | 34–36 | 751–941 | 0.63–1.21 | none |
+| E6 | ERROR 3/4, REJECTED 1/4 | 34 (TSMC12 NMOS) | 1–12 per group | — | not met: forward overflow (`non-finite physical current-Jacobian loss`) at epochs 50–60 in TSMC5 NMOS/PMOS and TSMC12 PMOS; the `hypot` repair does not stabilize J. TSMC12 NMOS completed and fails the J screen (64 reasons) |
+| E1 (`2c59075`) | ERROR 3/4, REJECTED 1/4 | 34 (TSMC5 NMOS) | 396 | 1.43 | not met (3/4 ERROR: non-finite-gradient guard at epochs 3–60). In the one completed bundle the median drain-gds p95 ratio is 0.49 |
+| E1b (`2c59075`) | ERROR 3/4, REJECTED 1/4 | 34 (TSMC5 NMOS) | 413 | 1.47 | not met (3/4 ERROR at epochs 20–50); completed bundle 0.68 |
+
+**Caveat on the derivative guards.** E5 only replaces O's fitted
+normalization with C's, a near-null change, yet breaches 34–36 of 36
+derivative groups with 443–580 new negative gds. Without a seed spread
+(still an open prerequisite of the accuracy plan) the 1.02× derivative
+guards may reject any retrain-level perturbation, so these rejections do
+not separate mechanisms from retraining noise. No rule was changed.
+
 ## Progress
 
 - [x] Opt-in code and tests (E1, E2/E3 on DirectNet, E4 loss and labels, E7); 1,452 collected tests pass, none skipped (`e091cd3`)
 - [x] Batch 1 at `e091cd3`: C, O, E1–E3, E5–E7 launched; E1 ERROR 4/4
 - [x] E1b and the charge-label rule (`a058120`; 1,458 tests pass); charge sidecars published for all four bundles (28–30k supervised rows each)
 - [x] Batch 2 at `a058120`: O′, E1b, E4 launched
-- [ ] Control reproduction and rejection screens (`results/retry/post_training.py`)
-- [ ] Origin, Miller and pilot gates for survivors
-- [ ] Report in `docs/accuracy/`
+- [x] Batch 3 at `2c59075` (float64 factor fix): O″, E1, E1b
+- [x] E4 re-run from a clean worktree pinned at `a058120` (first run recorded a dirty tree)
+- [x] Control reproduction (16/16 bit-identical) and rejection screens (`results/retry/post_training.py`)
+- [x] Origin, Miller and pilot gates: none run, no survivor
+- [x] [Report](../accuracy/2026-10-04-earlier-family-retry.md)

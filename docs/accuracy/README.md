@@ -38,6 +38,9 @@ records the last revision that holds them.
 - [KCL-closure screen](2026-10-04-kcl-closure-screen.md): four learned
   currents with weighted KCL projection; rejected in all four bundles on
   drain-slope vetoes.
+- [Earlier-family re-try](2026-10-04-earlier-family-retry.md): id-Sobolev,
+  subthreshold, µA-band, charge-Sobolev, anchoring, Hermite/J and LDS on the
+  full-terminal stack; no survivor, derivative arms mostly diverge.
 
 ## Clean scoreboard
 
