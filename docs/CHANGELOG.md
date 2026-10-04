@@ -17,6 +17,19 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-03 — next-cycle accuracy experiment infrastructure
+
+- Implemented opt-in DirectNet physical current-Jacobian supervision and
+  train-only worst-group value loss, retaining six surfaces and analytic
+  source closure. Default training and runtime behavior remain unchanged.
+- Added independently checked derivative sidecars, native NGSPICE value
+  calibration, and within-bin geometry preparation. Frozen splits, full
+  reference-card identity and source checks prevent mixed-label experiments.
+- Added fixed update budgets and checksum-bound control normalization for
+  coverage ablations. The [execution plan](plans/2026-10-01-nn-accuracy-improvement.md#execution-checkpoints)
+  records validation, prerequisite failures and conditional experiments.
+  These changes do not establish new accuracy or promote checkpoints.
+
 ### V7.7.7 — geometry-correct reference modelcards
 
 - Started the [NN accuracy plan](plans/2026-10-01-nn-accuracy-improvement.md).

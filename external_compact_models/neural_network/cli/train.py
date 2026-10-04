@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 from pathlib import Path
 
@@ -108,6 +109,19 @@ def _make_save_prefix(args: argparse.Namespace) -> str:
 
 
 def _run(args: argparse.Namespace) -> None:
+    experiments = (args.current_jacobian is not None or args.lam_current_jacobian != 0
+                   or args.lam_worst_group != 0 or args.worst_group_floors is not None
+                   or args.steps_per_epoch is not None or args.normalization_from is not None)
+    if experiments and args.model != "direct":
+        raise SystemExit("J/W and fixed-update experiments currently require --model direct")
+    floors = None
+    if args.worst_group_floors is not None:
+        try:
+            floors = [float(value) for value in args.worst_group_floors.split(",")]
+        except ValueError as exc:
+            raise SystemExit("--worst-group-floors requires six positive numbers") from exc
+        if len(floors) != 6 or any(not math.isfinite(value) or value <= 0 for value in floors):
+            raise SystemExit("--worst-group-floors requires six finite positive numbers")
     data_path = _resolve_data_path(args)
     if not data_path.exists():
         raise SystemExit(f"Dataset not found: {data_path}")
@@ -192,6 +206,16 @@ def _run(args: argparse.Namespace) -> None:
     if args.model == "direct":
         train_directnet(
             str(data_path), config=DirectNetConfig(**preset), **common,
+            current_jacobian=args.current_jacobian,
+            lam_current_jacobian=args.lam_current_jacobian,
+            jacobian_batch_size=args.jacobian_batch_size,
+            jacobian_loss_cap=args.jacobian_loss_cap,
+            lam_worst_group=args.lam_worst_group,
+            worst_group_floors=floors,
+            worst_group_min_count=args.worst_group_min_count,
+            worst_group_weight_cap=args.worst_group_weight_cap,
+            steps_per_epoch=args.steps_per_epoch,
+            normalization_from=args.normalization_from,
         )
         return
     train_transformer(

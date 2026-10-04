@@ -18,7 +18,9 @@ from neural_network.data.contracts import (
     CANONICAL_SAFETY_REJECTION_REASONS,
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
 )
-from neural_network.data.normalize import _NormalizerBase, normalizer_for
+from neural_network.data.normalize import (
+    NormStats, _NormalizerBase, _build_combined_input, normalizer_for, normalizer_from_stats,
+)
 from neural_network.data.sampling import (
     grouped_split_indices,
     persisted_split_indices,
@@ -262,6 +264,7 @@ def load_and_split_bsimar(
     split_mode: str = "combo",
     training_overlay_classes: Optional[Set[str]] = None,
     id_asinh_scale: Optional[float] = None,
+    normalization_from: Optional[str] = None,
 ) -> Tuple[MOSFETDataset, MOSFETDataset, MOSFETDataset, _NormalizerBase]:
     """Load, validate, split, and normalize a six-surface dataset.
 
@@ -436,6 +439,26 @@ def load_and_split_bsimar(
         inputs[train_idx], geometry[train_idx], outputs[train_idx],
         output_columns=declared_columns,
     )
+    if normalization_from is not None:
+        if id_asinh_scale is not None:
+            raise ValueError("frozen normalization cannot be combined with a changed drain scale")
+        stats = NormStats.load(normalization_from)
+        if stats.mode != norm_mode or stats.output_columns != declared_columns:
+            raise ValueError("frozen normalization does not match the dataset contract")
+        for name, width in (("input_mean", 7), ("input_std", 7), ("input_min", 7),
+                            ("input_max", 7), ("output_mean", 6), ("output_std", 6),
+                            ("asinh_scale", 6)):
+            array = np.asarray(getattr(stats, name))
+            if array.shape != (width,) or not np.isfinite(array).all():
+                raise ValueError(f"invalid frozen normalization {name}")
+            if name in ("input_std", "output_std", "asinh_scale") and np.any(array <= 0):
+                raise ValueError(f"non-positive frozen normalization {name}")
+        combined = _build_combined_input(inputs[train_idx], geometry[train_idx])
+        if (np.any(stats.input_min > stats.input_max)
+                or np.any(combined.min(axis=0) < stats.input_min)
+                or np.any(combined.max(axis=0) > stats.input_max)):
+            raise ValueError("coverage rows would widen the frozen normalization support")
+        normalizer = normalizer_from_stats(stats)
     if id_asinh_scale is not None:
         if (norm_mode != "asinh" or not np.isfinite(id_asinh_scale)
                 or id_asinh_scale <= 0.0):

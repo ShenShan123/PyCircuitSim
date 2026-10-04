@@ -1,0 +1,109 @@
+"""Physical, source-relative current derivatives for the opt-in J experiment."""
+
+from __future__ import annotations
+
+import numpy as np
+import torch
+from torch import nn
+
+from neural_network.data.contracts import FULL_TERMINAL_OUTPUT_COLUMN_ORDER
+from neural_network.data.normalize import NormStats
+
+
+class CurrentJacobianLoss(nn.Module):
+    """Compare autograd terminal matrices in A/V, ordered D/G/S/B.
+
+    Derivatives pass through the predicted inverse asinh transform. The source
+    row and column follow closure, matching the runtime's source-relative
+    frame; the unused absolute source input is never treated as a fourth bias.
+    """
+
+    def __init__(self, stats: NormStats, scales: np.ndarray, cap: float = 10.0) -> None:
+        super().__init__()
+        if (stats.mode != "asinh" or stats.asinh_scale is None
+                or list(stats.output_columns or FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
+                != list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)):
+            raise ValueError("current Jacobian loss requires canonical six-surface asinh stats")
+        scales = np.asarray(scales, dtype=np.float64)
+        if scales.shape != (4, 4) or not np.isfinite(scales).all() or (scales <= 0).any():
+            raise ValueError("Jacobian scales must be finite positive 4x4 A/V values")
+        if not np.isfinite(cap) or cap <= 0:
+            raise ValueError("Jacobian loss cap must be finite and positive")
+        self.cap = float(cap)
+        for name, value in (
+            ("input_std", stats.input_std[:4]),
+            ("output_std", stats.output_std[:3]),
+            ("output_mean", stats.output_mean[:3]),
+            ("asinh_scale", stats.asinh_scale[:3]),
+            ("scales", scales),
+        ):
+            array = np.asarray(value, dtype=np.float64)
+            if not np.isfinite(array).all():
+                raise ValueError(f"non-finite normalization: {name}")
+            if name in ("input_std", "output_std", "asinh_scale") and (array <= 0).any():
+                raise ValueError(f"non-positive normalization: {name}")
+            self.register_buffer(name, torch.as_tensor(array.copy()))
+
+    def matrix(
+        self, prediction: torch.Tensor, inputs: torch.Tensor, *, create_graph: bool = True,
+    ) -> torch.Tensor:
+        """Return the full physical Jacobian of a row-independent model."""
+        if prediction.ndim != 2 or prediction.shape[1] != 6 or inputs.shape[1] != 7:
+            raise ValueError("expected six model outputs and seven normalized inputs")
+        physical = torch.sinh(prediction[:, :3].double() * self.output_std + self.output_mean)
+        physical = physical * self.asinh_scale
+        independent = []
+        for column in range(3):
+            gradient = torch.autograd.grad(
+                physical[:, column].sum(), inputs, create_graph=create_graph,
+                retain_graph=True,
+            )[0][:, :4].double() / self.input_std
+            drain, gate, bulk = gradient[:, 0], gradient[:, 1], gradient[:, 3]
+            independent.append(torch.stack((drain, gate, -(drain + gate + bulk), bulk), dim=1))
+        drain, gate, bulk = independent
+        return torch.stack((drain, gate, -(drain + gate + bulk), bulk), dim=1)
+
+    def forward(
+        self, prediction: torch.Tensor, inputs: torch.Tensor, target: torch.Tensor,
+    ) -> torch.Tensor:
+        matrix = self.matrix(prediction, inputs)
+        if target.shape != matrix.shape or not torch.isfinite(target).all():
+            raise ValueError("current-Jacobian target is invalid")
+        error = (matrix - target).abs() / self.scales
+        if not torch.isfinite(error).all():
+            raise FloatingPointError("non-finite physical current-Jacobian loss")
+        # Smooth saturation bounds influence without a zero-gradient hard clip.
+        return (self.cap * (error / (self.cap + error))).mean()
+
+
+class SparseJacobianObjective:
+    """Cycle frozen supervised rows without changing the value-loader RNG.
+
+    A separate deterministic pass disables embedding dropout to differentiate
+    the deployed function. No extra optimizer steps or value samples are added.
+    """
+
+    def __init__(
+        self, inputs: torch.Tensor, codes: torch.Tensor, target: torch.Tensor,
+        criterion: CurrentJacobianLoss, coefficient: float, batch_size: int,
+    ) -> None:
+        if len(inputs) == 0 or len(inputs) != len(codes) or len(inputs) != len(target):
+            raise ValueError("Jacobian supervision requires aligned nonempty training rows")
+        if not np.isfinite(coefficient) or coefficient <= 0 or batch_size < 1:
+            raise ValueError("Jacobian coefficient and batch size must be positive")
+        self.inputs, self.codes, self.target = inputs, codes, target
+        self.criterion = criterion
+        self.coefficient, self.batch_size = float(coefficient), int(batch_size)
+        self.offset = 0
+
+    def __call__(self, model: nn.Module) -> torch.Tensor:
+        index = (torch.arange(self.batch_size, device=self.inputs.device) + self.offset) % len(self.inputs)
+        self.offset = (self.offset + self.batch_size) % len(self.inputs)
+        inputs = self.inputs[index].detach().requires_grad_(True)
+        training = model.training
+        try:
+            model.eval()
+            prediction = model(inputs, tech_codes=self.codes[index])
+            return self.coefficient * self.criterion(prediction, inputs, self.target[index])
+        finally:
+            model.train(training)

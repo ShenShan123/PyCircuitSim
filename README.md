@@ -277,6 +277,9 @@ prefixed with `train-` on `flow`:
 | Precision and repeatability | `--amp`, `--cuda` (physical GPU 0), `--seed`; use `--gpus` for an explicit GPU list |
 | Experimental drain transform | `--id-asinh-scale` sets a positive constant in amperes, refits only the training-partition drain mean/std, and requires training from scratch |
 | Schedule/selection experiments | `--cosine-epochs` separates the cosine horizon from the run budget (horizon ≥ budget); `--save-epoch-snapshots` retains checksum-indexed snapshots for validation-only selection |
+| Current-Jacobian experiment (DirectNet) | `--current-jacobian` reads a validated sidecar; `--lam-current-jacobian`, `--jacobian-batch-size`, `--jacobian-loss-cap` configure physical derivative supervision |
+| Worst-group experiment (DirectNet) | `--lam-worst-group`, `--worst-group-floors` (six comma-separated calibrated A/A/A/C/C/C floors), `--worst-group-min-count`, `--worst-group-weight-cap` |
+| Coverage controls (DirectNet) | `--steps-per-epoch` fixes update count; `--normalization-from` reuses a complete control bundle's `_norm.npz` without widening support |
 | Technology embeddings | `--num-tech-codes`, `--p-unknown` |
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
 | Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
@@ -286,6 +289,55 @@ prefixed with `train-` on `flow`:
 The existing base loss is class-weighted BNI-MAE; BSIM-AR additionally supports
 the subthreshold auxiliary term. These flags select the implemented losses
 and strategies. They do not introduce a new numerical loss implementation.
+
+The opt-in J/W experiments add separate physical-space losses. J uses the
+derivatives of predicted physical currents and preserves analytic source
+closure; W amplifies errors in eligible temperature/terminal/bias/PDK-bin
+groups using train-only scales. Both currently require DirectNet, training
+from scratch, combo splits and AMP off. J and W cannot be combined in the
+same first-screen run. All defaults retain the existing value-only objective.
+
+Prepare J labels from a frozen origin dataset after committing source and
+calibrating the absolute conductance floor against NGSPICE:
+
+```bash
+python scripts/prepare_current_jacobian_data.py \
+  --parent results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
+  --output results/next_nn/labels/tsmc5_nmos.npz \
+  --tech tsmc5 --device nmos --per-stratum 8 \
+  --conductance-floor "${J_G_FLOOR:?Set the independently calibrated A/V floor}"
+
+python main.py train --run-dir results/next_nn/j --tech tsmc5 --device nmos \
+  --model direct --size medium --gpus 0 \
+  --data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
+  --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
+  --lam-current-jacobian 0.01 --jacobian-batch-size 128 --dry-run
+```
+
+The coefficient above illustrates CLI wiring; register calibrated experiment
+settings before training. A coefficient of zero validates and records the
+same sidecar for the matched value-only control. Preparation checks physical
+matrices against NGSPICE AC and two DC step sizes. Singular condensation,
+changed parent data, changed partitions and unvalidated labels fail closed.
+`--diagnostic --diagnostic-groups 1` permits a small dirty-source preparation
+check but never produces a training-ready marker.
+
+Preview eligible geometry additions without generating labels:
+
+```bash
+python scripts/prepare_bin_coverage_data.py \
+  --parent results/nn_accuracy_20261001/pilot/data/control/tsmc5_dnf_nmos.npz \
+  --output-root results/next_nn/coverage/tsmc5_nmos \
+  --tech tsmc5 --device nmos --rows-per-group 64 --dry-run
+```
+
+The geometry arm adds only absent NFIN=5/10 groups with a same-bin training
+donor; existing held-out groups and all original rows retain their partitions.
+Use the matched control's complete normalization bundle and the same
+`--steps-per-epoch`, epochs and patience for both arms. New labels require a
+clean committed source; `--diagnostic` writes no training-ready marker.
+The [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
+owns execution status, calibration prerequisites and advancement decisions.
 
 | Recipe | Strategy |
 |---|---|

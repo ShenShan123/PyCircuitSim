@@ -229,6 +229,20 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="Cosine horizon; must cover the requested epoch budget")
     parser.add_argument("--save-epoch-snapshots", action="store_true",
                         help="Retain EMA/model snapshots for validation-only selection experiments")
+    parser.add_argument("--current-jacobian", type=str,
+                        help="Validated current-Jacobian sidecar for the DirectNet J experiment")
+    parser.add_argument("--lam-current-jacobian", type=float, default=0.0)
+    parser.add_argument("--jacobian-batch-size", type=int, default=128)
+    parser.add_argument("--jacobian-loss-cap", type=float, default=10.0)
+    parser.add_argument("--lam-worst-group", type=float, default=0.0)
+    parser.add_argument("--worst-group-floors", type=str,
+                        help="Six calibrated physical floors: Id,Ig,Ib (A),Qd,Qg,Qb (C)")
+    parser.add_argument("--worst-group-min-count", type=int, default=64)
+    parser.add_argument("--worst-group-weight-cap", type=float, default=4.0)
+    parser.add_argument("--steps-per-epoch", type=int,
+                        help="DirectNet fixed update budget per epoch; at most one full data pass")
+    parser.add_argument("--normalization-from", type=str,
+                        help="Freeze a complete DirectNet control bundle's _norm.npz for coverage arms")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

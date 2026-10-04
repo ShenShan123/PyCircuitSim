@@ -1,8 +1,9 @@
 # Improving NN compact model accuracy
 
 Status: **V7.7.7 registered screening cycle complete; candidates rejected**,
-revision 6 (2026-10-03). The longer-term conditional roadmap below is not
-claimed as fully executed. Targets are
+revision 8 (2026-10-03). Next-cycle implementation is in progress; no new
+training result or promotion is claimed.
+The longer-term conditional roadmap below is not claimed as fully executed. Targets are
 DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Review round 1 ran three
 diagnostic retrains and read-only probes ([findings](#review-round-1-findings)).
 Those reviews changed no model, runtime, or published result. Execution now
@@ -21,20 +22,209 @@ near 0.11 pA, round 2's dead band sits in a sampling gap, the reference-bin
 defect scores the NN against parameters its labels never used, and hot gate
 current is a whole-surface regime. It ran no training.
 
-Order of work:
+Next order: validate derivative labels → screen J → independently screen W
+and B → consider H or T only when their diagnostic trigger is met → replicate
+survivors → untouched confirmation → five-technology qualification.
+The [next-cycle proposals](#next-cycle-contributions) supersede the earlier
+leakage-first ordering. Existing phase sections retain implementation detail
+and historical registrations. Each arm changes one mechanism against a
+same-commit, same-GPU control; failed O/N/R/S arms remain rejected.
 
-1. Repair reference, split and metric prerequisites. Build the failure
-   ledger, then decide from it whether leakage stays the first model target.
-2. Measure seed spread.
-3. Close the drain-origin sampling gap, then improve leakage without losing
-   origin conductance.
-4. Fix the training schedule, then checkpoint selection.
-5. Close geometry and temperature coverage gaps.
+## Next-cycle contributions
 
-Derivative supervision, the BSIM-AR strategy comparison and convergence work
-are conditional and run later. Retraining and dataset regeneration are in
-scope. Each arm makes one change against a control trained from the same
-commit on the same GPU architecture.
+### Execution checkpoints
+
+- [x] Read the complete V7.7.7 comparisons and inspect the trainer, frozen
+  splits, physical normalization and available pilot artifacts.
+- [ ] Audit the archived derivative arms and validate strict current-Jacobian
+  labels against NGSPICE before registering J training.
+- [x] Implement opt-in J/W objectives, CLI wiring, lineage and focused tests;
+  prove the disabled path preserves the existing training contract.
+- [ ] Prepare B geometry/temperature coverage under frozen partitions and
+  record reference-audit limits.
+- [ ] Register numerical budgets/floors, then execute eligible matched screens
+  in isolated directories; record each rejection or surviving candidate.
+- [ ] Run replication/confirmation only for survivors. H/T remain conditional
+  on their stated diagnostics; published checkpoints remain preserved.
+
+Archive audit: `92ad844:scripts/finetune_active_hermite.py` warm-started weights,
+matched normalized derivatives using true-current transform factors, and
+projected conflicting gradients. J instead starts from scratch, differentiates
+predicted physical currents and adds signed-origin coverage. Broad geometry
+coverage and value guards are retained protections, not new contributions.
+The evaluator can silently return an external-only Jacobian on singular
+condensation; the new label path must reject that case.
+
+Implementation checkpoint: J/W CLI and trainer paths are wired, including
+lineage, fixed update budgets and frozen control normalization. The collected
+suite passed 1,285 tests with no skips before the final provenance hardening;
+focused checks continue after those edits. No scientific candidate was trained.
+
+Reference checks: 56 nominal/cold/hot J probes agree with NGSPICE AC and two
+DC step sizes. Raw Schur closure roundoff reaches 2.41e-13 S; subsequent
+cold-group diagnostics use an explicit 1e-12 S floor, with no training marker.
+The [W value audit](../../results/nn_accuracy_next_cycle/w_reference_audit/report.json)
+completed 144/144 independent readbacks. Observed agreement does not calibrate
+every training stratum; W floors remain unregistered.
+
+B source check: the four-row OSDI smoke exercised append/split behavior, but
+the [card audit](../../results/nn_accuracy_20261003_next/bin_coverage_smoke/card_identity_review.json)
+found missing archived C cards and different current hashes. It is not
+canonical label evidence. One original card has since been recovered with an
+exact checksum match; remaining donors still require verification. B now
+requires exact donor-card identity and full same-bin parameter equality. Temperature B
+still requires the independent PDK fidelity audit. H/T triggers remain unmet.
+
+**J launch registration.** Prepare all four pilot O datasets at eight rows per
+existing geometry/bias stratum, sampling seed 42. Use a 1e-12 S extraction
+floor, 1% relative reference tolerance and DC steps 10/5 µV. Independently
+check every selected stratum; a failed reference stops label publication.
+This floor bounds the observed extraction roundoff, not model error.
+
+After all four label bundles validate, compare coefficient 0.01 with a
+same-sidecar coefficient-zero control: DirectNet medium, seed 42, 200 epochs,
+patience 201, batch 2048, LR 0.001, cosine horizon 200, EMA 0.999, AMP off,
+128 derivative rows per optimizer step, loss cap 10. Keep full identical
+value passes and normalized-validation checkpoint selection. No coefficient
+search or warm start. Pin each polarity's pair to the same A100 UUID; record
+the actual optimizer count and GPU time. Reject on derivative/value screens
+before opening the full circuit pilot. C remains an additional regression
+baseline. W/B numerical registrations remain pending their prerequisites.
+
+**Working hypothesis.** The complete
+[medium and large testcase comparisons](../accuracy/2026-10-03-v777-model-experiments.md#complete-testcase-inventory)
+point to local slope accuracy, worst-group errors and preservation of physical
+operating points as the next targets. Better aggregate current accuracy alone
+did not satisfy those requirements. These are proposed experiments, not new
+accuracy claims.
+
+| Priority / arm | Proposed contribution | Evidence motivating it | Decisive check |
+|---|---|---|---|
+| 1 / J | Train physical current values and their voltage Jacobian together. | N fits one hot origin current within 1% while reversing gds; device-derivative errors worsen in both technologies. | Improve held-out slopes and natural-bias Miller AC without losing cascode/beta-multiplier solves. |
+| 2 / W | Add a bounded worst-group term to the existing value loss. | N improves cold leakage but worsens the hot TSMC5 NMOS p95; S finds no better eligible snapshot. | Improve the worst temperature/terminal tail without new sign errors or SRAM losses. |
+| 2 / B | Add coverage inside each PDK bin and around the audited temperature transition. | R regresses TSMC12 NFIN=10; N fails at hot interpolated geometry. | Improve unseen within-bin geometries and temperatures, with frozen original partitions. |
+| 3 / H | Separate current and charge networks under a matched parameter budget. | N improves drain DC while TSMC12 capacitance and switch-cap errors increase. Shared-feature interference is a hypothesis. | Preserve charge derivatives and droop while improving current accuracy. |
+| 3 / T | Factor the drain surface into a learned zero-drain value and a voltage-dependent increment. | Scalar normalization trades leakage resolution against origin slope demand. | Improve leakage and signed-origin slopes together, including hot leakage. |
+
+### J — Derivative accuracy without independent derivative heads
+
+Use the frozen O data with the original normalization and a fresh value-only
+O control; retain C as the baseline for regression vetoes. Add a stratified,
+checksum-bound current-Jacobian sidecar for training groups: signed drain-origin,
+reverse, weak and on-state biases across both polarities, temperatures and legal bins.
+Use condensed OSDI terminal matrices; independently validate signs, units and
+internal-node condensation against NGSPICE AC and multi-step DC differences.
+Reject unresolved or fallback labels under the [Phase 5 rules](#phase-5-derivatives-conditional-on-attribution-at-matched-bias).
+
+Train from scratch with the existing six value surfaces plus a bounded loss
+on their **physical-unit autograd derivatives**. Include drain, gate and bulk
+current rows; derive the source row by closure. Keep all six value losses and
+charge-tail vetoes. Fix per-entry scales from training labels and calibrated
+reference resolution; do not divide by a near-zero derivative. Retain broad
+bias coverage rather than fitting only the inspected failing point.
+
+This revisits [previously rejected derivative work](#what-previous-work-establishes),
+so retain the archive audit above. The differences are signed-origin coverage,
+from-scratch training, physical-output derivatives and independently calibrated
+labels. Corrected circuit references improve attribution, not the existing
+training labels. Run a value-only control on exactly the same rows
+and optimizer updates. If those differences do not distinguish the old failed
+arm, do not repeat it. Freeze the coefficient search and validation rule before
+training; circuit scores never select coefficients or epochs.
+
+Derivative targets are an established method
+([Sobolev training](https://arxiv.org/abs/1706.04859)); the contribution here is
+testing whether this constrained implementation preserves circuit behavior.
+Do not impose global positive gds: penalize sign reversals only where the
+reference slope is resolved and positive. Charge-Jacobian supervision remains
+a separate arm requiring an attributed charge defect.
+
+### W — Protect difficult groups during training
+
+On unchanged C data, add a capped worst-group penalty to the base value loss.
+Define groups before training by temperature, terminal, current regime and
+PDK bin; normalize their errors using train-only scales and measured floors.
+Use the existing [low-current resolution policy](../accuracy/methodology.md#low-current-diagnostic-resolution).
+Keep optimizer updates, sampling and checkpoint selection fixed so this tests
+the objective alone. Freeze minimum group counts and weight caps to avoid
+letting sparse or quantized labels dominate.
+
+Evaluate both median and p95/p99 errors in every group, including derived
+source current on the terminal scale. Worst-group training can still overfit;
+held-out groups decide whether it helps
+([group-robust training](https://arxiv.org/abs/1911.08731)). This arm tests whether
+training produces eligible checkpoints that S could not find; it does not
+relax S's guards or revive inert LDS weights.
+
+### B — Coverage that respects modelcard boundaries
+
+Split this into independent geometry and temperature arms using the
+[Phase 4 partition contract](#phase-4-coverage). Add within-bin NFIN levels;
+never interpolate labels across parameter-bin boundaries. Keep untrained
+integer levels and lengths for confirmation. Audit card fidelity first, then
+sample the hot-current transition more densely with NGSPICE; reserve distinct
+intermediate temperatures for confirmation. Neither arm widens voltage support.
+An existing held-out group stays held out even if its geometry is a proposed
+addition; add training rows only in eligible groups and report that limit.
+
+Freeze an equal-update replay schedule for control and added-data arms and
+report label cost separately. If added geometry coverage still leaves errors
+localized at bin boundaries, consider an explicit bin identifier as a later,
+separate architecture/runtime arm. Do not assume linear per-fin scaling.
+
+### H and T — Conditional representation changes
+
+**H:** first measure current-versus-charge gradient conflict on training
+batches and charge errors at matched NGSPICE biases. The current DirectNet
+uses one shared MLP for all six outputs; the testcase changes alone do not
+prove interference. If supported, compare independent three-current and
+three-charge networks against a shared network with the same total parameter
+budget, data, transforms and update count. Keep six exported surfaces and
+analytic source closure. Record CPU Jacobian cost; do not add charge losses
+in the same ablation. Natural-operating-point AC and transient checks remain
+necessary even if matched-bias charge accuracy improves.
+
+**T:** test `Id = I0(Vgs,Vbs,geometry,T) + Vds * H(Vgs,Vds,Vbs,geometry,T)`
+as an explicitly versioned runtime representation. Learn I0 from OSDI
+zero-drain labels; do not force terminal current to zero or assume oddness
+when gate/body leakage is present. H is a signed secant surface, not a
+globally positive conductance. Calibrate subtraction/division error before
+forming its labels near Vds=0; use validated derivative limits where resolved
+and exclude unresolved quotients. Differentiate the complete expression,
+including `Vds * dH/dVds`. Keep Ig/Ib and charges, four-terminal closure and
+the source-relative frame. Open T only if J/W leave the leakage–slope conflict;
+N's failure does not prove every scalar scale impossible.
+
+### Bounded execution and advancement
+
+- Begin with DirectNet medium, TSMC5/12, both polarities, seed 42. Preserve C
+  as the baseline; O/N are diagnostic challengers, never promoted controls.
+  Pin hardware, splits, transforms, selection and numerical settings. Use a
+  new isolated result/checkpoint root for each arm.
+- Freeze a launch manifest with coefficient candidates, label counts, update
+  budget, floors and stop rules. These quantities remain unregistered here;
+  calibrate them before execution. New losses and representations are not
+  existing CLI options.
+- Screen signed-origin/full-terminal derivatives and tails first. Survivors
+  run the complete existing 92-job/366-row pilot inventory, plus separately
+  reported new coverage diagnostics. Reject any lost convergence against either
+  the matched control or preserved baseline, new qualification failure,
+  unresolved tail regression or broken closure.
+  Require a predeclared target improvement; aggregate recoveries cannot offset
+  losses. Apply the [acceptance criteria](#experiment-order-and-acceptance).
+- Retain cascode/beta-multiplier bias, differential gain, Miller AC, LDO
+  regulation, SRAM states, ring period and switch-cap droop as distinct
+  checks. Use circuit-relevant absolute errors alongside near-flat NRMSE.
+  Keep LEVEL=72-reproduced NAND/NOR startup discrepancies in a separate
+  attribution track, with their denominator slots intact.
+- Treat all inspected V7.7.7 rows as development evidence. Keep simple-v2
+  trajectories out of gradient training and checkpoint selection. Reserve new
+  confirmation geometries, temperatures and circuit configurations before
+  search; replicate survivors with seeds 42/7/17/123 before confirmation.
+  Combine successful mechanisms only after individual ablations pass.
+- BSIM-AR transfer and five-technology qualification follow demonstrated
+  DirectNet gains and their own replication budgets. No runtime/solver change,
+  checkpoint promotion or training run is part of this plan-only revision.
 
 ## V7.7.7 execution progress (2026-10-03)
 
@@ -716,6 +906,11 @@ Unresolved attribution stays unresolved.
 
 ## Phase 5 Derivatives (conditional on attribution at matched bias)
 
+The next-cycle J arm above is the first current-Jacobian screen under these
+requirements. It replaces the earlier decision to defer all derivative
+training until after more scalar/schedule search. Charge supervision remains
+conditional.
+
 - **Labels.** Add checksum-bound derivative labels for all six surfaces from
   `condense_last_jacobian()` and `condense_last_react()`.
 - **Silent PyCMG fallbacks** must be rejected:
@@ -750,20 +945,11 @@ acceptance stay intact.
 
 ## Experiment order and acceptance
 
-1. Phase 1 reference, split and metric prerequisites, including the bin
-   repair and the quantum floor rule.
-2. The ledger, census and polarity swap. Decide from them whether leakage or
-   Miller AC is the first model target.
-3. Phase 0.
-4. The zero-training trade-off calculation, then O, then a signed-origin and
-   four-terminal screen of N on DirectNet medium. Replicate only survivors.
-   Open T only if N has no acceptable point. Transfer winners to BSIM-AR
-   large once its replication is budgeted.
-5. R, then S.
-6. Coverage arms.
-7. Conditional G, C and the autoregressive comparison.
-8. Convergence.
-9. Combine winners last.
+Follow the [next-cycle order](#next-cycle-contributions). The registered
+O/N/R/S screens are complete and rejected or unchanged; do not rerun them as
+pending milestones. Resolve reference/label prerequisites for each new arm,
+screen one mechanism, replicate survivors, then confirm and qualify.
+Solver changes and BSIM-AR strategy comparisons remain separate later arms.
 
 **Pilots and inference.** Each arm surviving the diagnostic screen runs both polarities with four seeds
 against a same-commit, same-GPU control. Report every seed. Scored inference
@@ -779,7 +965,10 @@ training. They do not change published gates.
 | Origin (O, N and T) | Origin `gds` within the control spread of NGSPICE at all three temperatures, no negative `gds` where NGSPICE is positive, and \|Id\| at Vds=0 no worse than the control. |
 | R or S advances | Worst-group error and size ranking improve beyond the spread, with no tail regression. |
 | G or C advances | Held-out derivative error falls beyond the spread, and the registered circuit error falls. |
-| Every model arm | No new qualification failures (ring and opamp at OMP 1/2/4) and no new support or closure failures. Tails stay within 1.02× control plus a frozen floor unless the spread justifies more. Check per polarity and per technology. |
+| J advances | Full-terminal current-derivative error and the registered natural-bias circuit error fall beyond the spread; no new resolved slope-sign errors. |
+| W or B advances | Worst-group error falls beyond the spread on held-out groups; W preserves each temperature/terminal tail, B also improves untouched within-bin or temperature confirmation. |
+| H advances | Current accuracy improves while charge values/derivatives and circuit droop stay within the frozen control bounds; report parameter count and CPU cost. |
+| Every model arm | No lost convergence against either matched control or preserved baseline, no new qualification failures (ring and opamp at OMP 1/2/4), and no new support or closure failures. Tails stay within 1.02× control plus a frozen floor unless a larger bound was justified by control spread before training. Check per polarity and per technology. |
 | Convergence arm | More converged rows, none lost, and recovered rows meet predeclared physical criteria. |
 | Promotion | All declared qualification gates pass, including opamp AC. |
 
