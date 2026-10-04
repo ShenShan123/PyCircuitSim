@@ -6,7 +6,10 @@ import numpy as np
 import torch
 from torch import nn
 
-from neural_network.data.contracts import FULL_TERMINAL_OUTPUT_COLUMN_ORDER
+from neural_network.data.contracts import (
+    FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
+    SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+)
 from neural_network.data.normalize import NormStats
 
 
@@ -20,10 +23,13 @@ class CurrentJacobianLoss(nn.Module):
 
     def __init__(self, stats: NormStats, scales: np.ndarray, cap: float = 10.0) -> None:
         super().__init__()
+        columns = list(stats.output_columns or FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
         if (stats.mode != "asinh" or stats.asinh_scale is None
-                or list(stats.output_columns or FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
-                != list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)):
+                or columns not in (list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
+                                   list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER))):
             raise ValueError("current Jacobian loss requires canonical six-surface asinh stats")
+        # Column 0 is the drain (default) or, in the source basis, the source.
+        self.source_basis = columns[0] == "i_s"
         scales = np.asarray(scales, dtype=np.float64)
         if scales.shape != (4, 4) or not np.isfinite(scales).all() or (scales <= 0).any():
             raise ValueError("Jacobian scales must be finite positive 4x4 A/V values")
@@ -68,8 +74,10 @@ class CurrentJacobianLoss(nn.Module):
                         * factors[:, column, None] / self.input_std)
             drain, gate, bulk = gradient[:, 0], gradient[:, 1], gradient[:, 3]
             independent.append(torch.stack((drain, gate, -(drain + gate + bulk), bulk), dim=1))
-        drain, gate, bulk = independent
-        return torch.stack((drain, gate, -(drain + gate + bulk), bulk), dim=1)
+        first, gate, bulk = independent
+        if self.source_basis:
+            return torch.stack((-(first + gate + bulk), gate, first, bulk), dim=1)
+        return torch.stack((first, gate, -(first + gate + bulk), bulk), dim=1)
 
     def forward(
         self, prediction: torch.Tensor, inputs: torch.Tensor, target: torch.Tensor,

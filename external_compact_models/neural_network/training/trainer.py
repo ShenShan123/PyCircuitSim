@@ -42,8 +42,10 @@ from neural_network.config import (
 from neural_network.data.dataset import MOSFETDataset, load_and_split_bsimar
 from neural_network.data.contracts import (
     BSIMAR_FULL_TERMINAL_COLUMN_ORDER,
+    CURRENT_BASIS_COLUMN_ORDERS,
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
     FULL_TERMINAL_OUTPUT_CONTRACT,
+    SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.normalize import (
     _NormalizerBase,
@@ -456,7 +458,10 @@ def _train_loop(
         if normalizer.stats.output_columns is not None
         else FULL_TERMINAL_OUTPUT_COLUMN_ORDER
     )
-    if normalized_columns != list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER):
+    allowed_columns = [list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)]
+    if not is_transformer:
+        allowed_columns.append(list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER))
+    if normalized_columns not in allowed_columns:
         raise ValueError(
             "normalizer columns do not match the full-terminal contract: "
             f"{normalized_columns}"
@@ -792,10 +797,18 @@ def train_directnet(
     worst_group_weight_cap: float = 4.0,
     steps_per_epoch: Optional[int] = None,
     normalization_from: Optional[str] = None,
+    current_basis: str = "drain",
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface DirectNet-Full checkpoint bundle."""
     from neural_network.models.direct_net import DirectNet
 
+    if current_basis not in CURRENT_BASIS_COLUMN_ORDERS:
+        raise ValueError(f"unknown current basis {current_basis!r}")
+    if current_basis != "drain" and (
+            init_from or id_asinh_scale is not None or normalization_from
+            or current_jacobian or lam_worst_group or class_weights):
+        raise ValueError(
+            "a changed current basis is a from-scratch single-mechanism arm")
     if id_asinh_scale is not None and init_from is not None:
         raise ValueError("a changed current transform must train from scratch")
     if normalization_from is not None and init_from is not None:
@@ -857,6 +870,7 @@ def train_directnet(
         training_overlay_classes=training_overlay_classes,
         id_asinh_scale=id_asinh_scale,
         normalization_from=normalization_from,
+        current_basis=current_basis,
     )
     _assert_codes_in_vocab(
         (train_ds, val_ds, test_ds), num_tech_codes, tech_scope)
@@ -898,6 +912,8 @@ def train_directnet(
                     "id_asinh_scale": id_asinh_scale,
                     "normalization_rule": ("asinh-fixed-id-v1" if id_asinh_scale is not None
                                            else "asinh-geomean-v1")}
+    if current_basis != "drain":
+        run_metadata["current_basis"] = current_basis
     if normalization_provenance is not None:
         run_metadata["normalization_from"] = normalization_provenance
         run_metadata["normalization_rule"] = "frozen-control-v1"
@@ -974,7 +990,7 @@ def train_directnet(
         "checkpoint_sha256": _sha256_file(checkpoint_path),
         "normalization": norm_path.name,
         "normalization_sha256": _sha256_file(norm_path),
-        "output_columns": list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
+        "output_columns": list(CURRENT_BASIS_COLUMN_ORDERS[current_basis]),
         **dataset_provenance,
         "training": run_metadata,
     }, sort_keys=True, indent=2) + "\n")

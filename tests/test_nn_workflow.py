@@ -74,7 +74,7 @@ _BACKEND_SAMPLES = {
         "jacobian_batch_size": "128", "jacobian_loss_cap": "10",
         "lam_worst_group": "0.01", "worst_group_floors": "1e-12,1e-12,1e-12,1e-20,1e-20,1e-20",
         "worst_group_min_count": "64", "worst_group_weight_cap": "4", "steps_per_epoch": "100",
-        "normalization_from": "results/control_norm.npz",
+        "normalization_from": "results/control_norm.npz", "current_basis": "source",
         "exclude_techs": "tsmc16", "num_tech_codes": "4", "p_unknown": "0.2",
         "tech_scope": "tsmc7", "exp_name": "custom", "overwrite": True, "swa_mode": "swa",
         "ema_decay": "0.9", "class_weights": "subvt_off=3", "training_overlay_classes": "traj_corridor",

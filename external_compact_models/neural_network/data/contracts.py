@@ -1,6 +1,6 @@
 """Shared names and ordered schemas for neural compact-model contracts."""
 
-from typing import Tuple
+from typing import Dict, Tuple
 
 
 FULL_TERMINAL_OUTPUT_CONTRACT = "full-terminal"
@@ -10,6 +10,16 @@ FULL_TERMINAL_OUTPUT_COLUMN_ORDER: Tuple[str, ...] = (
 BSIMAR_FULL_TERMINAL_COLUMN_ORDER: Tuple[str, ...] = (
     "qg", "qb", "qd", "i_d", "i_g", "i_b",
 )
+# Opt-in DirectNet source-current basis: learn ``i_s`` in the ``i_d`` slot and
+# derive the drain by KCL. Deriving the source amplifies head error by up to
+# 1e8-1e10 at hot leakage biases; deriving the drain stays below 1e6.
+SOURCE_BASIS_OUTPUT_COLUMN_ORDER: Tuple[str, ...] = (
+    "i_s", "i_g", "i_b", "qd", "qg", "qb",
+)
+CURRENT_BASIS_COLUMN_ORDERS: Dict[str, Tuple[str, ...]] = {
+    "drain": FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
+    "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+}
 CANONICAL_SAFETY_REJECTION_REASONS: Tuple[str, ...] = (
     "internal_node_solve_failed",
     "non_finite_output",
@@ -36,6 +46,8 @@ __all__ = [
     "FULL_TERMINAL_OUTPUT_CONTRACT",
     "FULL_TERMINAL_OUTPUT_COLUMN_ORDER",
     "BSIMAR_FULL_TERMINAL_COLUMN_ORDER",
+    "SOURCE_BASIS_OUTPUT_COLUMN_ORDER",
+    "CURRENT_BASIS_COLUMN_ORDERS",
     "CANONICAL_SAFETY_REJECTION_REASONS",
     "dataset_filename",
 ]

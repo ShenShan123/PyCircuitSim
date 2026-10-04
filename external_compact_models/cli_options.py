@@ -243,6 +243,8 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="DirectNet fixed update budget per epoch; at most one full data pass")
     parser.add_argument("--normalization-from", type=str,
                         help="Freeze a complete DirectNet control bundle's _norm.npz for coverage arms")
+    parser.add_argument("--current-basis", choices=("drain", "source"), default="drain",
+                        help="DirectNet learned current terminal; the other closes by KCL")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

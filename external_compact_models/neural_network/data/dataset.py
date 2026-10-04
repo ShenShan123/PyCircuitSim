@@ -16,6 +16,7 @@ from torch.utils.data import Dataset
 
 from neural_network.data.contracts import (
     CANONICAL_SAFETY_REJECTION_REASONS,
+    CURRENT_BASIS_COLUMN_ORDERS,
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.normalize import (
@@ -265,8 +266,14 @@ def load_and_split_bsimar(
     training_overlay_classes: Optional[Set[str]] = None,
     id_asinh_scale: Optional[float] = None,
     normalization_from: Optional[str] = None,
+    current_basis: str = "drain",
 ) -> Tuple[MOSFETDataset, MOSFETDataset, MOSFETDataset, _NormalizerBase]:
     """Load, validate, split, and normalize a six-surface dataset.
+
+    ``current_basis="source"`` replaces the ``i_d`` target with the KCL source
+    current ``i_s = -(i_d + i_g + i_b)`` (float64, before normalization) and
+    declares ``SOURCE_BASIS_OUTPUT_COLUMN_ORDER``; the runtime then derives
+    the drain. The default ``"drain"`` leaves every array unchanged.
 
     ``tech_scope``: one of ``"universal"`` (no remap; default) or a
     per-tech scope name (``"tsmc5"`` / ``"tsmc7"``). When non-universal,
@@ -313,6 +320,15 @@ def load_and_split_bsimar(
         raise ValueError(
             "dataset output width does not match its declared output columns"
         )
+    if current_basis not in CURRENT_BASIS_COLUMN_ORDERS:
+        raise ValueError(f"unknown current basis {current_basis!r}")
+    if current_basis != "drain":
+        if id_asinh_scale is not None or normalization_from is not None:
+            raise ValueError(
+                "a changed current basis fits its own normalization")
+        outputs = np.array(outputs, dtype=np.float64)
+        outputs[:, 0] = -(outputs[:, 0] + outputs[:, 1] + outputs[:, 2])
+        declared_columns = list(CURRENT_BASIS_COLUMN_ORDERS[current_basis])
     tech_codes = get_or_build_tech_variant_labels(
         data_path, device_type, verbose=True)
 

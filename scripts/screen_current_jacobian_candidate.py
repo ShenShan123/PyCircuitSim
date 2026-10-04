@@ -122,6 +122,9 @@ def predict(model: torch.nn.Module, stats: NormStats, inputs: np.ndarray,
                 matrices.append(criterion.matrix(prediction, x, create_graph=False).detach().numpy())
         values.append(prediction.detach().numpy())
     physical = normalizer.denormalize_outputs(np.concatenate(values))
+    if list(stats.output_columns or ())[:1] == ["i_s"]:
+        # Source-basis bundle: report canonical terminal order (i_d, i_g, i_b, ...).
+        physical[:, 0] = -(physical[:, 0] + physical[:, 1] + physical[:, 2])
     jacobian = np.concatenate(matrices) if derivatives else None
     if not np.isfinite(physical).all() or (jacobian is not None and not np.isfinite(jacobian).all()):
         raise FloatingPointError("non-finite model value or derivative in rejection screen")

@@ -17,6 +17,19 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-04 — opt-in source-current basis and compacted plan
+
+- A census of all frozen C rows found that deriving the source by KCL
+  amplifies drain/gate head error by over 1e6 in up to 83,037 hot rows per
+  bundle; deriving the drain never exceeds 9.4e5. DirectNet training and
+  runtime accept `--current-basis source` (learn `i_s`, close `i_d`), with a
+  matching rejection screen. The default drain basis is unchanged; all
+  1,395 collected tests pass, none skipped. No source-basis model is trained
+  or qualified yet.
+- The [plan](plans/2026-10-01-nn-accuracy-improvement.md) is compacted to
+  tried arms, outcomes and open proposals; revision-10 procedures remain in
+  Git history.
+
 ### 2026-10-04 — captured J derivative overflow
 
 - Reproduced the TSMC5 PMOS and TSMC12 NMOS J failures with live-state
@@ -39,7 +52,7 @@ remain in Git history.
   calibration, and within-bin geometry preparation. Frozen splits, full
   reference-card identity and source checks prevent mixed-label experiments.
 - Added fixed update budgets and checksum-bound control normalization for
-  coverage ablations. The [execution plan](plans/2026-10-01-nn-accuracy-improvement.md#execution-checkpoints)
+  coverage ablations. The [execution plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-been-tried)
   records validation, prerequisite failures and conditional experiments.
   These changes do not establish new accuracy or promote checkpoints.
 - The first complete derivative preparation stopped on DC differences below
