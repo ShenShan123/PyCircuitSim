@@ -143,6 +143,39 @@ def test_zero_coefficient_control_still_validates_registered_settings(options: d
         trainer.train_directnet("unused.npz", current_jacobian="unused-labels.npz", **options)
 
 
+def test_finite_jacobian_loss_cannot_corrupt_weights_with_nonfinite_gradients() -> None:
+    """A capped forward objective need not have representable float32 gradients."""
+    class ConstantSurface(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.linear = torch.nn.Linear(7, 6)
+            torch.nn.init.zeros_(self.linear.weight)
+            torch.nn.init.constant_(self.linear.bias, 97.)
+
+        def forward(self, x: torch.Tensor, *, tech_codes: torch.Tensor) -> torch.Tensor:
+            del tech_codes
+            return self.linear(x)
+
+    norm = stats()
+    norm.input_std[:] = 1.
+    norm.output_mean[:] = 0.
+    norm.output_std[:] = 1.
+    norm.asinh_scale[:] = 1e-6
+    model = ConstantSurface()
+    x, codes = torch.zeros((1, 7)), torch.zeros(1, dtype=torch.long)
+    target = torch.tensor([[[1., 0., -1., 0.], [0., 1., -1., 0.],
+                            [-1., -1., 3., -1.], [0., 0., -1., 1.]]], dtype=torch.float64) * 1e-12
+    objective = SparseJacobianObjective(x, codes, target,
+        CurrentJacobianLoss(norm, np.full((4, 4), 1e-12)), .01, 1)
+    assert torch.isfinite(objective(model))
+    before = {name: value.clone() for name, value in model.state_dict().items()}
+    loader = [(x, torch.full((1, 6), 97.), codes, torch.ones((1, 6)))]
+    with pytest.raises(FloatingPointError, match="gradient before optimizer"):
+        _epoch_train(model, loader, MAELoss(), torch.optim.AdamW(model.parameters()),
+                     torch.device("cpu"), False, jacobian_objective=objective)
+    assert all(torch.equal(before[name], value) for name, value in model.state_dict().items())
+
+
 def test_j_trainer_records_sparse_lineage_and_preserves_update_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

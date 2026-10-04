@@ -281,6 +281,12 @@ def _epoch_train(
         if (jacobian_objective is not None or worst_group_loss is not None) and not torch.isfinite(loss):
             raise FloatingPointError("non-finite training objective")
         loss.backward()
+        if jacobian_objective is not None or worst_group_loss is not None:
+            gradients = [parameter.grad.detach().reshape(-1) for parameter in model.parameters()
+                         if parameter.grad is not None]
+            if gradients and not torch.isfinite(torch.cat(gradients)).all():
+                raise FloatingPointError(
+                    "non-finite experimental objective gradient before optimizer update")
         if is_transformer or clip_grad:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
