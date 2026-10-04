@@ -401,6 +401,22 @@ pass still needs the registered device-DC primary comparison and full circuit
 inventory. All three rejection CLIs return 0 for a screen pass, 1 for a
 scientific rejection, and 2 for missing/incomplete or invalid evidence.
 
+Retain the separate 648-point origin guard, including interpolated geometry:
+
+```bash
+python scripts/screen_origin_candidate.py prepare \
+  --output results/next_nn/origin_reference.json --workers 8
+python scripts/screen_origin_candidate.py compare \
+  --reference results/next_nn/origin_reference.json \
+  --control-dir results/next_nn/control/checkpoints \
+  --candidate-dir results/next_nn/candidate/checkpoints \
+  --output results/next_nn/origin_comparison.json
+```
+
+Both directories must contain all four complete TSMC5/12 medium DirectNet
+bundles. Reference reuse requires unchanged inventory, source, modelcards and
+OSDI/NGSPICE hashes. This diagnostic supplements the derivative/value screens.
+
 | Recipe | Strategy |
 |---|---|
 | `clean` | Existing baseline; seed 42 and EMA |

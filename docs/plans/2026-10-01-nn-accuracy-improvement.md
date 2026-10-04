@@ -160,6 +160,11 @@ Jacobian conversion. The new float32-network/runtime test exposed and fixed
 an approximately 8e-8 relative rounding mismatch. J training must use that
 corrected source; C/W/B value-only training stays on its pinned source.
 
+Retain the V7.7.7 648-point origin screen in addition to dataset holdouts. Its
+18 nm/NFIN=3 interpolation points are not replaced by J's native-geometry
+labels. Fresh references bind the full inventory, modelcards and OSDI/NGSPICE
+hashes; every arm must retain the archived resolved-positive sign veto.
+
 Calibration completed for all four bundles with zero optimizer updates;
 [reports](../../results/nn_accuracy_next_cycle/w_coefficient/) retain exact
 coefficients, row identities and source hashes. Frozen coefficients are
