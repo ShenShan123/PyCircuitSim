@@ -245,6 +245,8 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="Freeze a complete DirectNet control bundle's _norm.npz for coverage arms")
     parser.add_argument("--current-basis", choices=("drain", "source", "kcl"), default="drain",
                         help="DirectNet current heads: drain or source basis (other terminal by KCL), or kcl (all four, weighted KCL projection)")
+    parser.add_argument("--mask-target-loss", type=str,
+                        help="Diagnostic: comma-separated output columns dropped from training/selection loss")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

@@ -119,6 +119,23 @@ matched-bias Miller → 92-job/366-row circuit pilot.
    selection and initialization. Recommended by the K results review over a
    C-only seed spread. If interference is confirmed, the next arm needs a
    slope-aware objective rather than another closure.
+   - [x] `--mask-target-loss` drops named columns from training and
+     selection loss without changing any other head's gradient (tested).
+     The readback script `results/nn_accuracy_kcl_diagnostic/gds_readback.py`
+     reports raw drain-head gds error on the K screen's held-out rows,
+     overall and in the failing region (398 K, |Vds| ≤ 5 mV). Baseline
+     hot-region p99: C 12 mS, K 2,154 mS.
+   - [ ] **Registration.** Four TSMC5 NMOS jobs, K recipe with epoch
+     snapshots: source loss active (K7a) and masked (K7m), at seeds 42 and 7.
+     Each seed pair shares a GPU (seed 42 on K's original A100), so the pair
+     has identical initialization and batches. Decisions use hot-region p99
+     at the selected checkpoint against C's 12 mS. The thresholds are frozen
+     here: (1) K7a-s42 must reproduce K bit-for-bit; (2) **interference** if,
+     at both seeds, K7a ≥ 3× K7m and K7m ≤ 36 mS; (3) **initialization or
+     trajectory** if K7m > 36 mS at either seed; (4) **selection**
+     contributes if an every-10th-epoch K7a snapshot is ≤ 36 mS while its
+     selected checkpoint is not. This is a diagnostic only; no checkpoint is
+     qualified.
 2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
    against an identical N control. It amplifies any wiggle by 1000 /V at
    Vds=0; any new resolved negative origin gds kills it.

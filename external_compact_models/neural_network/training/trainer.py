@@ -305,8 +305,12 @@ def _epoch_eval(
     device: torch.device, is_transformer: bool,
     amp: bool = False,
     autoregressive: bool = False,
+    target_mask: Optional[torch.Tensor] = None,
 ) -> float:
-    """Evaluate one epoch, optionally matching Transformer deployment."""
+    """Evaluate one epoch, optionally matching Transformer deployment.
+
+    ``target_mask`` (1, n_outputs) zeroes masked columns exactly as in training.
+    """
     model.eval()
     total = torch.zeros((), device=device)
     n = 0
@@ -322,7 +326,9 @@ def _epoch_eval(
                 )
             else:
                 pred = model(x, tech_codes=tc)
-        total += criterion(pred.float(), y).detach()
+        loss = (criterion(pred.float(), y) if target_mask is None
+                else criterion(pred.float(), y, weights=target_mask))
+        total += loss.detach()
         n += 1
     return float(total) / max(n, 1)
 
@@ -414,6 +420,7 @@ def _train_loop(
     worst_group_ids: Optional[np.ndarray] = None,
     worst_group_coefficient: float = 0.0,
     steps_per_epoch: Optional[int] = None,
+    masked_targets: Optional[Sequence[str]] = None,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     horizon = epochs if cosine_epochs is None else cosine_epochs
     if epochs < 1 or horizon < epochs or horizon < 1:
@@ -530,6 +537,21 @@ def _train_loop(
         print(f"  Class weights: {class_weights}")
         print(f"  LDS x class-weight product renormalized; post-product "
               f"per-target mean = {np.round(lds.mean(axis=0), 6).tolist()}")
+
+    target_mask = None
+    if masked_targets:
+        # Diagnostic: drop named surfaces from the training and selection loss.
+        # Unmasked columns keep their exact per-column gradient (MAE stays a
+        # mean over all columns), so only the masked heads' gradients vanish.
+        unknown = sorted(set(masked_targets).difference(normalized_columns))
+        if unknown or len(set(masked_targets)) >= len(normalized_columns):
+            raise ValueError(f"invalid masked targets {list(masked_targets)}")
+        keep = np.array([name not in masked_targets for name in normalized_columns],
+                        dtype=np.float64)
+        lds = lds * keep[None, :]
+        target_mask = torch.tensor(keep[None, :], dtype=torch.float32, device=device)
+        metadata["masked_targets"] = sorted(set(masked_targets))
+        print(f"  Masked targets (train and validation loss): {sorted(set(masked_targets))}")
 
     train_tensors = (train_ds.inputs, train_ds.outputs, train_ds.tech_codes,
                      torch.tensor(lds, dtype=torch.float32))
@@ -675,7 +697,8 @@ def _train_loop(
         eval_model = avg_model if avg_active else model
         val_loss = _epoch_eval(
             eval_model, val_loader, criterion, device, is_transformer,
-            amp=amp, autoregressive=autoregressive_validation)
+            amp=amp, autoregressive=autoregressive_validation,
+            target_mask=target_mask)
         scheduler.step()
         lr_now = scheduler.get_last_lr()[0]
 
@@ -798,6 +821,7 @@ def train_directnet(
     steps_per_epoch: Optional[int] = None,
     normalization_from: Optional[str] = None,
     current_basis: str = "drain",
+    masked_targets: Optional[Sequence[str]] = None,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface DirectNet-Full checkpoint bundle."""
     from neural_network.models.direct_net import DirectNet
@@ -980,6 +1004,7 @@ def train_directnet(
         worst_group_loss=worst_loss, worst_group_ids=worst_ids,
         worst_group_coefficient=lam_worst_group,
         steps_per_epoch=steps_per_epoch,
+        masked_targets=masked_targets,
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"

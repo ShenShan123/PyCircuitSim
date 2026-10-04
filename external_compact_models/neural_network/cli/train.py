@@ -112,7 +112,7 @@ def _run(args: argparse.Namespace) -> None:
     experiments = (args.current_jacobian is not None or args.lam_current_jacobian != 0
                    or args.lam_worst_group != 0 or args.worst_group_floors is not None
                    or args.steps_per_epoch is not None or args.normalization_from is not None
-                   or args.current_basis != "drain")
+                   or args.current_basis != "drain" or args.mask_target_loss is not None)
     if experiments and args.model != "direct":
         raise SystemExit("J/W, current-basis and fixed-update experiments currently require --model direct")
     floors = None
@@ -218,6 +218,8 @@ def _run(args: argparse.Namespace) -> None:
             steps_per_epoch=args.steps_per_epoch,
             normalization_from=args.normalization_from,
             current_basis=args.current_basis,
+            masked_targets=(None if args.mask_target_loss is None
+                            else [name.strip() for name in args.mask_target_loss.split(",")]),
         )
         return
     train_transformer(

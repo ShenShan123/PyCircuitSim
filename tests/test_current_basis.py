@@ -308,3 +308,39 @@ def test_kcl_projection_shares_a_source_slope_error_with_the_drain() -> None:
     _, shifted = kcl_project(values, rows + error, std, scale)
     drain_shift = float(shifted[0, 0, 0] - clean[0, 0, 0])
     assert drain_shift == pytest.approx(-0.5 * 2e-6, rel=1e-9)
+
+
+def test_masked_target_removes_only_that_heads_loss() -> None:
+    """The K-slope diagnostic compares source loss active vs masked on identical
+    batches; that is clean only if masking leaves every other head's gradient
+    bit-identical and makes validation blind to the masked head."""
+    from neural_network.losses.bni_mae import MAELoss
+    from neural_network.training.trainer import _epoch_eval
+
+    torch.manual_seed(3)
+    prediction = torch.randn(32, 7, requires_grad=True)
+    target = torch.randn(32, 7)
+    weights = torch.ones(32, 7)
+    keep = torch.ones(1, 7)
+    keep[0, 3] = 0.0  # i_s in KCL_CLOSURE_OUTPUT_COLUMN_ORDER
+    assert KCL_CLOSURE_OUTPUT_COLUMN_ORDER[3] == "i_s"
+    loss = MAELoss()
+    full = torch.autograd.grad(loss(prediction, target, weights=weights), prediction)[0]
+    masked = torch.autograd.grad(loss(prediction, target, weights=weights * keep), prediction)[0]
+    assert torch.equal(masked[:, [0, 1, 2, 4, 5, 6]], full[:, [0, 1, 2, 4, 5, 6]])
+    assert torch.count_nonzero(masked[:, 3]) == 0
+
+    class Fixed(torch.nn.Module):
+        def __init__(self, out: torch.Tensor) -> None:
+            super().__init__()
+            self.out = out
+        def forward(self, x: torch.Tensor, tech_codes: torch.Tensor) -> torch.Tensor:
+            return self.out[:len(x)]
+
+    x, tc = torch.zeros(32, 7), torch.zeros(32, dtype=torch.long)
+    loader = [(x, target, tc)]
+    corrupted = prediction.detach().clone()
+    corrupted[:, 3] += 100.0
+    base = _epoch_eval(Fixed(prediction.detach()), loader, loss, torch.device("cpu"), False, target_mask=keep)
+    worse = _epoch_eval(Fixed(corrupted), loader, loss, torch.device("cpu"), False, target_mask=keep)
+    assert base == worse
