@@ -328,3 +328,18 @@ def test_charge_supervision_skips_only_the_source_drain_symmetry_point() -> None
     """At Vds ~ 0 OSDI's matrix and the stored charges disagree; elsewhere labels are checked."""
     vds = np.array([0., 5e-5, -1e-4, 1.5e-4, -0.3])
     np.testing.assert_array_equal(origin_ambiguous(vds, 1e-4), [True, True, True, False, False])
+
+
+def test_id_sobolev_gradients_stay_finite_when_a_prediction_leaves_float32_sinh_range() -> None:
+    """Captured E1b failure: one derivative row reached inner 126 in float32."""
+    norm = stats()
+    norm.output_std[:] = 4.
+    model = LinearSurface(torch.zeros(6, 7))
+    with torch.no_grad():
+        model.weight[0, 0] = 1.
+    x = torch.tensor([[-35., 0., 0., 0., 0., 0., 0.], [.1, 0., 0., 0., 0., 0., 0.]], requires_grad=True)
+    target = torch.zeros((2, 4, 4), dtype=torch.float64)
+    target[:, 0, 0] = 1e-4
+    loss = IdSobolevLoss(norm)(model(x), x, target, torch.full((2,), 1e-3, dtype=torch.float64))
+    loss.backward()
+    assert torch.isfinite(loss) and torch.isfinite(model.weight.grad).all()

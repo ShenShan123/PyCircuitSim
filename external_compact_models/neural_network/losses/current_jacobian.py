@@ -115,6 +115,10 @@ class _NormalizedSobolevLoss(nn.Module):
     The physical label is mapped into those units with the predicted
     chain-rule factor, as in the V6.4.7 S10 / V6.5.2 losses this ports.
     ``channels`` lists (head column, label row, label column, input column).
+    The factor is evaluated in float64, like ``CurrentJacobianLoss``: in
+    float32 ``sinh`` overflows once a prediction's inner value passes ~89,
+    and ``hypot``'s gradient at an infinite current is NaN (captured E1b
+    failure: inner 126 on one derivative row; float64 loss identical).
     """
 
     def __init__(self, stats: NormStats, channels: list[tuple[int, int, int, int]]) -> None:
@@ -129,7 +133,7 @@ class _NormalizedSobolevLoss(nn.Module):
             array = np.asarray(value, dtype=np.float64)
             if not np.isfinite(array).all():
                 raise ValueError(f"non-finite normalization: {name}")
-            self.register_buffer(name, torch.as_tensor(array.copy(), dtype=torch.float32))
+            self.register_buffer(name, torch.as_tensor(array.copy()))
 
     def _channel_errors(self, prediction: torch.Tensor, inputs: torch.Tensor,
                         target: torch.Tensor) -> list[torch.Tensor]:
@@ -141,12 +145,12 @@ class _NormalizedSobolevLoss(nn.Module):
                 gradients[head] = torch.autograd.grad(
                     prediction[:, head].sum(), inputs, create_graph=True, retain_graph=True)[0]
                 scale = self.asinh_scale[head]
-                physical = scale * torch.sinh(prediction[:, head] * self.output_std[head]
+                physical = scale * torch.sinh(prediction[:, head].double() * self.output_std[head]
                                               + self.output_mean[head])
                 factors[head] = torch.hypot(scale, physical)
-            label = (target[:, row, column].to(prediction.dtype) * self.input_std[voltage]
+            label = (target[:, row, column].double() * self.input_std[voltage]
                      / self.output_std[head] / factors[head])
-            errors.append((gradients[head][:, voltage] - label).abs())
+            errors.append((gradients[head][:, voltage].double() - label).abs())
         return errors
 
 
@@ -170,7 +174,7 @@ class IdSobolevLoss(_NormalizedSobolevLoss):
     def forward(self, prediction: torch.Tensor, inputs: torch.Tensor, target: torch.Tensor,
                 reference: torch.Tensor) -> torch.Tensor:
         magnitude = reference.abs()
-        weight = (magnitude > self.id_floor).to(prediction.dtype)
+        weight = (magnitude > self.id_floor).double()
         weight = weight * torch.where(magnitude > self.strong_floor,
                                       torch.full_like(weight, self.strong_boost), torch.ones_like(weight))
         rows = (magnitude > self.id_floor).sum().clamp_min(1)
@@ -199,7 +203,7 @@ class ChargeSobolevLoss(_NormalizedSobolevLoss):
         errors = self._channel_errors(prediction, inputs, target)
         terms = []
         for (_, row, column, _), error in zip(self.channels, errors):
-            mask = (target[:, row, column].abs() > self.cap_floor).to(prediction.dtype)
+            mask = (target[:, row, column].abs() > self.cap_floor).double()
             terms.append((error * mask).sum() / mask.sum().clamp_min(1))
         return torch.stack(terms).mean()
 
