@@ -1,8 +1,9 @@
 # Improving NN compact model accuracy
 
 Status: **V7.7.7 registered screening cycle complete; candidates rejected**,
-revision 8 (2026-10-03). Next-cycle implementation is in progress; no new
-training result or promotion is claimed.
+revision 9 (2026-10-04). Next-cycle infrastructure and bounded execution are
+complete: W/B are rejected; J is incomplete after training errors.
+No checkpoint promotion is claimed.
 The longer-term conditional roadmap below is not claimed as fully executed. Targets are
 DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Review round 1 ran three
 diagnostic retrains and read-only probes ([findings](#review-round-1-findings)).
@@ -42,10 +43,10 @@ same-commit, same-GPU control; failed O/N/R/S arms remain rejected.
   prove the disabled path preserves the existing training contract.
 - [x] Prepare B geometry coverage under frozen partitions with audited
   safety exclusions. Temperature coverage remains conditional on its audit.
-- [ ] Register numerical budgets/floors, then execute eligible matched screens
+- [x] Register numerical budgets/floors, then execute eligible matched screens
   in isolated directories; record each rejection or surviving candidate.
-- [ ] Run replication/confirmation only for survivors. H/T remain conditional
-  on their stated diagnostics; published checkpoints remain preserved.
+- [x] Apply the advancement rules: no survivor qualifies for replication or
+  confirmation. H/T remain conditional; published checkpoints are preserved.
 
 Archive audit: `92ad844:scripts/finetune_active_hermite.py` warm-started weights,
 matched normalized derivatives using true-current transform factors, and
@@ -57,9 +58,8 @@ condensation; the new label path must reject that case.
 
 Implementation checkpoint: J/W CLI and trainer paths are wired, including
 lineage, fixed update budgets and frozen control normalization. The collected
-suite passed 1,363 tests with no skips after the preparation, calibration and screening
-changes. Clean-source C/W training is now running on four UUID-pinned A100s;
-no candidate has completed an accuracy screen.
+suite now passes 1,376 tests with no skips, including the pre-optimizer
+nonfinite-gradient guard. Completed scientific runs are recorded below.
 
 Reference checks: 56 nominal/cold/hot J probes agree with NGSPICE AC and two
 DC step sizes. Raw Schur closure roundoff reaches 2.41e-13 S; subsequent
@@ -141,9 +141,9 @@ the existing leakage, origin, value-tail and convergence vetoes.
 Active source: `6fb108f`, isolated under
 `results/nn_accuracy_next_cycle/source/`. All four B geometry preparations
 completed; `coverage_preparation_summary.json` records additions, exclusions
-and preserved parent identities. J preparation runs with eight workers per
-bundle. `training_logs/` records the same-GPU C/W pairs; completed bundles
-must precede any rejection screen or circuit campaign.
+and preserved parent identities. J preparation used eight workers per bundle.
+`training_logs/` records the same-GPU pairs; complete bundles are required
+before any rejection screen or circuit campaign.
 
 B's primary target is a ≥5% reduction in worst unrounded device-DC NRMSE
 separately on TSMC5 and TSMC12, retaining all 26/30 configurations. Missing or
@@ -166,13 +166,38 @@ labels. Fresh references bind the full inventory, modelcards and OSDI/NGSPICE
 hashes; every arm must retain the archived resolved-positive sign veto.
 
 Execution update: all four C retrains reproduce the preserved control weights
-and normalization bit-for-bit (`control_reproduction.json`). W candidates are
-training. All four complete J sidecars passed a fresh public-loader check in
+and normalization bit-for-bit (`control_reproduction.json`). All C/W and
+O-control jobs completed. All four J sidecars passed a fresh public-loader check in
 `labels_validation_v3/`. Their producer supervisor terminated with exit 143
 without final job records; that infrastructure failure remains in the original
 logs and is not relabeled. The fresh verification establishes artifact readiness.
-J uses clean source `e4285e3`; W/B stay on `6fb108f`. The queued J/B supervisor
-waits for each W job to release its assigned GPU.
+J uses clean source `e4285e3`; W/B stay on `6fb108f`.
+
+W is **rejected**: all four value/derivative screens and the complete 648-point
+origin comparison fail their registered vetoes. No threshold changed and no
+circuit qualification or seed expansion follows. The
+[evidence report](../accuracy/2026-10-03-next-cycle-model-experiments.md)
+owns the measurements.
+
+J is **incomplete, with training ERRORs**: three bundles raised non-finite
+physical-Jacobian losses; the remaining candidate was stopped pending diagnosis.
+Partial best snapshots have no completion marker and cannot be qualified.
+The bounded same-recipe replay completed 47,056 updates without reproducing
+the failure, but its loss trajectory differed from epoch 1. The original live
+failure state was not saved; the cause remains unconfirmed. A synthetic
+finite-loss/nonfinite-gradient case now verifies a pre-optimizer guard for
+active experimental objectives. This prevents corrupt updates; it does not
+establish J stability. All 13 focused Jacobian-loss tests pass.
+These are not circuit convergence failures or scientific accuracy verdicts.
+
+B is **rejected** in all four bundles after complete 200-epoch training.
+The separate 648-point origin screen passes, but cannot override the held-out
+value/derivative vetoes. No device-DC primary or circuit qualification follows.
+
+**Next prerequisite:** capture J's first invalid live state under a reproducible
+recipe before changing its loss or coefficient. W/B need a new registered
+hypothesis before retraining. No seed expansion, H/T implementation or
+five-technology qualification is justified by this cycle.
 
 Calibration completed for all four bundles with zero optimizer updates;
 [reports](../../results/nn_accuracy_next_cycle/w_coefficient/) retain exact

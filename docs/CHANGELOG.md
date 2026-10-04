@@ -45,6 +45,15 @@ remain in Git history.
   derivative conversion now matches the runtime's float64 chain; its gradient
   still depends on predicted currents. Collected verification reached 1,363
   passing tests, none skipped. Campaign progress remains in the plan.
+- W and B each failed their frozen guards in all four matched bundles;
+  B's separate 648-point origin screen passed without overriding those vetoes.
+  J stopped with three non-finite-loss errors and one canceled candidate.
+  The bounded J replay did not reproduce the original trajectory or establish
+  the cause. Active experimental objectives now reject non-finite gradients
+  before an optimizer update; default training is unchanged. Verification:
+  1,376 collected tests passed, none skipped. The
+  [experiment report](accuracy/2026-10-03-next-cycle-model-experiments.md)
+  records the evidence and excludes incomplete snapshots from qualification.
 
 ### V7.7.7 — geometry-correct reference modelcards
 

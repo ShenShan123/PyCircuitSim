@@ -25,6 +25,14 @@ records the last revision that holds them.
 | [`v776-evaluation.md`](v776-evaluation.md) | the full V7.7.6 campaign behind both clean reports, with the NN limiter off (scored) and on: L0–L4 levels, per-technology error, limiter re-gate, KCL audit |
 | [`v776-case-matrix-off.md`](v776-case-matrix-off.md), [`v776-case-matrix-on.md`](v776-case-matrix-on.md) | technology × test case × model tables for each V7.7.6 arm |
 
+## Experimental screens
+
+- [V7.7.7 model experiments](2026-10-03-v777-model-experiments.md): complete
+  pilot comparisons; all changed candidates rejected.
+- [Next-cycle experiments](2026-10-03-next-cycle-model-experiments.md):
+  physical-Jacobian supervision, worst-group loss and within-bin coverage.
+  These isolated screens do not replace the clean qualification reports.
+
 ## Clean scoreboard
 
 | LEVEL | family | role | current evidence | CPU cost |
