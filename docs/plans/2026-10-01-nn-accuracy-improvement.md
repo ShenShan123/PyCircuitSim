@@ -57,15 +57,15 @@ condensation; the new label path must reject that case.
 
 Implementation checkpoint: J/W CLI and trainer paths are wired, including
 lineage, fixed update budgets and frozen control normalization. The collected
-suite passed 1,295 tests with no skips before the DC-resolution correction;
-focused checks continue after those edits. No scientific candidate was trained.
+suite passed 1,326 tests with no skips after the preparation and calibration
+changes. No scientific candidate was trained.
 
 Reference checks: 56 nominal/cold/hot J probes agree with NGSPICE AC and two
 DC step sizes. Raw Schur closure roundoff reaches 2.41e-13 S; subsequent
 cold-group diagnostics use an explicit 1e-12 S floor, with no training marker.
 The [W value audit](../../results/nn_accuracy_next_cycle/w_reference_audit/report.json)
-completed 144/144 independent readbacks. Observed agreement does not calibrate
-every training stratum; W floors remain unregistered.
+completed 144/144 independent readbacks. Observed agreement does not establish
+universal uncertainty; the W objective-floor policy is registered separately below.
 
 B source check: the four-row OSDI smoke exercised append/split behavior, but
 the [card audit](../../results/nn_accuracy_20261003_next/bin_coverage_smoke/card_identity_review.json)
@@ -102,7 +102,47 @@ negative gds, and no per-temperature/regime derivative p95 regression beyond
 sign guards. These are single-seed rejection criteria; replication still must
 establish gains beyond seed spread. Reject on these derivative/value screens
 before opening the full circuit pilot. C remains an additional regression
-baseline. W/B numerical registrations remain pending their prerequisites.
+baseline. The corrected serial pass on `00d046e` is preserved in
+`labels_logs_v2/`; it was superseded for speed. An 18-label cold/nominal/hot
+check proved byte-identical arrays with 1/2/4 workers. The next full pass uses
+eight workers per bundle with unchanged samples, checks and thresholds.
+
+**B geometry registration.** Prepare both polarities of TSMC5/12 from C,
+adding 64 unique donor voltage queries per eligible NFIN=5/10 group. Use every
+eligible group, preserve original rows/splits and reserve NFIN=8/16. Require
+the recovered parent-card directory and exact full-parameter checks. Do not
+add temperatures. Training compares the same medium recipe as J with no
+auxiliary loss, the preserved C normalization for both arms and C's full-pass
+optimizer-step count per epoch for both datasets. Register numerical target
+metrics before training; generation alone is not an accuracy result.
+B's first full preparation completed three datasets; TSMC5 PMOS encountered
+an over-1 A new label. The retry enables only the parent's existing canonical
+safety exclusions, with per-coordinate rejection records and unchanged
+requested counts. A wholly rejected new group or unknown failure remains fatal.
+
+**W launch registration.** Use unchanged C data, DirectNet medium and the same
+200-epoch recipe. Freeze objective floors at `200 × 2^-42 A` for each current
+and `1e-20 C` for each charge, inheriting S's conservative policy. These bound
+inverse loss scales and exceed the sampled reference discrepancies; they are
+not universal measured uncertainty. All accuracy metrics retain their actual
+reference-resolution rules. Use train-only group p90 scales, minimum count 64
+and weight cap 4.
+
+Choose one coefficient per bundle by the same declared train-only rule:
+`min(0.01, 0.1 × median(||grad(base)|| / ||grad(W)||))`, using 32 fixed
+2048-row training minibatches, scratch seed 42 and row-sampling seed 20261003.
+Use the actual base weights and the same forward pass for both gradients;
+reject zero/nonfinite norms. Record row identities and restart the original
+initialization for training. Freeze coefficients for subsequent seeds; no
+validation/circuit tuning. Compare against a same-source C control, and keep
+the existing leakage, origin, value-tail and convergence vetoes.
+
+Calibration completed for all four bundles with zero optimizer updates;
+[reports](../../results/nn_accuracy_next_cycle/w_coefficient/) retain exact
+coefficients, row identities and source hashes. Frozen coefficients are
+TSMC5 N/P `4.1972001216680483e-6` / `8.2612131888103873e-7` and TSMC12 N/P
+`8.079836186167211e-7` / `4.0248794897164358e-7`. Diagnostic source was dirty
+and is explicitly fingerprinted; actual training requires the clean checkpoint.
 
 **Working hypothesis.** The complete
 [medium and large testcase comparisons](../accuracy/2026-10-03-v777-model-experiments.md#complete-testcase-inventory)
@@ -156,7 +196,8 @@ a separate arm requiring an attributed charge defect.
 
 On unchanged C data, add a capped worst-group penalty to the base value loss.
 Define groups before training by temperature, terminal, current regime and
-PDK bin; normalize their errors using train-only scales and measured floors.
+PDK bin; normalize their errors using train-only scales and registered
+objective floors audited against sampled reference discrepancies.
 Use the existing [low-current resolution policy](../accuracy/methodology.md#low-current-diagnostic-resolution).
 Keep optimizer updates, sampling and checkpoint selection fixed so this tests
 the objective alone. Freeze minimum group counts and weight caps to avoid

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -11,7 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 
@@ -21,7 +22,9 @@ for directory in (ROOT, ROOT / 'external_compact_models',
     sys.path.insert(0, str(directory))
 
 from neural_network.config import CODE_TO_TECH_VARIANT
-from neural_network.data.contracts import FULL_TERMINAL_OUTPUT_COLUMN_ORDER
+from neural_network.data.contracts import (
+    CANONICAL_SAFETY_REJECTION_REASONS, FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
+)
 from neural_network.data.dataset import validate_canonical_dataset
 from neural_network.data.sampling import _groups, persisted_split_indices
 from neural_network.eval.loo_labels import get_or_build_tech_variant_labels, write_sidecar_meta
@@ -161,6 +164,35 @@ def append_rows(
     return result, result_labels
 
 
+def evaluate_rows(
+    instance: Any, inputs: np.ndarray, parent_row_ids: np.ndarray,
+    allow_safety_rejections: bool, rejection_path: Path,
+    context: dict[str, object] | None = None,
+) -> tuple[np.ndarray, np.ndarray, list[dict[str, object]]]:
+    """Exclude only declared unsafe new labels, retaining a durable audit."""
+    kept: list[int] = []
+    outputs: list[list[float]] = []
+    rejected: list[dict[str, object]] = []
+    for index, (vd, vg, vs, vb) in enumerate(inputs):
+        result, reason = _eval_single_point_with_reason(instance, vd=float(vd), vg=float(vg),
+            vs=float(vs), vb=float(vb), _silent=True)
+        if result is None:
+            record = dict(context or {}, query_index=index, parent_row_id=int(parent_row_ids[index]),
+                          voltages_dgsb=[float(vd), float(vg), float(vs), float(vb)], reason=reason)
+            rejected.append(record)
+            rejection_path.parent.mkdir(parents=True, exist_ok=True)
+            with rejection_path.open('a') as stream:
+                stream.write(json.dumps(record, sort_keys=True) + '\n')
+            if not allow_safety_rejections or reason not in CANONICAL_SAFETY_REJECTION_REASONS:
+                raise RuntimeError(f'coverage label rejected: {reason}')
+            continue
+        kept.append(index)
+        outputs.append([result[key] for key in FULL_TERMINAL_OUTPUT_COLUMN_ORDER])
+    if not kept:
+        raise RuntimeError('entire coverage group rejected; cannot drop a registered group')
+    return np.asarray(kept, dtype=np.int64), np.asarray(outputs, dtype=np.float64), rejected
+
+
 def prepare(args: argparse.Namespace) -> None:
     parent = args.parent.resolve()
     output_root = args.output_root.resolve()
@@ -175,6 +207,9 @@ def prepare(args: argparse.Namespace) -> None:
         raise RuntimeError('canonical coverage preparation requires a clean committed tree')
     with np.load(parent, allow_pickle=False) as data:
         arrays = {key: data[key] for key in data.files}
+    allow_safety_rejections = getattr(args, 'allow_safety_rejections', False)
+    if allow_safety_rejections and not bool(arrays.get('meta_allow_safety_rejections', False)):
+        raise ValueError('parent must allow the canonical safety-rejection policy')
     sidecar = parent.with_name(parent.stem + '_tech_variant_labels.npy')
     if not sidecar.is_file():
         raise ValueError('parent must already have a validated label sidecar')
@@ -209,6 +244,7 @@ def prepare(args: argparse.Namespace) -> None:
                         parent_sha256=sha256(parent), pdk_sha256=pdk_hash,
                         osdi_sha256=osdi_hash, reserved_nfin=[8, 16],
                         rows_per_group=args.rows_per_group, max_groups=args.max_groups,
+                        allow_safety_rejections=allow_safety_rejections,
                         parent_card_dir=str(args.parent_card_dir.resolve()) if args.parent_card_dir else None,
                         requested=sum(len(job.indices) for job in jobs), groups=len(jobs),
                         inventory=inventory, normalization='reuse control normalization',
@@ -228,10 +264,11 @@ def prepare(args: argparse.Namespace) -> None:
     cards = json.loads(str(arrays['meta_modelcard_sha256_json']))
     parent_cards = dict(cards)
     evaluated_cards: dict[Path, str] = {}
+    added_rejected = 0
     train_geometry = arrays['geometry'][arrays['split_partition'] == 0]
     lower_geometry, upper_geometry = train_geometry.min(axis=0), train_geometry.max(axis=0)
     del train_geometry
-    for job in jobs:
+    for group_index, job in enumerate(jobs):
         variant = CODE_TO_TECH_VARIANT[job.code][1]
         donor_geometry = arrays['geometry'][job.indices[0]]
         donor = Path(config.resolve_modelcard(args.device, variant, job.length,
@@ -252,18 +289,16 @@ def prepare(args: argparse.Namespace) -> None:
         if np.any(geometry < lower_geometry) or np.any(geometry > upper_geometry):
             raise ValueError('coverage would widen frozen training support')
         inputs = arrays['inputs'][job.indices]
-        outputs = []
-        for vd, vg, vs, vb in inputs:
-            result, reason = _eval_single_point_with_reason(instance, vd=float(vd), vg=float(vg),
-                vs=float(vs), vb=float(vb), _silent=True)
-            if result is None:
-                raise RuntimeError(f'coverage label rejected: {reason}')
-            outputs.append([result[key] for key in FULL_TERMINAL_OUTPUT_COLUMN_ORDER])
-        count = len(inputs)
-        added['inputs'].append(inputs)
-        added['outputs'].append(np.asarray(outputs, dtype=np.float64))
+        rejection_path = output_root / 'rejections' / f'group_{group_index}.jsonl'
+        kept, outputs, rejected = evaluate_rows(instance, inputs, arrays['row_ids'][job.indices],
+            allow_safety_rejections, rejection_path, dict(tech=args.tech, device=args.device,
+                variant=variant, L=job.length, NFIN=job.nfin, temperature_k=job.temperature))
+        count = len(kept)
+        added_rejected += len(rejected)
+        added['inputs'].append(inputs[kept])
+        added['outputs'].append(outputs)
         added['geometry'].append(np.tile(geometry, (count, 1)))
-        added['sample_class'].append(arrays['sample_class'][job.indices])
+        added['sample_class'].append(arrays['sample_class'][job.indices[kept]])
         added_labels.append(np.full(count, job.code, dtype=labels.dtype))
         if any(sha256(path) != digest for path, digest in card_evidence.items()):
             raise RuntimeError('modelcard changed during label generation')
@@ -271,7 +306,10 @@ def prepare(args: argparse.Namespace) -> None:
         manifest.append(dict(tech=args.tech, device=args.device, variant=variant,
             L=job.length, NFIN=job.nfin, temperature_k=job.temperature, pdk_bin=job.bin_id,
             modelcard_evidence={str(path): digest for path, digest in card_evidence.items()},
-            status='complete', requested=count, kept=count, rejected=0, failure_reason_counts={}))
+            status='complete', requested=len(inputs), kept=count, rejected=len(rejected),
+            failure_reason_counts=dict(Counter(str(row['reason']) for row in rejected)),
+            failed_coordinates=[row['voltages_dgsb'] for row in rejected],
+            safety_rejection_artifact=str(rejection_path.relative_to(output_root)) if rejected else None))
     result, result_labels = append_rows(arrays, labels,
         {key: np.concatenate(parts) for key, parts in added.items()}, np.concatenate(added_labels))
     count = len(result_labels) - len(labels)
@@ -285,8 +323,11 @@ def prepare(args: argparse.Namespace) -> None:
         meta_manifest_json=np.array(json.dumps(manifest, sort_keys=True)),
         meta_modelcard_sha256_json=np.array(json.dumps(cards, sort_keys=True)),
         meta_allow_rejected_points=np.array(bool(args.diagnostic)))
-    for key in ('meta_requested_rows', 'meta_kept_rows'):
-        result[key] = np.array(int(arrays[key]) + count)
+    result['meta_requested_rows'] = np.array(int(arrays['meta_requested_rows']) + count + added_rejected)
+    result['meta_kept_rows'] = np.array(int(arrays['meta_kept_rows']) + count)
+    result['meta_rejected_rows'] = np.array(int(arrays['meta_rejected_rows']) + added_rejected)
+    if count + added_rejected != registration['requested']:
+        raise RuntimeError('new row counts do not match the registered request')
     if sha256(pdk) != pdk_hash or sha256(Path(OSDI_PATH)) != osdi_hash:
         raise RuntimeError('reference source changed during generation')
     if any(sha256(path) != digest for path, digest in evaluated_cards.items()):
@@ -311,7 +352,7 @@ def prepare(args: argparse.Namespace) -> None:
             dataset_sha256=sha256(target), rows=len(result_labels), source_commit=source,
             generator_release=GENERATOR_RELEASE, source_dirty=False), indent=2, sort_keys=True))
         validate_canonical_dataset(target)
-    print(f'{count} OSDI rows added in {len(jobs)} training groups: {target}')
+    print(f'{count} OSDI rows added, {added_rejected} safety rejections in {len(jobs)} training groups: {target}')
 
 
 def main() -> None:
@@ -324,6 +365,8 @@ def main() -> None:
     parser.add_argument('--parent-card-dir', type=Path,
                         help='archived/recovered donor cards; exact parent hashes required')
     parser.add_argument('--max-groups', type=int, default=0, help='0 includes all eligible groups')
+    parser.add_argument('--allow-safety-rejections', action='store_true',
+                        help='exclude and audit only the parent canonical safety-rejection reasons')
     parser.add_argument('--dry-run', action='store_true', help='print registration without generating labels')
     parser.add_argument('--diagnostic', action='store_true', help='allow dirty source; never write a training-ready marker')
     prepare(parser.parse_args())

@@ -33,6 +33,13 @@ remain in Git history.
   the current-resolution floor. DC validation now reports a 200-quantum
   resolution mask while independent AC validation still covers every entry;
   unresolved finite differences are never treated as physical slope signs.
+- Geometry preparation can audit the same safety exclusions as its parent;
+  wholly rejected groups remain fatal. Optional parallel derivative preparation
+  preserved every numerical array in the focused 1/2/4-worker check.
+- Added deterministic train-only gradient calibration for W's coefficient.
+  Its conservative objective floors are hyperparameters, not substitutes for
+  reference-resolution floors in reported accuracy. Verification: 1,326
+  collected tests passed, none skipped, before scientific retraining.
 
 ### V7.7.7 — geometry-correct reference modelcards
 

@@ -924,7 +924,7 @@ def train_directnet(
         from neural_network.losses.worst_group import WorstGroupLoss
 
         if worst_group_floors is None:
-            raise ValueError("W requires explicitly calibrated six-surface floors")
+            raise ValueError("W requires explicitly registered six-surface objective floors")
         specification, worst_ids = prepare_worst_group(
             data_path, train_ds.row_ids, device_type,
             floors=np.asarray(worst_group_floors), min_count=worst_group_min_count,

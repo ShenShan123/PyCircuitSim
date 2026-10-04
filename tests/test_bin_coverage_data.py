@@ -77,28 +77,36 @@ def test_voltage_selection_is_deduplicated_and_bounded() -> None:
 
 
 @pytest.mark.parametrize('diagnostic', [False, True])
+@pytest.mark.parametrize('safety', [False, True])
 def test_preparation_publishes_only_clean_canonical_labels(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, diagnostic: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, diagnostic: bool, safety: bool,
 ) -> None:
     arrays, labels = parent_arrays()
     arrays['geometry'][1, 0] = 20
+    if safety:
+        arrays = {key: np.concatenate([value, value[:1]]) for key, value in arrays.items()}
+        arrays['row_ids'][-1], arrays['split_rank'][-1] = 30, 3
+        arrays['inputs'][-1, 0] = .1
+        labels = np.concatenate([labels, labels[:1]])
+    parent_count = len(labels)
     pdk = tmp_path / 'card.l'
     pdk.write_text('.model nch bsimcmg (level=72 tox=1n)\n')
     source = 'a' * 40
     arrays.update(meta_allow_rejected_points=np.array(False),
+                  meta_allow_safety_rejections=np.array(safety),
                   meta_dataset_variant=np.array('test'), meta_dropped_bins=np.array(0),
-                  meta_generator_release=np.array('V7.7.7'), meta_kept_rows=np.array(5),
-                  meta_requested_rows=np.array(5), meta_rejected_rows=np.array(0),
+                  meta_generator_release=np.array('V7.7.7'), meta_kept_rows=np.array(parent_count),
+                  meta_requested_rows=np.array(parent_count), meta_rejected_rows=np.array(0),
                   meta_source_commit=np.array(source), meta_source_dirty=np.array(False),
                   meta_osdi_sha256=np.array(coverage.sha256(pdk)),
                   meta_modelcard_sha256_json=np.array(json.dumps({str(pdk): coverage.sha256(pdk)})),
-                  meta_manifest_json=np.array(json.dumps([{'kept': 5}])),
+                  meta_manifest_json=np.array(json.dumps([{'kept': parent_count}])),
                   meta_output_columns=np.array(coverage.FULL_TERMINAL_OUTPUT_COLUMN_ORDER))
     parent = tmp_path / 'tsmc5_dnf_nmos.npz'
     np.savez(parent, **arrays)
     np.save(parent.with_name(parent.stem + '_tech_variant_labels.npy'), labels)
     parent.with_suffix('.npz.complete').write_text(json.dumps(dict(dataset=parent.name,
-        dataset_sha256=coverage.sha256(parent), rows=5, source_commit=source,
+        dataset_sha256=coverage.sha256(parent), rows=parent_count, source_commit=source,
         generator_release='V7.7.7')))
     monkeypatch.setattr(coverage, 'ROOT', tmp_path)
     monkeypatch.setattr(coverage, 'OSDI_PATH', str(pdk))
@@ -114,10 +122,12 @@ def test_preparation_publishes_only_clean_canonical_labels(
     monkeypatch.setattr(coverage, '_create_model_and_instance',
         lambda *args: (None, object(), SimpleNamespace(as_array=lambda: [])))
     monkeypatch.setattr(coverage, '_eval_single_point_with_reason',
-        lambda *args, **kwargs: ({key: 0.0 for key in coverage.FULL_TERMINAL_OUTPUT_COLUMN_ORDER}, None))
+        lambda *args, **kwargs: (None, 'terminal_current_over_1A') if safety and kwargs['vd'] == 0
+        else ({key: 0.0 for key in coverage.FULL_TERMINAL_OUTPUT_COLUMN_ORDER}, None))
     output = tmp_path / 'results' / 'coverage'
     args = argparse.Namespace(parent=parent, output_root=output, device='nmos', tech='tsmc5',
-        diagnostic=diagnostic, dry_run=False, rows_per_group=2, max_groups=1, parent_card_dir=None)
+        diagnostic=diagnostic, dry_run=False, rows_per_group=2, max_groups=1, parent_card_dir=None,
+        allow_safety_rejections=safety)
     coverage.prepare(args)
     candidate = output / 'coverage' / parent.name
     assert (output / 'control' / parent.name).read_bytes() == parent.read_bytes()
@@ -128,9 +138,16 @@ def test_preparation_publishes_only_clean_canonical_labels(
     else:
         coverage.validate_canonical_dataset(candidate)
     with np.load(candidate) as result:
-        assert len(result['outputs']) == 6
+        assert len(result['outputs']) == parent_count + 1
+        assert int(result['meta_rejected_rows']) == int(safety)
+        assert int(result['meta_requested_rows']) == parent_count + 1 + int(safety)
         for key in ('row_ids', 'split_partition', 'split_rank', 'outputs'):
-            np.testing.assert_array_equal(result[key][:5], arrays[key])
+            np.testing.assert_array_equal(result[key][:parent_count], arrays[key])
+        group = json.loads(str(result['meta_manifest_json']))[-1]
+        assert (group['requested'], group['kept'], group['rejected']) == (1 + int(safety), 1, int(safety))
+        if safety:
+            assert group['failure_reason_counts'] == {'terminal_current_over_1A': 1}
+            assert (output / group['safety_rejection_artifact']).is_file()
     with pytest.raises(FileExistsError):
         coverage.prepare(args)
 
@@ -166,3 +183,35 @@ def test_recovered_card_requires_exact_parent_hash_and_complete_physics(tmp_path
     recovered.write_text(recovered.read_text() + '* modified archive\n')
     with pytest.raises(ValueError, match='recovered donor modelcard'):
         coverage.validate_reference_cards(donor, target, 'nch', hashes, archive)
+
+
+@pytest.mark.parametrize('allow,reason,all_rejected,expected', [
+    (False, 'terminal_current_over_1A', False, 'coverage label rejected'),
+    (True, 'terminal_current_over_1A', False, None),
+    (True, 'non_finite_output', True, 'entire coverage group'),
+    (True, 'eval_exception:TypeError', False, 'coverage label rejected'),
+])
+def test_safety_exclusions_are_explicit_and_never_remove_a_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allow: bool,
+    reason: str, all_rejected: bool, expected: str | None,
+) -> None:
+    inputs = np.array([[0., 0., 0., 0.], [0.1, 0.2, 0., 0.]])
+    def evaluate(*args: object, **kwargs: float) -> tuple[dict[str, float] | None, str]:
+        if all_rejected or kwargs['vd'] == 0:
+            return None, reason
+        return {key: 0.0 for key in coverage.FULL_TERMINAL_OUTPUT_COLUMN_ORDER}, ''
+    monkeypatch.setattr(coverage, '_eval_single_point_with_reason', evaluate)
+    artifact = tmp_path / 'rejections.jsonl'
+    if expected:
+        with pytest.raises(RuntimeError, match=expected):
+            coverage.evaluate_rows(object(), inputs, np.array([11, 12]), allow, artifact)
+    else:
+        kept, outputs, rejected = coverage.evaluate_rows(
+            object(), inputs, np.array([11, 12]), allow, artifact)
+        np.testing.assert_array_equal(kept, [1])
+        assert outputs.shape == (1, 6)
+        assert len(rejected) == 1
+    rows = [json.loads(line) for line in artifact.read_text().splitlines()]
+    assert rows[0]['parent_row_id'] == 11
+    assert rows[0]['voltages_dgsb'] == inputs[0].tolist()
+    assert rows[0]['reason'] == reason

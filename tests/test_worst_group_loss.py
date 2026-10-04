@@ -119,8 +119,8 @@ def test_references_must_remain_original_float64() -> None:
 
 
 @pytest.mark.parametrize("floors", [np.zeros(6), np.full(6, np.nan), np.ones(5)])
-def test_floors_are_explicit_finite_physical_resolutions(floors: np.ndarray) -> None:
-    with pytest.raises(ValueError, match="measured resolutions"):
+def test_objective_floors_are_explicit_finite_positive_scales(floors: np.ndarray) -> None:
+    with pytest.raises(ValueError, match="objective floors"):
         fit_worst_group_spec(np.ones((2, 6)), np.ones(2), np.array(["on", "on"]),
                              np.array(["pdk.1", "pdk.1"]), floors=floors)
 
@@ -285,3 +285,42 @@ def test_native_reference_preserves_precision_and_device_current_sign(
     assert "Ncal d g s b nch_lvt_mac" in calls[0][0]
     assert calls[0][4] == "set numdgt=17\nop"
     assert "@ncal[qd] @ncal[qg] @ncal[qb]" in calls[0][1]
+
+
+def test_w_coefficient_is_one_frozen_rule_with_loud_invalid_norms() -> None:
+    from scripts.calibrate_worst_group_coefficient import coefficient_from_norms
+    assert coefficient_from_norms(np.array([1., 2., 3.]), np.full(3, 100.)) == pytest.approx(.002)
+    assert coefficient_from_norms(np.ones(3), np.ones(3)) == .01
+    for bad in (0., -1., np.nan, np.inf):
+        with pytest.raises(ValueError, match="finite positive"):
+            coefficient_from_norms(np.array([bad]), np.ones(1))
+        with pytest.raises(ValueError, match="finite positive"):
+            coefficient_from_norms(np.ones(1), np.array([bad]))
+
+
+def test_w_gradient_calibration_uses_paired_forward_without_optimizer_updates() -> None:
+    from neural_network.data.dataset import MOSFETDataset
+    from neural_network.models.direct_net import DirectNet
+    from scripts.calibrate_worst_group_coefficient import calibrate_batches, model_digest
+    rng = np.random.default_rng(87)
+    raw = rng.normal(size=(10, 6))
+    stats = _stats()
+    dataset = MOSFETDataset(
+        rng.normal(size=(10, 7)), (raw - stats.output_mean) / stats.output_std,
+        np.arange(10) % 2, raw_outputs=raw, row_ids=np.arange(100, 110),
+    )
+    spec, ids = _spec(raw)
+    torch.manual_seed(42)
+    model = DirectNet(hidden_dim=8, n_layers=2, num_tech_codes=3, unknown_code_id=2)
+    before = model_digest(model)
+    state = torch.get_rng_state()
+    arguments = (model, dataset, np.ones((10, 6)), ids, WorstGroupLoss(stats, spec),
+                 np.arange(10).reshape(2, 5), torch.device("cpu"))
+    records = calibrate_batches(*arguments)
+    torch.set_rng_state(state)
+    repeated = calibrate_batches(*arguments)
+    assert records == repeated
+    assert len(records) == 2
+    assert all(row["base_gradient_norm"] > 0 and row["worst_gradient_norm"] > 0 for row in records)
+    assert model_digest(model) == before
+    assert all(parameter.grad is None for parameter in model.parameters())

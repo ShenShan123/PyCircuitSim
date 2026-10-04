@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing as mp
 import os
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any
+from typing import Any, Iterator
 
 import numpy as np
 
@@ -161,6 +162,61 @@ def validate_reference(card: Path, model: str, temperature: float, voltages: np.
     return reference, dc, dc_floor
 
 
+def evaluate_group(job: dict[str, Any]) -> dict[str, Any]:
+    """Own one evaluator and preserve its row order, independent of scheduling."""
+    from tests.common.base import bake_inst_params
+
+    config = TECH_CONFIGS[job["tech"]]
+    device, variant, geometry = job["device"], job["variant"], job["geometry"]
+    evidence = Path(job["evidence"])
+    nfin, length, temperature = map(float, geometry[:3])
+    built = _create_model_and_instance(config, device, variant, length, nfin, temperature)
+    if built is None:
+        raise ValueError("OSDI rejected a frozen parent geometry")
+    _, instance, process = built
+    expected = np.asarray([nfin, length, temperature, *process.as_array()])
+    if not np.allclose(geometry, expected, rtol=1e-12, atol=1e-18):
+        raise ValueError("current evaluator process fingerprint differs from parent")
+    card = Path(config.resolve_modelcard(device, variant, length, nfin)).resolve()
+    digest = _sha256(card)
+    if digest not in job["parent_card_hashes"]:
+        raise ValueError("current evaluator modelcard differs from frozen parent")
+    baked = evidence / f"group_{job['group_index']}.lib"
+    model = config.get_model_name(device, variant)
+    bake_inst_params(card, baked, model, dict(L=length, NFIN=nfin, TFIN=config.tfin,
+                                            DEVTYPE=int(device == "nmos")))
+    labels, validation = [], []
+    for index, (voltages, expected_current, row_id) in enumerate(zip(
+            job["inputs"], job["currents"], job["row_ids"])):
+        currents, matrix = strict_current_jacobian(instance, voltages,
+            evidence / f"row_{int(row_id)}" / "rejected_label.npz", job["conductance_floor"])
+        if np.any(np.abs(currents[[0, 1, 3]]-expected_current) > 1e-15 + 1e-7*np.abs(expected_current)):
+            np.savez_compressed(evidence / f"row_{int(row_id)}_parent_mismatch.npz",
+                                voltages=voltages, parent_current=expected_current,
+                                current=currents, jacobian=matrix)
+            raise ValueError(f"re-evaluated current differs from immutable parent row {job['parent_indices'][index]}")
+        labels.append(matrix)
+        validation_position = int(job["validation_positions"][index])
+        if validation_position >= 0:
+            reference, dc, floor = validate_reference(
+                baked, model, temperature, voltages, matrix, evidence / f"row_{int(row_id)}",
+                job["conductance_floor"], job["reference_rtol"], job["dc_steps"])
+            validation.append((validation_position, reference, dc, floor))
+    return dict(label_positions=job["label_positions"], labels=np.asarray(labels, dtype=np.float64),
+                validation=validation, card=str(card), card_sha256=digest)
+
+
+def evaluate_groups(jobs: list[dict[str, Any]], workers: int) -> Iterator[dict[str, Any]]:
+    """Yield stable group order; spawning never copies the full parent dataset."""
+    if workers < 1:
+        raise ValueError("workers must be positive")
+    if workers == 1:
+        yield from map(evaluate_group, jobs)
+    else:
+        with mp.get_context("spawn").Pool(workers) as pool:
+            yield from pool.imap(evaluate_group, jobs, chunksize=1)
+
+
 def prepare(args: argparse.Namespace) -> None:
     """Publish all-or-nothing labels and reference evidence; never change O rows."""
     parent, output = args.parent.resolve(), args.output.resolve()
@@ -195,7 +251,6 @@ def prepare(args: argparse.Namespace) -> None:
         group_ids = _groups(np.column_stack([codes[selected], arrays["geometry"][selected, :3]]))
         selected = selected[np.concatenate(group_ids[:args.diagnostic_groups])]
         validation = validation[np.isin(validation, selected)]
-    label_positions = {int(row): index for index, row in enumerate(selected)}
     validation_positions = {int(row): index for index, row in enumerate(validation)}
     labels = np.empty((len(selected), 4, 4), dtype=np.float64)
     reference = np.empty((len(validation), 4, 4), dtype=np.float64)
@@ -203,55 +258,34 @@ def prepare(args: argparse.Namespace) -> None:
     dc_floor = np.empty_like(dc)
     cards: dict[str, str] = {}
     parent_hashes = json.loads(str(arrays["meta_modelcard_sha256_json"]))
-    config = TECH_CONFIGS[args.tech]
     output.parent.mkdir(parents=True, exist_ok=True)
     evidence = output.with_suffix("")
     evidence.mkdir(exist_ok=False)
-    from tests.common.base import NGSPICE_BIN, bake_inst_params
+    from tests.common.base import NGSPICE_BIN
     if not Path(NGSPICE_BIN).is_file():
         raise FileNotFoundError(f"NGSPICE executable is missing: {NGSPICE_BIN}")
     ngspice_digest = _sha256(Path(NGSPICE_BIN))
     groups = _groups(np.column_stack([codes[selected], arrays["geometry"][selected, :3]]))
+    jobs = []
     for group_index, group in enumerate(groups):
         parent_indices = selected[group]
         first = int(parent_indices[0])
         _, variant = CODE_TO_TECH_VARIANT[int(codes[first])]
-        geometry = arrays["geometry"][first]
-        nfin, length, temperature = map(float, geometry[:3])
-        built = _create_model_and_instance(config, args.device, variant, length, nfin, temperature)
-        if built is None:
-            raise ValueError("OSDI rejected a frozen parent geometry")
-        _, instance, process = built
-        expected = np.asarray([nfin, length, temperature, *process.as_array()])
-        if not np.allclose(geometry, expected, rtol=1e-12, atol=1e-18):
-            raise ValueError("current evaluator process fingerprint differs from parent")
-        card = Path(config.resolve_modelcard(args.device, variant, length, nfin)).resolve()
-        digest = _sha256(card)
-        if digest not in parent_hashes.values():
-            raise ValueError("current evaluator modelcard differs from frozen parent")
-        cards[str(card)] = digest
-        baked = evidence / f"group_{group_index}.lib"
-        model = config.get_model_name(args.device, variant)
-        bake_inst_params(card, baked, model, dict(L=length, NFIN=nfin, TFIN=config.tfin,
-                                                DEVTYPE=int(args.device == "nmos")))
-        for row in parent_indices:
-            row = int(row)
-            currents, matrix = strict_current_jacobian(instance, arrays["inputs"][row],
-                evidence / f"row_{int(arrays['row_ids'][row])}" / "rejected_label.npz",
-                args.conductance_floor)
-            expected_current = arrays["outputs"][row, :3]
-            if np.any(np.abs(currents[[0, 1, 3]]-expected_current) > 1e-15 + 1e-7*np.abs(expected_current)):
-                np.savez_compressed(evidence / f"row_{int(arrays['row_ids'][row])}_parent_mismatch.npz",
-                                    voltages=arrays["inputs"][row], parent_current=expected_current,
-                                    current=currents, jacobian=matrix)
-                raise ValueError(f"re-evaluated current differs from immutable parent row {row}")
-            labels[label_positions[row]] = matrix
-            if row in validation_positions:
-                index = validation_positions[row]
-                reference[index], dc[index], dc_floor[index] = validate_reference(
-                    baked, model, temperature, arrays["inputs"][row], matrix,
-                    evidence / f"row_{int(arrays['row_ids'][row])}", args.conductance_floor,
-                    args.reference_rtol, tuple(args.dc_steps))
+        jobs.append(dict(group_index=group_index, tech=args.tech, device=args.device, variant=variant,
+            geometry=arrays["geometry"][first].copy(), inputs=arrays["inputs"][parent_indices],
+            currents=arrays["outputs"][parent_indices, :3], row_ids=arrays["row_ids"][parent_indices],
+            parent_indices=parent_indices, label_positions=group,
+            validation_positions=np.asarray([validation_positions.get(int(row), -1) for row in parent_indices]),
+            parent_card_hashes=frozenset(parent_hashes.values()), evidence=str(evidence),
+            conductance_floor=args.conductance_floor, reference_rtol=args.reference_rtol,
+            dc_steps=tuple(args.dc_steps)))
+    for group_index, result in enumerate(evaluate_groups(jobs, args.workers)):
+        labels[result["label_positions"]] = result["labels"]
+        for position, ref, diff, floor in result["validation"]:
+            reference[position], dc[position], dc_floor[position] = ref, diff, floor
+        previous = cards.setdefault(result["card"], result["card_sha256"])
+        if previous != result["card_sha256"]:
+            raise ValueError("modelcard changed between geometry-group evaluations")
         print(f"{args.tech}/{args.device}: {group_index+1}/{len(groups)} groups validated", flush=True)
     partition = arrays["split_partition"][selected]
     training = labels[partition == 0]
@@ -274,7 +308,7 @@ def prepare(args: argparse.Namespace) -> None:
                     parent_variant_sha256=variant_digest, device=args.device, tech=args.tech,
                     diagnostic=args.diagnostic, source_sha256=source_hashes,
                     osdi_sha256=osdi_digest, modelcard_sha256=cards,
-                    ngspice_sha256=ngspice_digest, per_stratum=args.per_stratum,
+                    ngspice_sha256=ngspice_digest, per_stratum=args.per_stratum, workers=args.workers,
                     seed=args.seed, conductance_floor=args.conductance_floor, reference_rtol=args.reference_rtol,
                     dc_steps=args.dc_steps, dc_percent_quanta=200,
                     dc_resolved_entries=int(dc_resolved.sum()), dc_unresolved_entries=int((~dc_resolved).sum()),
@@ -306,6 +340,7 @@ def main() -> None:
     parser.add_argument("--tech", choices=("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16"), required=True)
     parser.add_argument("--device", choices=("nmos", "pmos"), required=True)
     parser.add_argument("--per-stratum", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=1, help="independent geometry-group processes; default preserves serial execution")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--conductance-floor", type=float, required=True,
                         help="frozen independently calibrated absolute AC resolution in A/V")
@@ -314,7 +349,7 @@ def main() -> None:
     parser.add_argument("--diagnostic", action="store_true", help="allow dirty source; never write a completion marker")
     parser.add_argument("--diagnostic-groups", type=int, default=0, help="limit groups only in diagnostic mode")
     args = parser.parse_args()
-    if (args.per_stratum < 1 or not np.isfinite(args.conductance_floor) or args.conductance_floor <= 0
+    if (args.per_stratum < 1 or args.workers < 1 or not np.isfinite(args.conductance_floor) or args.conductance_floor <= 0
             or not np.isfinite(args.reference_rtol) or not 0 < args.reference_rtol < 1
             or not np.isfinite(args.dc_steps).all() or min(args.dc_steps) <= 0
             or args.dc_steps[0] == args.dc_steps[1]

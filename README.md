@@ -278,7 +278,7 @@ prefixed with `train-` on `flow`:
 | Experimental drain transform | `--id-asinh-scale` sets a positive constant in amperes, refits only the training-partition drain mean/std, and requires training from scratch |
 | Schedule/selection experiments | `--cosine-epochs` separates the cosine horizon from the run budget (horizon ≥ budget); `--save-epoch-snapshots` retains checksum-indexed snapshots for validation-only selection |
 | Current-Jacobian experiment (DirectNet) | `--current-jacobian` reads a validated sidecar; `--lam-current-jacobian`, `--jacobian-batch-size`, `--jacobian-loss-cap` configure physical derivative supervision |
-| Worst-group experiment (DirectNet) | `--lam-worst-group`, `--worst-group-floors` (six comma-separated calibrated A/A/A/C/C/C floors), `--worst-group-min-count`, `--worst-group-weight-cap` |
+| Worst-group experiment (DirectNet) | `--lam-worst-group`, `--worst-group-floors` (six comma-separated objective A/A/A/C/C/C floors), `--worst-group-min-count`, `--worst-group-weight-cap` |
 | Coverage controls (DirectNet) | `--steps-per-epoch` fixes update count; `--normalization-from` reuses a complete control bundle's `_norm.npz` without widening support |
 | Technology embeddings | `--num-tech-codes`, `--p-unknown` |
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
@@ -304,7 +304,7 @@ calibrating the absolute conductance floor against NGSPICE:
 python scripts/prepare_current_jacobian_data.py \
   --parent results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
   --output results/next_nn/labels/tsmc5_nmos.npz \
-  --tech tsmc5 --device nmos --per-stratum 8 \
+  --tech tsmc5 --device nmos --per-stratum 8 --workers 8 \
   --conductance-floor "${J_G_FLOOR:?Set the independently calibrated A/V floor}"
 
 python main.py train --run-dir results/next_nn/j --tech tsmc5 --device nmos \
@@ -323,6 +323,8 @@ are recorded explicitly and retain their AC check. Singular condensation,
 changed parent data, changed partitions and unvalidated labels fail closed.
 `--diagnostic --diagnostic-groups 1` permits a small dirty-source preparation
 check but never produces a training-ready marker.
+`--workers` changes scheduling only (default 1); each geometry keeps its own
+OSDI instance, row order and reference artifacts.
 
 Reject a completed J candidate before running circuit campaigns:
 
@@ -354,6 +356,9 @@ If timestamp/path comments changed since parent generation, supply
 `--parent-card-dir` with recovered original cards. Each recovered card must
 match the parent's exact checksum and the current donor/target's complete
 parsed parameters; matching a process-feature subset is insufficient.
+`--allow-safety-rejections` enables only the parent's declared safety policy.
+Every excluded coordinate and reason is recorded; wholly rejected groups and
+unknown failures still stop preparation.
 Use the matched control's complete normalization bundle and the same
 `--steps-per-epoch`, epochs and patience for both arms. New labels require a
 clean committed source; `--diagnostic` writes no training-ready marker.
@@ -364,6 +369,22 @@ Run `python scripts/calibrate_worst_group.py --output results/next_nn/w_referenc
 for native NGSPICE current/charge readbacks over the declared pilot matrix.
 The output distinguishes observed disagreement from calibrated loss floors;
 it does not silently authorize a W training run.
+Objective floors bound the loss's inverse scales; they are declared training
+hyperparameters and do not replace measured reference-resolution floors in
+accuracy metrics.
+
+Freeze the registered W coefficient using only training gradients:
+
+```bash
+python scripts/calibrate_worst_group_coefficient.py \
+  --data results/nn_accuracy_20261001/pilot/data/control/tsmc5_dnf_nmos.npz \
+  --tech tsmc5 --device nmos --output results/next_nn/w_coefficient/tsmc5_nmos
+```
+
+The report records the coefficient, objective floors, selected training rows,
+initial weights, paired gradient norms and source hashes. Pass its coefficient
+and six objective floors to `--lam-worst-group` and `--worst-group-floors` in
+an isolated training run; retain the report with that run's launch manifest.
 
 | Recipe | Strategy |
 |---|---|

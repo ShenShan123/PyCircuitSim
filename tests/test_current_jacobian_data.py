@@ -245,3 +245,48 @@ def test_strict_extraction_rejects_silent_fallbacks(mode: str) -> None:
         instance.missing = True
     with pytest.raises(ValueError, match="singular|opvar"):
         strict_current_jacobian(instance, np.array([.1, .2, 0, 0]))
+
+
+def test_geometry_worker_preserves_warm_start_order_and_global_positions(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    from scripts import prepare_current_jacobian_data as generator
+    from tests.common import base
+
+    card = tmp_path/"card.lib"
+    card.write_text("unit modelcard identity")
+    monkeypatch.setitem(generator.TECH_CONFIGS, "tsmc5", SimpleNamespace(
+        resolve_modelcard=lambda *args: card, get_model_name=lambda *args: "unit", tfin=5e-9))
+    instances = []
+    def create(*args: Any) -> tuple[None, Any, Any]:
+        instance = SimpleNamespace(total=0.)
+        instances.append(instance)
+        return None, instance, SimpleNamespace(as_array=lambda: np.zeros(12))
+    def evaluate(instance: Any, voltages: np.ndarray, *args: Any) -> tuple[np.ndarray, np.ndarray]:
+        instance.total += voltages[0]
+        return np.array([1e-4, 0, -1e-4, 0]), _matrix()*instance.total
+    def reference(*args: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        matrix = args[4]
+        return matrix, np.repeat(matrix[None], 2, axis=0), np.full((2, 4, 4), 1e-12)
+    monkeypatch.setattr(generator, "_create_model_and_instance", create)
+    monkeypatch.setattr(generator, "strict_current_jacobian", evaluate)
+    monkeypatch.setattr(generator, "validate_reference", reference)
+    monkeypatch.setattr(base, "bake_inst_params", lambda *args: None)
+    job = dict(tech="tsmc5", device="nmos", variant="lvt", group_index=5, evidence=str(tmp_path),
+        geometry=np.array([2, 16e-9, 300.15]+[0.]*12), parent_card_hashes={_sha256(card)},
+        inputs=np.array([[.1, .2, 0, 0], [.2, .2, 0, 0], [.3, .2, 0, 0]]),
+        currents=np.tile([1e-4, 0, 0], (3, 1)), row_ids=np.array([90, 20, 70]),
+        parent_indices=np.array([9, 2, 7]), label_positions=np.array([4, 1, 8]),
+        validation_positions=np.array([-1, 2, 0]), conductance_floor=1e-12,
+        reference_rtol=.01, dc_steps=(1e-5, 5e-6))
+    first, second = list(generator.evaluate_groups([job, job], 1))
+    assert instances[0] is not instances[1]
+    np.testing.assert_array_equal(first["labels"], second["labels"])
+    np.testing.assert_array_equal(first["label_positions"], [4, 1, 8])
+    np.testing.assert_allclose(first["labels"], np.stack([_matrix()*value for value in (.1, .3, .6)]))
+    assert [entry[0] for entry in first["validation"]] == [2, 0]
+
+
+def test_geometry_workers_reject_invalid_count() -> None:
+    from scripts.prepare_current_jacobian_data import evaluate_groups
+    with pytest.raises(ValueError, match="workers must be positive"):
+        list(evaluate_groups([], 0))

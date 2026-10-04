@@ -64,7 +64,7 @@ def fit_worst_group_spec(
     if not np.isfinite(raw).all():
         raise ValueError("worst-group raw training outputs must be finite")
     if floor.shape != (6,) or not np.isfinite(floor).all() or np.any(floor <= 0):
-        raise ValueError("worst-group floors require six finite positive measured resolutions")
+        raise ValueError("worst-group objective floors require six finite positive values")
     if (not isinstance(min_count, int) or isinstance(min_count, bool)
             or min_count < 1 or not np.isfinite(scale_quantile)
             or not 0 <= scale_quantile <= 1):

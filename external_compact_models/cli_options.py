@@ -236,7 +236,7 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
     parser.add_argument("--jacobian-loss-cap", type=float, default=10.0)
     parser.add_argument("--lam-worst-group", type=float, default=0.0)
     parser.add_argument("--worst-group-floors", type=str,
-                        help="Six calibrated physical floors: Id,Ig,Ib (A),Qd,Qg,Qb (C)")
+                        help="Six registered objective floors: Id,Ig,Ib (A),Qd,Qg,Qb (C)")
     parser.add_argument("--worst-group-min-count", type=int, default=64)
     parser.add_argument("--worst-group-weight-cap", type=float, default=4.0)
     parser.add_argument("--steps-per-epoch", type=int,
