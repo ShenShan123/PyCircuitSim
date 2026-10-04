@@ -32,6 +32,9 @@ records the last revision that holds them.
 - [Next-cycle experiments](2026-10-03-next-cycle-model-experiments.md):
   physical-Jacobian supervision, worst-group loss and within-bin coverage.
   These isolated screens do not replace the clean qualification reports.
+- [Source-current basis screen](2026-10-04-source-basis-screen.md): learn
+  `i_s` and derive `i_d`; rejected in all four bundles despite large leakage
+  gains.
 
 ## Clean scoreboard
 

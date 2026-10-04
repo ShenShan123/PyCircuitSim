@@ -1,8 +1,9 @@
 # Improving NN compact model accuracy
 
 Status: **revision 11 (2026-10-04)**. Every arm screened so far is rejected or
-incomplete; the shipped V7.7.6 models are unchanged and no checkpoint is
-promoted. The next arm, a source-current output basis, is being implemented.
+incomplete, including the source-current basis; the shipped V7.7.6 models are
+unchanged and no checkpoint is promoted. Next: a magnitude-weighted KCL
+closure (proposal 1).
 
 Targets: DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Measurements live
 in the linked `docs/accuracy/` reports and artifacts in `results/`. Phase
@@ -73,9 +74,12 @@ Each arm changed one mechanism against a same-commit, same-GPU control
 | W | Capped worst-group loss | Drain MRE improved in all bundles, but all 36 derivative-p95 groups fail, 230–356 newly negative gds per bundle, −3.0 mS origin point | Rejected |
 | B | Within-bin NFIN coverage | Held-out value/derivative vetoes fail in 4/4 (TSMC12 PMOS drain R² 0.9957 → 0.9385); origin screen passes | Rejected |
 | J | Physical-unit Jacobian loss, from scratch | 3 training ERRORs + 1 stopped: predicted currents reached 7e194 A and overflowed `sqrt(s²+I²)`; `hypot` repair replays the captured steps | Incomplete; stability unproven |
+| S | Source-current basis: learn `i_s`, derive `i_d` by KCL | Registered target met in 4/4: 398 K source p99 at 0.3–10% of control, and every cold/nominal off-current median falls (e.g. 0.98 → 0.38 decades). But the derived drain row carries the summed head error: hot drain p95 1.2–2.8×, gds p95 1.2–2.4×, 382–668 new negative gds per bundle | Rejected |
 
 Evidence: [V7.7.7 comparison](../accuracy/2026-10-03-v777-model-experiments.md),
-[next-cycle report](../accuracy/2026-10-03-next-cycle-model-experiments.md).
+[next-cycle report](../accuracy/2026-10-03-next-cycle-model-experiments.md),
+[source-basis screen](../accuracy/2026-10-04-source-basis-screen.md).
+The S run's C retrains reproduced the preserved C bit-for-bit on `dd34387`.
 
 ### External review and census (2026-10-04)
 
@@ -103,26 +107,19 @@ NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, stopping at the first
 rejection: held-out value/sign/full-Jacobian → 648-point origin →
 matched-bias Miller → 92-job/366-row circuit pilot.
 
-1. **Source-current basis (in progress).** Learn `i_s, i_g, i_b` and derive
-   `i_d = −(i_s + i_g + i_b)`; labels come from the frozen C float64 rows.
-   Expected benefit is small terminal currents and hot leakage, not Miller AC.
-   - [x] Census above supports it.
-   - [x] Opt-in `--current-basis source` in dataset, trainer, marker,
-     runtime and screen predictor, plus
-     `scripts/screen_current_basis_candidate.py`;
-     `tests/test_current_basis.py` checks KCL/translation closure, that
-     the screen matrix equals the runtime stamp in both bases, and the
-     unchanged drain-basis arithmetic.
-   - [ ] Matched training on one clean commit: per bundle, a C retrain and
-     the candidate on the preserved C's A100 UUID, C recipe unchanged
-     (medium, seed 42, 200 epochs, cosine 200, EMA 0.999, batch 2048). The
-     C retrains must reproduce the preserved C weights bit-for-bit, which
-     also proves the drain path unchanged.
-   - [ ] Screen. Reject on any existing value, sign, off-current or
-     derivative-guard veto. Advance to the origin screen only if, in every
-     bundle, the 398 K source-current p95 **and** p99 absolute validation
-     errors fall by ≥ 5% against the matched C. No threshold changes after
-     training.
+1. **Magnitude-weighted KCL closure.** S showed that a fixed derived
+   terminal only moves the closure error. Instead, predict all four terminal
+   currents with their own asinh scales and remove the KCL residual
+   `r = Σ I_k` as `I_k ← I_k − r·w_k/Σw`, with smooth weights
+   `w_k = s_k² + I_k²`. Small terminals (hot source, off-state drain) then
+   keep their own head error, while large terminals absorb the residual. In
+   on-state the drain takes about half the source/drain disagreement
+   instead of all of it. KCL stays exact and autograd gives the full
+   Jacobian, including the weight derivatives. Labels are the existing C
+   float64 currents. Target: keep S's hot-source and off-current gains with
+   drain-row tails and gds within the existing 1.02× guards. Reuse the S
+   screen and matched-C protocol; the screen must also confirm smoothness
+   (no new negative gds).
 2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
    against an identical N control. It amplifies any wiggle by 1000 /V at
    Vds=0; any new resolved negative origin gds kills it.
@@ -135,6 +132,10 @@ matched-bias Miller → 92-job/366-row circuit pilot.
 6. **Conditional:** separate current/charge networks (only if gradient
    conflict is measured) and a zero-drain-plus-secant drain surface (only if
    the leakage–slope conflict survives 1–2).
+
+The source-basis option (`--current-basis source`), its screen
+(`scripts/screen_current_basis_candidate.py`) and tests remain available as
+a rejected control arm for proposal 1.
 
 Prerequisites still open: four-seed control spread; LEVEL=72 control failures
 in LDO and SRAM-mode rows; remaining Phase 1 attribution (high-NFIN DC,

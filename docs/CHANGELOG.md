@@ -24,8 +24,13 @@ remain in Git history.
   bundle; deriving the drain never exceeds 9.4e5. DirectNet training and
   runtime accept `--current-basis source` (learn `i_s`, close `i_d`), with a
   matching rejection screen. The default drain basis is unchanged; all
-  1,395 collected tests pass, none skipped. No source-basis model is trained
-  or qualified yet.
+  1,395 collected tests pass, none skipped.
+- The matched screen rejects the source basis in all four TSMC5/12 bundles.
+  It meets its hot source-current target (p99 at 0.3–10% of control) and
+  lowers every cold/nominal off-current median, but the KCL-derived drain row
+  regresses: gds p95 is 1.2–2.4× control, with 382–668 new negative gds rows
+  per bundle. The C retrains reproduce the preserved C bit-for-bit. See the
+  [screen report](accuracy/2026-10-04-source-basis-screen.md).
 - The [plan](plans/2026-10-01-nn-accuracy-improvement.md) is compacted to
   tried arms, outcomes and open proposals; revision-10 procedures remain in
   Git history.
