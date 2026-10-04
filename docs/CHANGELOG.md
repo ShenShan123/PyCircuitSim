@@ -17,6 +17,17 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-04 — K drain-slope diagnostic: source-task interference
+
+- Added diagnostic `--mask-target-loss` (drops named columns from training
+  and selection loss; other heads' gradients unchanged).
+- On TSMC5 NMOS, seeds 42 and 7: with the source-current loss masked, the
+  seven-head K network matches C's hot Vds≈0 drain slope (gds p99 8.3/12.0
+  mS vs 12 mS). With it active, the error reaches 2,154/515 mS. No epoch
+  snapshot rescues it, and K reproduced bit-for-bit. Learning `i_s` through
+  the shared trunk causes K's failure. See the
+  [report](accuracy/2026-10-04-kcl-closure-screen.md#follow-up-diagnostic-source-task-interference-2026-10-04).
+
 ### 2026-10-04 — trained-temperature runtime restriction and scope decisions
 
 - LEVEL=75/76 now raise at any temperature other than the three trained

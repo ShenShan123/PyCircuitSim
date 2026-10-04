@@ -1,10 +1,11 @@
 # Improving NN compact model accuracy
 
-Status: **revision 11 (2026-10-04)**. Every arm screened so far is rejected or
+Status: **revision 12 (2026-10-04)**; the earlier-family verdicts are
+re-evaluated, and proposals are unchanged pending a decision. Every arm screened so far is rejected or
 incomplete, including the source-current basis (SB) and KCL-projected
 four-current basis (K); the shipped V7.7.6 models are unchanged and no
-checkpoint is promoted. Next: a matched-initialization diagnostic of K's
-drain-slope failure (proposal 1).
+checkpoint is promoted. The K diagnostic confirmed source-task
+interference in the shared trunk; next is proposal 1.
 
 Targets: DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Measurements live
 in the linked `docs/accuracy/` reports and artifacts in `results/`. Phase
@@ -32,13 +33,18 @@ the V7.7.2 bundles; the [accuracy index](../accuracy/README.md) is authoritative
 
 ### Earlier families (priors, not qualification evidence)
 
-| Change | Outcome | Verdict |
-|---|---|---|
-| id-Sobolev derivative heads | gds error 55.8% → 1.7%, opamp collapsed on 4/4 seeds | Rejected; heads removed in V7.7.0 |
-| Subthreshold loss (V6.4.7) | Fixed weak band, collapsed SRAM bistability in 6/7 cells | Rejected |
-| Charge-Sobolev, µA-band retune (V6.5) | Autograd capacitances already matched OSDI to 0.3–2.5% | Killed |
-| Hermite supervision, normalization anchoring, exact OSDI Jacobian fine-tune, reference-seeded loss, distillation, local adapters (V7.6.4) | Tails regressed beyond 1.02× | Rejected |
-| LDS weighting | Every bin saturates the clip; training is plain MAE | Inert |
+Re-evaluated 2026-10-04 against the original records (`git show
+4e46191:docs/CHANGELOG.md`, V6.4.7 S10/S11/S17c; `17ef3cf`, V6.5.1–V6.5.3;
+the [V7.6.4 closure plan](2026-08-29-v764-complex-circuit-closure-loop.md)).
+All ran on the retired LEVEL=73/74 stack and pre-V7.7.7 harness.
+
+| Change | Original outcome | Re-evaluation | Verdict |
+|---|---|---|---|
+| id-Sobolev loss (V6.4.7 S10): autograd gm/gds/gmb in asinh-normalized space | PMOS gds 55.8% → 1.7% (λ=0.3); DC-transfer opamp gain collapsed 0/4 seeds | The gate was the large-signal DC transfer slope, not Miller AC. Control was healthy on only 2/4 of the same seeds (Fisher p ≈ 0.43), and collapse persisted at λ=0.005 with val-MAE equal to control, so the term was not shown to cause it. Its "derivative fidelity anti-correlates with gain" conflicts with the newer forced-OP Miller attribution and the external review. Trained stably on 4 seeds × 5 λ, unlike J | Not transferable; untested on full-terminal |
+| Subthreshold loss (V6.4.7 S11): second asinh scale (1e-9 A) for sub-µA `i_d` plus OFF hinge | Weak-band \|id\| error 3.5–5× lower, other gates neutral-to-positive; SRAM `force_ic` collapsed in 6/7 cells | S17c found `force_ic` was a wordline-ON read-disturb harness bug (LEVEL=72 also failed 0/8) and retracted S11's premise. Never re-run on the retention test. It resolves leakage without moving the global `s_id`, the trade-off that rejected N. The CLI allows it only for BSIM-AR | Rejection void; untested leakage candidate |
+| Charge-Sobolev, µA-band retune (V6.5.1–2) | Did not move the TSMC5 switch-cap over-charge | V6.5.3 traced that over-charge to a clock-rail render bug, so the kill reason is void. Autograd caps still matched OSDI (0.3–2.5%; ∂qd/∂Vd ~0.1%), device AC is 10/10, and Miller attribution points to OP and gds | No measured target |
+| V7.6.4 closure loop: anchoring, Hermite, pass-current, LDO-curve loss, Newton cap, distillation, local adapters | AnalogGym/LDO basin entry never reached | Only the two adapter cycles failed on a 1.02× tail (1.0232×, 1.0229×). Hermite current-J supervision improved held-out J by 1.2% vs 25% required; the circuit arms solved LDO 0/28. The question was basin entry on the retired AnalogGym bench | Rejected for its question; Hermite is a weak prior for 4–5 |
+| LDS weighting | `clip(1/count, 0.01, 100)` saturates for every bin ≥ 100 rows | Confirmed in `compute_lds_weights_per_target`. A working LDS on asinh targets would pack sub-µA rows into the central bins and down-weight them (inferred, not measured) | Inert; not a leakage lever |
 
 ### Diagnostics and harness repairs (V7.7.7 review rounds and Phase 1)
 
@@ -77,6 +83,7 @@ Each arm changed one mechanism against a same-commit, same-GPU control
 | J | Physical-unit Jacobian loss, from scratch | 3 training ERRORs + 1 stopped: predicted currents reached 7e194 A and overflowed `sqrt(s²+I²)`; `hypot` repair replays the captured steps | Incomplete; stability unproven |
 | SB | Source-current basis: learn `i_s`, derive `i_d` by KCL | Registered target met in 4/4: 398 K source p99 at 0.3–10% of control, and every cold/nominal off-current median falls (e.g. 0.98 → 0.38 decades). But the derived drain row carries the summed head error: hot drain p95 1.2–2.8×, gds p95 1.2–2.4×, 382–668 new negative gds per bundle | Rejected |
 | K | Four learned currents, KCL residual removed by weights `σ_k²(s_k²+I_k²)` | Target met in 4/4 (398 K source p99 at 0.6–12% of C); every cold/nominal off-current median falls; hot drain p95 0.65–1.57× C. But K's *raw* drain head fails at hot \|Vds\| ≤ 5 mV (gds p99 73–625 mS vs C 4–17 mS; 730–978 new negative gds); 143/144 derivative groups breach | Rejected; cause unproven |
+| K-diag | K with source loss active vs masked, seeds 42/7, TSMC5 NMOS | Masked matches C (hot-region gds p99 8.3/12.0 mS vs C 12); active 2,154/515 mS. No snapshot rescues it; K reproduced bit-for-bit | Source-task interference confirmed |
 
 Evidence: [V7.7.7 comparison](../accuracy/2026-10-03-v777-model-experiments.md),
 [next-cycle report](../accuracy/2026-10-03-next-cycle-model-experiments.md),
@@ -111,31 +118,14 @@ NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, stopping at the first
 rejection: held-out value/sign/full-Jacobian → 648-point origin →
 matched-bias Miller → 92-job/366-row circuit pilot.
 
-1. **Diagnose K's drain-slope failure (≤ 8 A100 job-hours).** Train a
-   matched-initialization seven-head pair on TSMC5 NMOS with the source loss
-   masked vs. active, on identical batches, and read back gds at fixed
-   epochs. The epoch readbacks test checkpoint selection; a second seed tests
-   trajectory variance. It separates source-task interference, seven-head
-   selection and initialization. Recommended by the K results review over a
-   C-only seed spread. If interference is confirmed, the next arm needs a
-   slope-aware objective rather than another closure.
-   - [x] `--mask-target-loss` drops named columns from training and
-     selection loss without changing any other head's gradient (tested).
-     The readback script `results/nn_accuracy_kcl_diagnostic/gds_readback.py`
-     reports raw drain-head gds error on the K screen's held-out rows,
-     overall and in the failing region (398 K, |Vds| ≤ 5 mV). Baseline
-     hot-region p99: C 12 mS, K 2,154 mS.
-   - [ ] **Registration.** Four TSMC5 NMOS jobs, K recipe with epoch
-     snapshots: source loss active (K7a) and masked (K7m), at seeds 42 and 7.
-     Each seed pair shares a GPU (seed 42 on K's original A100), so the pair
-     has identical initialization and batches. Decisions use hot-region p99
-     at the selected checkpoint against C's 12 mS. The thresholds are frozen
-     here: (1) K7a-s42 must reproduce K bit-for-bit; (2) **interference** if,
-     at both seeds, K7a ≥ 3× K7m and K7m ≤ 36 mS; (3) **initialization or
-     trajectory** if K7m > 36 mS at either seed; (4) **selection**
-     contributes if an every-10th-epoch K7a snapshot is ≤ 36 mS while its
-     selected checkpoint is not. This is a diagnostic only; no checkpoint is
-     qualified.
+1. **Separate source-current trunk (proposed, not registered).** The K
+   diagnostic (K-diag above) shows that learning `i_s` through the shared trunk
+   corrupts the drain slope. Test K with `i_s` predicted by its own small
+   network, so its loss cannot reach the drain features. This is H-like
+   separation, limited to the one interfering head. It needs a new
+   versioned bundle layout and a CPU Jacobian-cost measurement. Under
+   decision 3 its expected gains are cold/nominal leakage; hot rows stay
+   only as vetoes.
 2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
    against an identical N control. It amplifies any wiggle by 1000 /V at
    Vds=0; any new resolved negative origin gds kills it.

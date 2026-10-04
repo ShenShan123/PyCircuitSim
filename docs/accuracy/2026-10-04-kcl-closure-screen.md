@@ -59,3 +59,37 @@ rejection and the aggregate attribution.
 Allowed claim: in these matched, single-seed fixed-bias screens, S and K
 substantially improve hot-source error but both fail drain-related vetoes;
 neither establishes a cause, circuit accuracy or a promotable checkpoint.
+
+## Follow-up diagnostic: source-task interference (2026-10-04)
+
+The diagnostic ran four TSMC5 NMOS jobs on commit `4699ebc`, all exit 0:
+seven-head K with the source-current loss active (K7a) or masked (K7m)
+from training and selection, at seeds 42 and 7. Each seed pair shares a
+GPU, initialization and batches. It reads back raw drain-head gds error
+on the K screen's held-out rows; the region is 398 K, |Vds| ≤ 5 mV
+(1,368 of 7,976 rows). Artifacts are in `results/nn_accuracy_kcl_diagnostic/`
+(`readback_s42.json`, `readback_s7.json`, `baseline_readback.json`).
+Decision thresholds were frozen in the plan before training.
+
+| Run | Hot-region gds p99 (selected) | Best every-10th-epoch snapshot | All-row gds p99 | Negative where ref > 0, hot / all |
+|---|---:|---:|---:|---:|
+| C (preserved) | 12.1 mS | — | 3.7 mS | 16 / 794 |
+| K7a, seed 42 (= K, bit-for-bit) | 2,154 mS | 133 mS (epoch 10) | 635 mS | 528 / 1,334 |
+| K7m, seed 42 | 8.3 mS | 8.3 mS | 3.5 mS | 18 / 842 |
+| K7a, seed 7 | 515 mS | 216 mS (epoch 10) | 128 mS | 237 / 1,058 |
+| K7m, seed 7 | 12.0 mS | 11.9 mS | 4.0 mS | 22 / 902 |
+
+- **Source-task interference is confirmed at both seeds** (K7a/K7m = 260×
+  and 43×). With the source loss masked, the same seven-head network
+  matches C.
+- Seven-head initialization or trajectory alone does not explain the
+  failure: K7m stays ≤ 12 mS.
+- Checkpoint selection does not explain it either: no K7a snapshot falls
+  below 133 mS. The error is smallest at epoch 10 and grows as the source
+  head learns.
+- The seed changes the magnitude about 4× but not the effect.
+
+Learning the source current with the shared DirectNet trunk corrupts the
+drain slope at hot Vds ≈ 0, where the source label is the small remainder
+of two ~0.1 A gate-tunneling currents. This is a diagnostic on one bundle,
+not a gate; no checkpoint is qualified.
