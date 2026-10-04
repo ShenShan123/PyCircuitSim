@@ -155,7 +155,7 @@ rejected arms for diagnostics.
 
 Prerequisites still open: four-seed control spread; LEVEL=72 control failures
 in LDO and SRAM-mode rows; remaining Phase 1 attribution (high-NFIN DC,
-polarity swaps, hot-card audit).
+polarity swaps).
 
 ## Acceptance
 
@@ -167,11 +167,14 @@ replication, untouched confirmation geometries/temperatures, BSIM-AR
 transfer and five-technology qualification before promotion. Exploratory
 reports also give paired per-group deltas and gained/lost convergence.
 
-## Open decisions
+## Decisions (2026-10-04)
 
-1. **BSIM-AR replication budget**: 320–704 GPU-h per arm at `large`, or
-   replicate smaller and confirm one `large` seed (recommended).
-2. **Temperature support**: restrict the runtime to the three trained
-   temperatures now (recommended), or add an intermediate level.
-3. **Hot TSMC5 scope**: keep the hot gate-current rows as reference, or train
-   +125 °C TSMC5 separately; decide after a PDK card-fidelity audit.
+1. **BSIM-AR replication** uses `medium`, with the size named in every
+   report; `large` is not funded for replication.
+2. **Temperature support** is restricted to the three trained temperatures.
+   LEVEL=75/76 now raise at any other temperature, even inside the
+   normalization box (`TRAINED_TEMPERATURES_K`).
+3. **Hot (+125 °C) scope** is deferred. No separate hot bundle, hot-card
+   audit or hot-specific target for now. Hot rows stay in the existing gates
+   and denominators. The running K diagnostic was registered before this
+   decision and finishes as registered.

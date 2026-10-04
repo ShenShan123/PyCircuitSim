@@ -36,6 +36,7 @@ from neural_network.data.contracts import (  # noqa: E402
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
     KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
     SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+    TRAINED_TEMPERATURES_K,
 )
 from neural_network.data.normalize import NormStats  # noqa: E402
 from neural_network.models.kcl_closure import kcl_project  # noqa: E402
@@ -292,6 +293,13 @@ class _FullTerminalNNBase(Component):
                 f"{self.name} is outside certified support at input "
                 f"{index}: {raw[index]} not in [{lower[index]}, "
                 f"{upper[index]}]")
+        temperature = float(raw[6])
+        if all(abs(temperature - trained) > 1e-6
+               for trained in TRAINED_TEMPERATURES_K):
+            raise ValueError(
+                f"{self.name} temperature {temperature} K is not a trained "
+                f"temperature {list(TRAINED_TEMPERATURES_K)}; NN models do "
+                f"not interpolate between them")
 
     def reset_nr_limits(self) -> None:
         """Forget the last limited evaluation; solvers call this at solve entry."""

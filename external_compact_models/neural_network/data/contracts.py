@@ -27,6 +27,10 @@ CURRENT_BASIS_COLUMN_ORDERS: Dict[str, Tuple[str, ...]] = {
     "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
     "kcl": KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
 }
+# Every LEVEL=75/76 dataset is generated at these temperatures only. The
+# runtime rejects any other temperature: the 300-398 K hot gate-current
+# transition is neither trained nor gated, so interpolation is uncertified.
+TRAINED_TEMPERATURES_K: Tuple[float, ...] = (248.15, 300.15, 398.15)
 CANONICAL_SAFETY_REJECTION_REASONS: Tuple[str, ...] = (
     "internal_node_solve_failed",
     "non_finite_output",
@@ -56,6 +60,7 @@ __all__ = [
     "SOURCE_BASIS_OUTPUT_COLUMN_ORDER",
     "KCL_CLOSURE_OUTPUT_COLUMN_ORDER",
     "CURRENT_BASIS_COLUMN_ORDERS",
+    "TRAINED_TEMPERATURES_K",
     "CANONICAL_SAFETY_REJECTION_REASONS",
     "dataset_filename",
 ]

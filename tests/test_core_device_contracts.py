@@ -357,6 +357,22 @@ def test_set_temperature_rebinds_geometry_and_drops_the_stale_cache(
     assert not np.array_equal(nn_device._raw_inputs(voltages), before)
 
 
+@pytest.mark.parametrize("kelvin", [248.15, 300.15, 398.15])
+def test_nn_evaluates_at_each_trained_temperature(nn_device: "NMOS_DNF", kelvin: float) -> None:
+    nn_device.set_temperature(kelvin)
+    nn_device.get_terminal_stamp({"d": 0.5, "g": 0.6, "s": 0.0, "b": 0.0})
+
+
+@pytest.mark.parametrize("kelvin", [298.15, 358.15])
+def test_nn_rejects_untrained_temperatures_inside_the_box(nn_device: "NMOS_DNF", kelvin: float) -> None:
+    """Only three temperatures are trained, and 300-398 K holds the untrained
+    hot gate-current onset. A temperature inside the normalization box must
+    still fail loudly rather than interpolate."""
+    nn_device.set_temperature(kelvin)
+    with pytest.raises(ValueError, match="not a trained temperature"):
+        nn_device.get_terminal_stamp({"d": 0.5, "g": 0.6, "s": 0.0, "b": 0.0})
+
+
 def test_set_temperature_rejects_a_celsius_value(nn_device: "NMOS_DNF") -> None:
     """``temp_C`` passed where ``temp_K`` is expected must fail, not run cold."""
     with pytest.raises(ValueError, match="Kelvin"):

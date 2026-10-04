@@ -17,6 +17,16 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-04 — trained-temperature runtime restriction and scope decisions
+
+- LEVEL=75/76 now raise at any temperature other than the three trained
+  ones (248.15, 300.15, 398.15 K), even inside the normalization box. The
+  300–398 K hot gate-current onset was never trained or gated. Every gate
+  and sweep already uses −25/27/125 °C, so scored rows are unchanged; any
+  other `.temp` now fails loudly instead of interpolating.
+- Decisions: BSIM-AR replication uses `medium`; hot (+125 °C)-specific work
+  is deferred. See the [plan](plans/2026-10-01-nn-accuracy-improvement.md#decisions-2026-10-04).
+
 ### 2026-10-04 — KCL-projected four-current arm rejected
 
 - Added opt-in `--current-basis kcl`: DirectNet learns all four terminal

@@ -78,7 +78,9 @@ There is no separate outer voltage clamp. LEVEL=72 evaluates every
 normalized gs/ds/bs pair inside the absolute `_NR_LIM_WINDOW` (±2.5 V) in
 `mosfet_cmg.py`, which both shapes NR steps and bounds the OSDI internal-node
 solve; LEVEL=75/76 raise on any input outside the persisted normalization box
-(`_check_support`) instead of extrapolating a fit. Both bounds are read by
+(`_check_support`) instead of extrapolating a fit. They also raise at any
+temperature other than the three trained ones (`TRAINED_TEMPERATURES_K`:
+248.15, 300.15 and 398.15 K), even inside the box. Both bounds are read by
 collected tests; change the constant and the test together. The opt-in
 V7.7.6 NN limiter (`PYCIRCUITSIM_NN_NR_LIMIT=1`) evaluates an out-of-box
 Newton trial state at the nearest in-box bias and marks the iteration
