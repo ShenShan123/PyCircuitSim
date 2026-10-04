@@ -18,7 +18,8 @@ for directory in (ROOT / "external_compact_models/bsim_cmg", ROOT / "external_co
 
 from neural_network.config import CODE_TO_TECH_VARIANT
 from neural_network.data.current_jacobian import (
-    CURRENT_JACOBIAN_CONTRACT, TERMINALS, bias_regimes, load_current_jacobian, validate_jacobians,
+    CURRENT_JACOBIAN_CONTRACT, TERMINALS, bias_regimes, load_current_jacobian,
+    dc_quantization_floor, resolved_dc_entries, validate_jacobians,
 )
 from neural_network.data.dataset import _sha256, validate_canonical_dataset
 from neural_network.data.sampling import _groups, persisted_split_indices
@@ -147,14 +148,15 @@ def validate_reference(card: Path, model: str, temperature: float, voltages: np.
             if values.shape != (3, 8) or not np.allclose(values[:, 0], [start, relative[column], stop], rtol=0, atol=step*1e-7):
                 raise ValueError("NGSPICE DC difference returned an unexpected grid")
             dc[step_index, :, column] = -(values[-1, 1::2]-values[0, 1::2])/(2*step)
-            quantum = 1000 * abs(float(np.spacing(max(abs(start), abs(stop), 1.0))))
-            dc_floor[step_index, :, column] = floor + quantum / step
+            dc_floor[step_index, :, column] = dc_quantization_floor(relative, step, floor)
+    resolved = resolved_dc_entries(reference, dc, dc_floor, floor)
     np.savez_compressed(output / "comparison.npz", label=jacobian, reference_ac=reference,
                         reference_dc=dc, reference_dc_floor=dc_floor,
+                        reference_dc_resolved=resolved,
                         conductance_floor=floor, reference_rtol=rtol)
     if np.any(np.abs(jacobian-reference) > floor + rtol*np.abs(reference)):
         raise ValueError(f"OSDI labels fail independent NGSPICE AC at {output}")
-    if np.any(np.abs(dc-reference[None]) > dc_floor + rtol*np.abs(reference[None])):
+    if np.any(resolved & (np.abs(dc-reference[None]) > dc_floor + rtol*np.abs(reference[None]))):
         raise ValueError(f"NGSPICE AC and two-step DC differences disagree at {output}")
     return reference, dc, dc_floor
 
@@ -265,6 +267,7 @@ def prepare(args: argparse.Namespace) -> None:
             or any(_sha256(ROOT / name) != digest for name, digest in source_hashes.items())
             or any(_sha256(Path(name)) != digest for name, digest in cards.items())):
         raise ValueError("parent or evaluator provenance changed during derivative generation")
+    dc_resolved = resolved_dc_entries(reference, dc, dc_floor, args.conductance_floor)
     metadata = dict(contract=CURRENT_JACOBIAN_CONTRACT, terminal_order=list(TERMINALS),
                     current_convention="positive-leaving", voltage_frame="source-relative", units="A/V",
                     parent_sha256=parent_digest, source_commit=commit, source_dirty=dirty,
@@ -273,13 +276,16 @@ def prepare(args: argparse.Namespace) -> None:
                     osdi_sha256=osdi_digest, modelcard_sha256=cards,
                     ngspice_sha256=ngspice_digest, per_stratum=args.per_stratum,
                     seed=args.seed, conductance_floor=args.conductance_floor, reference_rtol=args.reference_rtol,
-                    dc_steps=args.dc_steps, scale_rule="train-absolute-q90-floor", validated_strata=len(validation),
+                    dc_steps=args.dc_steps, dc_percent_quanta=200,
+                    dc_resolved_entries=int(dc_resolved.sum()), dc_unresolved_entries=int((~dc_resolved).sum()),
+                    scale_rule="train-absolute-q90-floor", validated_strata=len(validation),
                     dc_solve_tol=os.environ.get("NN_DC_SOLVE_TOL", "1e-12"),
                     dc_solve_reltol=os.environ.get("NN_DC_SOLVE_RELTOL", "1e-9"))
     temporary = output.with_name(f"{output.stem}.{os.getpid()}.partial.npz")
     np.savez_compressed(temporary, row_ids=arrays["row_ids"][selected], partition=partition,
                         jacobian=labels, scales=scales, validation_row_ids=arrays["row_ids"][validation],
                         reference_ac=reference, reference_dc=dc, reference_dc_floor=dc_floor,
+                        reference_dc_resolved=dc_resolved,
                         metadata_json=np.array(json.dumps(metadata, sort_keys=True)))
     os.replace(temporary, output)
     if not args.diagnostic:

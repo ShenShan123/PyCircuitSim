@@ -57,7 +57,7 @@ condensation; the new label path must reject that case.
 
 Implementation checkpoint: J/W CLI and trainer paths are wired, including
 lineage, fixed update budgets and frozen control normalization. The collected
-suite passed 1,285 tests with no skips before the final provenance hardening;
+suite passed 1,295 tests with no skips before the DC-resolution correction;
 focused checks continue after those edits. No scientific candidate was trained.
 
 Reference checks: 56 nominal/cold/hot J probes agree with NGSPICE AC and two
@@ -70,9 +70,9 @@ every training stratum; W floors remain unregistered.
 B source check: the four-row OSDI smoke exercised append/split behavior, but
 the [card audit](../../results/nn_accuracy_20261003_next/bin_coverage_smoke/card_identity_review.json)
 found missing archived C cards and different current hashes. It is not
-canonical label evidence. One original card has since been recovered with an
-exact checksum match; remaining donors still require verification. B now
-requires exact donor-card identity and full same-bin parameter equality. Temperature B
+canonical label evidence. Recovery now covers all 696 potential B donors with
+exact original checksums; header-only drift is verified per card. B requires
+exact donor-card identity and full same-bin parameter equality. Temperature B
 still requires the independent PDK fidelity audit. H/T triggers remain unmet.
 
 **J launch registration.** Prepare all four pilot O datasets at eight rows per
@@ -81,13 +81,26 @@ floor, 1% relative reference tolerance and DC steps 10/5 µV. Independently
 check every selected stratum; a failed reference stops label publication.
 This floor bounds the observed extraction roundoff, not model error.
 
+The first full preparation on `90af8d0` stopped in all four bundles: tiny DC
+differences were being compared below their reference resolution. The corrected
+path retains full AC checks and records a per-entry DC mask: compare DC slopes
+only when either response spans at least 200 current quanta. The loader
+recomputes masks and propagated floors from parent biases and step sizes.
+Earlier failed attempts remain under `results/nn_accuracy_next_cycle/labels_logs/`;
+they produced no training-ready labels or model result.
+
 After all four label bundles validate, compare coefficient 0.01 with a
 same-sidecar coefficient-zero control: DirectNet medium, seed 42, 200 epochs,
 patience 201, batch 2048, LR 0.001, cosine horizon 200, EMA 0.999, AMP off,
 128 derivative rows per optimizer step, loss cap 10. Keep full identical
 value passes and normalized-validation checkpoint selection. No coefficient
 search or warm start. Pin each polarity's pair to the same A100 UUID; record
-the actual optimizer count and GPU time. Reject on derivative/value screens
+the actual optimizer count and GPU time. Require at least 5% mean normalized
+derivative-error reduction separately on validation and test, no new resolved
+negative gds, and no per-temperature/regime derivative p95 regression beyond
+1.02× control plus the calibrated floor. Retain the registered value-tail and
+sign guards. These are single-seed rejection criteria; replication still must
+establish gains beyond seed spread. Reject on these derivative/value screens
 before opening the full circuit pilot. C remains an additional regression
 baseline. W/B numerical registrations remain pending their prerequisites.
 

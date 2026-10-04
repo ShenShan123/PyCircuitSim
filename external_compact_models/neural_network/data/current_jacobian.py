@@ -17,6 +17,26 @@ CURRENT_JACOBIAN_CONTRACT = "current-jacobian-dgsb-v1"
 TERMINALS = ("d", "g", "s", "b")
 
 
+def dc_quantization_floor(voltages: np.ndarray, step: float, conductance_floor: float) -> float:
+    """Propagate the larger audited current quantum through a central difference."""
+    magnitude = max(float(np.max(np.abs(voltages))) + step, 1.0)
+    quantum = max(2.0 ** -42, 1000 * abs(float(np.spacing(magnitude))))
+    return conductance_floor + quantum / step
+
+
+def resolved_dc_entries(reference_ac: np.ndarray, reference_dc: np.ndarray,
+                        dc_floor: np.ndarray, conductance_floor: float) -> np.ndarray:
+    """Require a 200-quantum difference before interpreting a DC slope.
+
+    ``dc_floor - conductance_floor`` is q/h, so 100*q/h corresponds to
+    200 current quanta across the endpoints. A large AC OR DC response
+    triggers comparison; an inaccurate large DC difference cannot hide
+    behind a small AC reference. AC validation still covers every entry.
+    """
+    return np.maximum(np.abs(reference_ac[..., None, :, :]), np.abs(reference_dc)) >= (
+        100 * (dc_floor - conductance_floor))
+
+
 def bias_regimes(inputs: np.ndarray, outputs: np.ndarray, device: str) -> np.ndarray:
     """Separate exact zero, both nonzero origin signs, reverse, weak and on."""
     if device not in ("nmos", "pmos"):
@@ -94,6 +114,7 @@ def load_current_jacobian(path: str | Path, dataset_path: str | Path) -> Current
         reference = source["reference_ac"]
         reference_dc = source["reference_dc"]
         dc_floor = source["reference_dc_floor"]
+        dc_resolved = source["reference_dc_resolved"]
     if (metadata.get("contract") != CURRENT_JACOBIAN_CONTRACT
             or metadata.get("terminal_order") != list(TERMINALS)
             or metadata.get("current_convention") != "positive-leaving"
@@ -151,7 +172,8 @@ def load_current_jacobian(path: str | Path, dataset_path: str | Path) -> Current
         persisted_split_indices(np.column_stack([variant_codes, geometry[:, :3]]),
                                 parent_partition, source["split_rank"])
         selected_positions = order[positions]
-        regimes = bias_regimes(source["inputs"][selected_positions], source["outputs"][selected_positions],
+        selected_inputs = source["inputs"][selected_positions]
+        regimes = bias_regimes(selected_inputs, source["outputs"][selected_positions],
                                str(metadata.get("device", "")))
         selected_strata = np.column_stack([variant_codes[selected_positions],
                                           geometry[selected_positions, :3], partition, regimes])
@@ -189,6 +211,20 @@ def load_current_jacobian(path: str | Path, dataset_path: str | Path) -> Current
             or not np.isfinite(reference_dc).all() or not np.isfinite(dc_floor).all()
             or np.any(dc_floor <= 0)):
         raise ValueError("independent multi-step DC evidence is malformed")
-    if np.any(np.abs(reference_dc - reference[:, None]) > dc_floor + rtol * np.abs(reference[:, None])):
+    steps = np.asarray(metadata.get("dc_steps"), dtype=np.float64)
+    if (steps.shape != (2,) or not np.isfinite(steps).all() or np.any(steps <= 0)
+            or steps[0] == steps[1] or metadata.get("dc_percent_quanta") != 200):
+        raise ValueError("invalid frozen DC steps or resolution rule")
+    inputs = selected_inputs[validation_order[locations]]
+    expected_floors = np.asarray([
+        [dc_quantization_floor(voltage - voltage[2], step, floor) for step in steps]
+        for voltage in inputs
+    ])[:, :, None, None]
+    if not np.array_equal(dc_floor, np.broadcast_to(expected_floors, expected)):
+        raise ValueError("DC quantization floors do not match parent biases and steps")
+    expected_mask = resolved_dc_entries(reference, reference_dc, dc_floor, floor)
+    if dc_resolved.dtype != np.bool_ or not np.array_equal(dc_resolved, expected_mask):
+        raise ValueError("DC resolution mask does not match the frozen 200-quantum rule")
+    if np.any(dc_resolved & (np.abs(reference_dc - reference[:, None]) > dc_floor + rtol * np.abs(reference[:, None]))):
         raise ValueError("NGSPICE AC and multi-step DC derivatives disagree")
     return result

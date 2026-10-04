@@ -316,11 +316,28 @@ python main.py train --run-dir results/next_nn/j --tech tsmc5 --device nmos \
 
 The coefficient above illustrates CLI wiring; register calibrated experiment
 settings before training. A coefficient of zero validates and records the
-same sidecar for the matched value-only control. Preparation checks physical
-matrices against NGSPICE AC and two DC step sizes. Singular condensation,
+same sidecar for the matched value-only control. Preparation checks every
+matrix entry against NGSPICE AC. It also compares two DC step sizes where
+the current difference reaches 200 reference quanta; unresolved DC entries
+are recorded explicitly and retain their AC check. Singular condensation,
 changed parent data, changed partitions and unvalidated labels fail closed.
 `--diagnostic --diagnostic-groups 1` permits a small dirty-source preparation
 check but never produces a training-ready marker.
+
+Reject a completed J candidate before running circuit campaigns:
+
+```bash
+python scripts/screen_current_jacobian_candidate.py \
+  --control results/next_nn/control/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
+  --candidate results/next_nn/j/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
+  --data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
+  --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
+  --tech tsmc5 --device nmos --output results/next_nn/j/tsmc5_nmos_screen.json
+```
+
+This CPU, one-thread screen checks matched provenance, held-out derivatives
+and validation-only value tails. A screen pass requires the complete circuit
+pilot afterward; it is not qualification or a convergence result.
 
 Preview eligible geometry additions without generating labels:
 
@@ -333,11 +350,20 @@ python scripts/prepare_bin_coverage_data.py \
 
 The geometry arm adds only absent NFIN=5/10 groups with a same-bin training
 donor; existing held-out groups and all original rows retain their partitions.
+If timestamp/path comments changed since parent generation, supply
+`--parent-card-dir` with recovered original cards. Each recovered card must
+match the parent's exact checksum and the current donor/target's complete
+parsed parameters; matching a process-feature subset is insufficient.
 Use the matched control's complete normalization bundle and the same
 `--steps-per-epoch`, epochs and patience for both arms. New labels require a
 clean committed source; `--diagnostic` writes no training-ready marker.
 The [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
 owns execution status, calibration prerequisites and advancement decisions.
+
+Run `python scripts/calibrate_worst_group.py --output results/next_nn/w_reference`
+for native NGSPICE current/charge readbacks over the declared pilot matrix.
+The output distinguishes observed disagreement from calibrated loss floors;
+it does not silently authorize a W training run.
 
 | Recipe | Strategy |
 |---|---|

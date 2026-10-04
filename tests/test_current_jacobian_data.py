@@ -13,15 +13,32 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "external_compact_models"))
 
-from neural_network.data.current_jacobian import CURRENT_JACOBIAN_CONTRACT, load_current_jacobian, validate_jacobians
+from neural_network.data.current_jacobian import (
+    CURRENT_JACOBIAN_CONTRACT, load_current_jacobian, resolved_dc_entries, validate_jacobians,
+)
 from neural_network.data.dataset import _sha256
-from scripts.prepare_current_jacobian_data import bias_regimes, select_rows, strict_current_jacobian
+from scripts.prepare_current_jacobian_data import (
+    bias_regimes, dc_quantization_floor, select_rows, strict_current_jacobian,
+)
 from pycmg.model import Instance
 
 
 def _matrix() -> np.ndarray:
     return np.array([[1.2, 0, -1.2, 0], [0, 4, 0, -4],
                      [-1.2, 0, 1.2, 0], [0, -4, 0, 4]], dtype=np.float64)
+
+
+def test_dc_difference_floor_includes_audited_quantum_and_all_terminal_biases() -> None:
+    floor = dc_quantization_floor(np.array([.5, .8, 0, 0]), 5e-6, 1e-12)
+    assert floor == pytest.approx(1e-12 + 2.0**-42 / 5e-6)
+    # This PMOS pilot difference is below the 200-quantum slope threshold.
+    dc = np.full((2, 4, 4), 9.094947017729281e-8)
+    ac = np.full((4, 4), 1.2373561730782967e-8)
+    assert not resolved_dc_entries(ac, dc, np.full_like(dc, floor), 1e-12).any()
+    dc[0, 0, 0] = 1e-3
+    assert resolved_dc_entries(ac, dc, np.full_like(dc, floor), 1e-12)[0, 0, 0]
+    larger_bias = dc_quantization_floor(np.array([.01, 4.1, 0, 0]), 5e-6, 1e-12)
+    assert larger_bias > floor
 
 
 def _write_npz(path: Path, arrays: dict[str, Any], parent: bool = False) -> None:
@@ -58,7 +75,7 @@ def files(tmp_path: Path) -> tuple[Path, Path, dict[str, Any]]:
                     parent_sha256=_sha256(parent), osdi_sha256="a"*64,
                     parent_variant_sha256=_sha256(variant_path), device="nmos", tech="tsmc5",
                     modelcard_sha256={"card.lib": "c"*64}, conductance_floor=1e-14,
-                    reference_rtol=0.01, validated_strata=3)
+                    reference_rtol=0.01, validated_strata=3, dc_steps=[1e-5, 5e-6], dc_percent_quanta=200)
     jacobian = np.stack([_matrix(), 2*_matrix(), 100*_matrix()])
     content = dict(row_ids=np.array([10, 20, 30]), partition=np.arange(3), jacobian=jacobian,
                    scales=np.maximum(np.abs(jacobian[0]), 1e-14),
@@ -66,6 +83,11 @@ def files(tmp_path: Path) -> tuple[Path, Path, dict[str, Any]]:
                    reference_dc=np.repeat(jacobian[:, None], 2, axis=1),
                    reference_dc_floor=np.full((3, 2, 4, 4), 1e-10),
                    metadata_json=np.array(json.dumps(metadata)))
+    content["reference_dc_floor"] = np.broadcast_to(
+        np.asarray([dc_quantization_floor(np.zeros(4), step, 1e-14)
+                    for step in metadata["dc_steps"]])[None, :, None, None], (3, 2, 4, 4)).copy()
+    content["reference_dc_resolved"] = resolved_dc_entries(
+        content["reference_ac"], content["reference_dc"], content["reference_dc_floor"], 1e-14)
     sidecar = tmp_path / "jacobian.npz"
     _write_npz(sidecar, content)
     return parent, sidecar, content
@@ -89,6 +111,7 @@ def test_sparse_alignment_preserves_identity_and_partition(files: tuple[Path, Pa
     ("dirty", "dirty-source"), ("diagnostic", "diagnostic"),
     ("parent", "different parent dataset"), ("osdi", "OSDI"),
     ("card", "modelcards"), ("empty_reference", "validation is missing"),
+    ("dc_floor", "DC quantization floors"), ("dc_mask", "DC resolution mask"),
     ("partial_reference", "every selected stratum"),
 ])
 def test_loader_rejects_unsafe_supervision(files: tuple[Path, Path, dict[str, Any]],
@@ -107,6 +130,10 @@ def test_loader_rejects_unsafe_supervision(files: tuple[Path, Path, dict[str, An
         arrays["reference_ac"] *= -1
     elif mutation == "dc_disagreement":
         arrays["reference_dc"][0, 1, 0, 0] += 1
+    elif mutation == "dc_floor":
+        arrays["reference_dc_floor"] *= 10
+    elif mutation == "dc_mask":
+        arrays["reference_dc_resolved"][:] = False
     elif mutation == "closure":
         arrays["jacobian"][0, 0, 0] += 1
     elif mutation == "nan":

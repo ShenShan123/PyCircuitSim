@@ -29,6 +29,10 @@ remain in Git history.
   coverage ablations. The [execution plan](plans/2026-10-01-nn-accuracy-improvement.md#execution-checkpoints)
   records validation, prerequisite failures and conditional experiments.
   These changes do not establish new accuracy or promote checkpoints.
+- The first complete derivative preparation stopped on DC differences below
+  the current-resolution floor. DC validation now reports a 200-quantum
+  resolution mask while independent AC validation still covers every entry;
+  unresolved finite differences are never treated as physical slope signs.
 
 ### V7.7.7 — geometry-correct reference modelcards
 
