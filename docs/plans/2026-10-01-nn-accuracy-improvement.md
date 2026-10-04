@@ -40,8 +40,8 @@ same-commit, same-GPU control; failed O/N/R/S arms remain rejected.
   labels against NGSPICE before registering J training.
 - [x] Implement opt-in J/W objectives, CLI wiring, lineage and focused tests;
   prove the disabled path preserves the existing training contract.
-- [ ] Prepare B geometry/temperature coverage under frozen partitions and
-  record reference-audit limits.
+- [x] Prepare B geometry coverage under frozen partitions with audited
+  safety exclusions. Temperature coverage remains conditional on its audit.
 - [ ] Register numerical budgets/floors, then execute eligible matched screens
   in isolated directories; record each rejection or surviving candidate.
 - [ ] Run replication/confirmation only for survivors. H/T remain conditional
@@ -57,8 +57,9 @@ condensation; the new label path must reject that case.
 
 Implementation checkpoint: J/W CLI and trainer paths are wired, including
 lineage, fixed update budgets and frozen control normalization. The collected
-suite passed 1,326 tests with no skips after the preparation and calibration
-changes. No scientific candidate was trained.
+suite passed 1,363 tests with no skips after the preparation, calibration and screening
+changes. Clean-source C/W training is now running on four UUID-pinned A100s;
+no candidate has completed an accuracy screen.
 
 Reference checks: 56 nominal/cold/hot J probes agree with NGSPICE AC and two
 DC step sizes. Raw Schur closure roundoff reaches 2.41e-13 S; subsequent
@@ -136,6 +137,28 @@ reject zero/nonfinite norms. Record row identities and restart the original
 initialization for training. Freeze coefficients for subsequent seeds; no
 validation/circuit tuning. Compare against a same-source C control, and keep
 the existing leakage, origin, value-tail and convergence vetoes.
+
+Active source: `6fb108f`, isolated under
+`results/nn_accuracy_next_cycle/source/`. All four B geometry preparations
+completed; `coverage_preparation_summary.json` records additions, exclusions
+and preserved parent identities. J preparation runs with eight workers per
+bundle. `training_logs/` records the same-GPU C/W pairs; completed bundles
+must precede any rejection screen or circuit campaign.
+
+B's primary target is a ≥5% reduction in worst unrounded device-DC NRMSE
+separately on TSMC5 and TSMC12, retaining all 26/30 configurations. Missing or
+ERROR rows cannot shrink that denominator. First require the shared value and
+derivative regression guards, including relative off-current median/p95
+guards; B does not inherit W's absolute 0.5-decade target. Reuse the freshly
+trained C control only with exact frozen-normalization lineage and its full
+200-epoch update count. The [B registration](../../results/nn_accuracy_next_cycle/B_workflow/registration.json)
+records the 56-row primary and subsequent 92-job pilot inventory.
+
+Precision check: J now applies the predicted inverse-transform chain in
+float64 after normalized-network differentiation, matching the deployed
+Jacobian conversion. The new float32-network/runtime test exposed and fixed
+an approximately 8e-8 relative rounding mismatch. J training must use that
+corrected source; C/W/B value-only training stays on its pinned source.
 
 Calibration completed for all four bundles with zero optimizer updates;
 [reports](../../results/nn_accuracy_next_cycle/w_coefficient/) retain exact

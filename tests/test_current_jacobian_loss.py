@@ -52,6 +52,27 @@ def test_predicted_inverse_transform_and_source_frame_match_analytic_derivative(
     torch.testing.assert_close(actual.sum(dim=2), torch.zeros_like(actual[:, :, 0]), atol=1e-15, rtol=0)
 
 
+def test_float32_network_uses_the_runtime_float64_inverse_chain() -> None:
+    """A physical factor must not be rounded inside float32 network backprop."""
+    from pycircuitsim.models.mosfet_directnet_full import _FullTerminalNNBase
+
+    norm = stats()
+    runtime = _FullTerminalNNBase.__new__(_FullTerminalNNBase)
+    runtime._norm_stats = norm
+    runtime._input_std = norm.input_std
+    runtime._stats_idx = {name: index for index, name in enumerate(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)}
+    x = torch.tensor([[.2, .1, 0., -.3, 0., 0., 0.]], requires_grad=True)
+    weights = torch.arange(1, 43, dtype=torch.float32).reshape(6, 7) / 100
+    prediction = x @ weights.T
+    expected = []
+    for row, name in enumerate(FULL_TERMINAL_OUTPUT_COLUMN_ORDER[:3]):
+        physical = runtime._denorm_value(name, float(prediction[0, row].detach()))
+        expected.append([runtime._denorm_derivative(name, column, float(weights[row, column]), physical)
+                         for column in (0, 1, 3)])
+    actual = CurrentJacobianLoss(norm, np.ones((4, 4))).matrix(prediction, x).detach().numpy()[0]
+    np.testing.assert_allclose(actual, runtime._closed_jacobian(np.asarray(expected)), rtol=1e-12, atol=1e-20)
+
+
 class SlopeModel(torch.nn.Module):
     def __init__(self) -> None:
         super().__init__()
@@ -114,6 +135,12 @@ def test_fixed_update_budget_counts_actual_steps() -> None:
         _epoch_train(model, loader, MAELoss(), torch.optim.SGD(model.parameters(), lr=.1),
                      torch.device("cpu"), False, max_batches=limit)
     assert torch.equal(first.slope, second.slope)
+
+
+@pytest.mark.parametrize("options", [{"jacobian_batch_size": 0}, {"jacobian_loss_cap": float("nan")}])
+def test_zero_coefficient_control_still_validates_registered_settings(options: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="Jacobian controls"):
+        trainer.train_directnet("unused.npz", current_jacobian="unused-labels.npz", **options)
 
 
 def test_j_trainer_records_sparse_lineage_and_preserves_update_budget(

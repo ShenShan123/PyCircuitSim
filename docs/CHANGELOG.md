@@ -40,6 +40,11 @@ remain in Git history.
   Its conservative objective floors are hyperparameters, not substitutes for
   reference-resolution floors in reported accuracy. Verification: 1,326
   collected tests passed, none skipped, before scientific retraining.
+- Added separate J/W/B rejection CLIs with matched provenance, raw held-out
+  values, derivative tails and explicit incomplete evidence. J's inverse
+  derivative conversion now matches the runtime's float64 chain; its gradient
+  still depends on predicted currents. Collected verification reached 1,363
+  passing tests, none skipped. Campaign progress remains in the plan.
 
 ### V7.7.7 — geometry-correct reference modelcards
 

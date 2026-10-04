@@ -799,6 +799,11 @@ def train_directnet(
             raise ValueError("experimental loss coefficients must be finite and nonnegative")
     if lam_current_jacobian and not current_jacobian:
         raise ValueError("current Jacobian loss requires a validated sidecar")
+    if current_jacobian is not None and (
+        not isinstance(jacobian_batch_size, int) or isinstance(jacobian_batch_size, bool)
+        or jacobian_batch_size < 1 or not np.isfinite(jacobian_loss_cap) or jacobian_loss_cap <= 0
+    ):
+        raise ValueError("Jacobian controls require a positive batch size and finite positive loss cap")
     if lam_current_jacobian and lam_worst_group:
         raise ValueError("screen J and W independently before combining objectives")
     if (current_jacobian or lam_worst_group) and (amp or init_from or split_mode != "combo"):

@@ -52,12 +52,18 @@ class CurrentJacobianLoss(nn.Module):
             raise ValueError("expected six model outputs and seven normalized inputs")
         physical = torch.sinh(prediction[:, :3].double() * self.output_std + self.output_mean)
         physical = physical * self.asinh_scale
+        factors = torch.sqrt(self.asinh_scale.square() + physical.square())
         independent = []
         for column in range(3):
             gradient = torch.autograd.grad(
-                physical[:, column].sum(), inputs, create_graph=create_graph,
+                prediction[:, column].sum(), inputs, create_graph=create_graph,
                 retain_graph=True,
-            )[0][:, :4].double() / self.input_std
+            )[0][:, :4].double()
+            # Match the deployed float64 inverse chain; applying the physical
+            # factor inside network backprop rounds it to the input dtype.
+            # Factors still depend on predictions, preserving double backward.
+            gradient = (gradient * self.output_std[column]
+                        * factors[:, column, None] / self.input_std)
             drain, gate, bulk = gradient[:, 0], gradient[:, 1], gradient[:, 3]
             independent.append(torch.stack((drain, gate, -(drain + gate + bulk), bulk), dim=1))
         drain, gate, bulk = independent
