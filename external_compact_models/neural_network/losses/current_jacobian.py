@@ -52,7 +52,9 @@ class CurrentJacobianLoss(nn.Module):
             raise ValueError("expected six model outputs and seven normalized inputs")
         physical = torch.sinh(prediction[:, :3].double() * self.output_std + self.output_mean)
         physical = physical * self.asinh_scale
-        factors = torch.sqrt(self.asinh_scale.square() + physical.square())
+        # Squaring a finite inverse-transform current can overflow before the
+        # bounded loss acts. Hypot evaluates the same factor without that square.
+        factors = torch.hypot(self.asinh_scale, physical)
         independent = []
         for column in range(3):
             gradient = torch.autograd.grad(

@@ -1,8 +1,9 @@
 # Improving NN compact model accuracy
 
 Status: **V7.7.7 registered screening cycle complete; candidates rejected**,
-revision 9 (2026-10-04). Next-cycle infrastructure and bounded execution are
+revision 10 (2026-10-04). Next-cycle infrastructure and bounded execution are
 complete: W/B are rejected; J is incomplete after training errors.
+Follow-up diagnosis repaired derivative-factor overflow in two captured J failures.
 No checkpoint promotion is claimed.
 The longer-term conditional roadmap below is not claimed as fully executed. Targets are
 DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Review round 1 ran three
@@ -58,8 +59,9 @@ condensation; the new label path must reject that case.
 
 Implementation checkpoint: J/W CLI and trainer paths are wired, including
 lineage, fixed update budgets and frozen control normalization. The collected
-suite now passes 1,376 tests with no skips, including the pre-optimizer
-nonfinite-gradient guard. Completed scientific runs are recorded below.
+suite now passes 1,380 tests with no skips, including the pre-optimizer
+nonfinite-gradient guard and derivative-factor overflow regression.
+Completed scientific runs are recorded below.
 
 Reference checks: 56 nominal/cold/hot J probes agree with NGSPICE AC and two
 DC step sizes. Raw Schur closure roundoff reaches 2.41e-13 S; subsequent
@@ -184,20 +186,36 @@ physical-Jacobian losses; the remaining candidate was stopped pending diagnosis.
 Partial best snapshots have no completion marker and cannot be qualified.
 The bounded same-recipe replay completed 47,056 updates without reproducing
 the failure, but its loss trajectory differed from epoch 1. The original live
-failure state was not saved; the cause remains unconfirmed. A synthetic
+failure state was not saved; the initial cause was unconfirmed. A synthetic
 finite-loss/nonfinite-gradient case now verifies a pre-optimizer guard for
 active experimental objectives. This prevents corrupt updates; it does not
-establish J stability. All 13 focused Jacobian-loss tests pass.
+establish J stability. The follow-up below captures and repairs two failures.
 These are not circuit convergence failures or scientific accuracy verdicts.
 
 B is **rejected** in all four bundles after complete 200-epoch training.
 The separate 648-point origin screen passes, but cannot override the held-out
 value/derivative vetoes. No device-DC primary or circuit qualification follows.
 
-**Next prerequisite:** capture J's first invalid live state under a reproducible
-recipe before changing its loss or coefficient. W/B need a new registered
-hypothesis before retraining. No seed expansion, H/T implementation or
-five-technology qualification is justified by this cycle.
+**Next prerequisite:** run a bounded stability screen with repaired J arithmetic
+before another accuracy campaign. Diagnose the extreme transient predictions
+if they persist; no coefficient search against held-out scores. W/B need a new
+registered hypothesis. Seed expansion, H/T and qualification remain conditional.
+
+**Follow-up registration (2026-10-04):** two diagnostic capture runs, TSMC5
+PMOS and TSMC12 NMOS, each capped at 20 epochs of updates on the original
+GPU and frozen `e4285e3` recipe. Stop before a nonfinite optimizer update;
+save live weights, optimizer, RNG states and exact value/derivative batches.
+Save the budget-end state if no failure occurs. No loss, coefficient, seed,
+schedule or selection change; no qualification or promotion from these runs.
+Both captures reproduced every available original logged epoch at printed
+precision. TSMC12 NMOS stopped after 33,551 updates (epoch 12), TSMC5 PMOS
+after 38,379 (epoch 14). Both reduce to one-row squared-current overflow with
+finite weights, optimizer state and physical inverse transform. The J loss now
+uses equivalent `hypot` arithmetic. CPU/GPU batch replays and both failed
+optimizer steps pass; genuinely nonfinite currents still reject. The
+[report](../accuracy/2026-10-03-next-cycle-model-experiments.md#j-capture-follow-up-2026-10-04)
+owns the evidence. This fixes the captured crash, not the unstable predictions;
+no repaired full training or accuracy gate has run.
 
 Calibration completed for all four bundles with zero optimizer updates;
 [reports](../../results/nn_accuracy_next_cycle/w_coefficient/) retain exact

@@ -73,6 +73,46 @@ def test_float32_network_uses_the_runtime_float64_inverse_chain() -> None:
     np.testing.assert_allclose(actual, runtime._closed_jacobian(np.asarray(expected)), rtol=1e-12, atol=1e-20)
 
 
+@pytest.mark.parametrize("inner", [-500., 400., 500.])
+def test_large_finite_current_keeps_jacobian_and_capped_backward_finite(inner: float) -> None:
+    """Captured J failures squared finite currents beyond float64's range."""
+    norm = stats()
+    norm.input_std[:] = 1.
+    norm.output_std[:] = 1.
+    norm.output_mean[:] = 0.
+    norm.asinh_scale[:] = 1e-6
+    model = torch.nn.Linear(7, 6)
+    with torch.no_grad():
+        model.weight.zero_()
+        model.weight[:, 0] = .25
+        model.bias.fill_(inner)
+    x = torch.zeros((1, 7), requires_grad=True)
+    prediction = model(x)
+    criterion = CurrentJacobianLoss(norm, np.ones((4, 4)))
+    matrix = criterion.matrix(prediction, x)
+    expected = .25e-6 * np.cosh(inner)
+    assert np.isfinite(expected) and expected > np.sqrt(np.finfo(np.float64).max)
+    assert torch.isfinite(matrix).all()
+    assert float(matrix[0, 0, 0].detach()) == pytest.approx(expected, rel=1e-12)
+    loss = criterion(prediction, x, torch.zeros_like(matrix))
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
+
+
+def test_unrepresentable_physical_current_still_rejects() -> None:
+    """Stable factor arithmetic must not mask a genuinely nonfinite current."""
+    norm = stats()
+    norm.output_mean[:] = 0.
+    norm.output_std[:] = 1.
+    norm.asinh_scale[:] = 1.
+    x = torch.zeros((1, 7), requires_grad=True)
+    prediction = x[:, :6] + 1000.
+    with pytest.raises(FloatingPointError, match="non-finite physical current-Jacobian"):
+        CurrentJacobianLoss(norm, np.ones((4, 4)))(
+            prediction, x, torch.zeros((1, 4, 4), dtype=torch.float64))
+
+
 class SlopeModel(torch.nn.Module):
     def __init__(self) -> None:
         super().__init__()

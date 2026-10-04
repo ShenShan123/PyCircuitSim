@@ -4,7 +4,9 @@
 training jobs completed 200 epochs. Their eight held-out screens completed
 with scientific rejections and zero infrastructure ERRORs. The separate
 648-point origin screen rejects W and passes B. J is incomplete after three
-training errors and one canceled candidate; its failure cause remains unresolved.
+training errors and one canceled candidate. Follow-up diagnosis identifies
+derivative-factor overflow in two reproduced failures; training stability
+remains unproven.
 No circuit qualification, convergence improvement, seed expansion or checkpoint
 promotion is claimed. Preserved models remain unchanged.
 
@@ -151,7 +153,7 @@ This interpolated geometry is the independent origin veto. The
 [648-point report](../../results/nn_accuracy_next_cycle/source_screen/results/W_origin.json)
 retains every compared point and the reference/model provenance.
 
-## J numerical failure
+## J numerical failure: initial diagnosis
 
 All four derivative sidecars passed independent AC/two-step DC checks and
 fresh loader validation. All four matched O controls completed on source
@@ -201,10 +203,47 @@ binds the original training records and exit codes.
   all unrounded values, eight training records and control-reproduction checks.
 
 The registered W recipe stops here. Its local improvements do not satisfy the
-frozen tail and slope guards. J needs a reproducible numerical failure before
-another recipe is registered. B's completed evidence follows.
+frozen tail and slope guards. J's follow-up below addresses its captured crash;
+the completed B evidence follows that.
 No 92-job/366-row circuit campaign was run for these arms, so this report
 has no circuit convergence denominator or qualification score.
+
+## J capture follow-up (2026-10-04)
+
+Two fresh diagnostic runs retained the frozen source, recipe and original
+GPU, stopping at the first failure or 20 epochs of updates. Every available
+logged epoch matched the original at printed precision. Both stopped on the
+original forward error before reaching the budget and saved the live model,
+optimizer, RNG states and exact batches. Neither produced a completion marker.
+
+| Bundle | Completed updates | Failure epoch | Largest finite predicted current |
+|---|---:|---:|---:|
+| TSMC5 PMOS | 38,379 | 14 | 7.25e194 A |
+| TSMC12 NMOS | 33,551 | 12 | 4.56e161 A |
+
+Each failure reduces to one derivative row. Weights, optimizer state and
+inverse-transformed currents are finite; evaluating
+`sqrt(scale² + current²)` overflows at the intermediate square. The opt-in J
+loss now uses the equivalent `hypot(scale, current)` factor. The original
+full batches have finite matrices, losses and gradients on CPU and their
+original GPUs in both float32 and float64 network arithmetic. Restoring each
+captured value batch and RNG state also allows its failed optimizer step to
+finish with finite weights and moments. No EMA or checkpoint was updated by
+those single-step diagnostics.
+
+Three analytic large-current cases failed before the fix and pass afterward;
+an additional test confirms genuinely nonfinite currents still reject.
+All 1,380 collected tests pass, none skipped. The
+earlier synthetic float32-gradient overflow remains guarded, but was not the
+cause of these two captured failures. TSMC5 NMOS was not replayed, so its cause
+is not independently established.
+
+The two captures cost 0.339 summed job wall-hours on shared GPUs. Their
+[evidence ledger](../../results/nn_accuracy_next_cycle/J_capture_v2/summary.json)
+binds captures, minimized rows, source hashes and replays. These astronomical
+predictions remain evidence of unstable training. The repair establishes no
+accuracy improvement, stable full training, or qualified checkpoint; a bounded
+stability screen must precede any new accuracy campaign.
 
 ## B geometry coverage: final rejection
 

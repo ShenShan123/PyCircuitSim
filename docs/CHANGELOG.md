@@ -17,6 +17,19 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-04 — captured J derivative overflow
+
+- Reproduced the TSMC5 PMOS and TSMC12 NMOS J failures with live-state
+  capture. Finite predicted currents overflowed when squared in the derivative
+  factor. The opt-in loss now uses equivalent `hypot` arithmetic; default
+  training and runtime are unchanged.
+- Both captured batches and failed optimizer steps replay with finite values
+  after the fix. Regression tests retain rejection of genuinely nonfinite
+  currents. All 1,380 collected tests pass, none skipped.
+  Extreme transient predictions still require a stability screen;
+  no repaired model has completed training or qualification. See the
+  [follow-up evidence](accuracy/2026-10-03-next-cycle-model-experiments.md#j-capture-follow-up-2026-10-04).
+
 ### 2026-10-03 — next-cycle accuracy experiment infrastructure
 
 - Implemented opt-in DirectNet physical current-Jacobian supervision and
