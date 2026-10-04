@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import torch
@@ -89,7 +89,9 @@ def validate_matched_markers(control: dict[str, Any], candidate: dict[str, Any],
             raise ValueError(f"matched training metadata differs: {field}")
 
 
-def screen(args: argparse.Namespace) -> dict[str, Any]:
+def screen(args: argparse.Namespace,
+           validate_markers: Callable[..., None] | None = None) -> dict[str, Any]:
+    """Run the guards; ``validate_markers`` replaces the basis provenance check."""
     torch.set_num_threads(1)
     for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "PYCIRCUITSIM_TORCH_THREADS"):
         os.environ[variable] = "1"
@@ -97,7 +99,10 @@ def screen(args: argparse.Namespace) -> dict[str, Any]:
     validate_canonical_dataset(args.data)
     dataset_sha = _sha256(args.data)
     markers = [json.loads(Path(str(path)+".complete").read_text()) for path in (args.control, args.candidate)]
-    validate_matched_markers(*markers, dataset_sha, args.tech, args.device, args.basis)
+    if validate_markers is None:
+        validate_matched_markers(*markers, dataset_sha, args.tech, args.device, args.basis)
+    else:
+        validate_markers(*markers, dataset_sha, args.tech, args.device)
     completion = args.data.with_suffix(".npz.complete")
     parent_marker = json.loads(completion.read_text())
     if (markers[0]["dataset_source_commit"] != parent_marker["source_commit"]

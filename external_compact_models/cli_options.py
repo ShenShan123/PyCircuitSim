@@ -247,6 +247,14 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="DirectNet current heads: drain or source basis (other terminal by KCL), or kcl (all four, weighted KCL projection)")
     parser.add_argument("--mask-target-loss", type=str,
                         help="Diagnostic: comma-separated output columns dropped from training/selection loss")
+    parser.add_argument("--jacobian-space", choices=("physical", "normalized-id"), default="physical",
+                        help="J loss space: physical A/V matrix, or the S10 normalized drain-row id-Sobolev port")
+    parser.add_argument("--charge-jacobian", type=str,
+                        help="Validated charge-Jacobian sidecar for the DirectNet charge-Sobolev re-try")
+    parser.add_argument("--lam-charge-jacobian", type=float, default=0.0)
+    parser.add_argument("--charge-jacobian-batch-size", type=int, default=2048)
+    parser.add_argument("--lds-mode", choices=("legacy", "density"), default="legacy",
+                        help="LDS weights: legacy (saturated, uniform in practice) or density-normalized")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

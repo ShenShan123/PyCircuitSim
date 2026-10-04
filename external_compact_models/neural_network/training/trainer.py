@@ -421,6 +421,7 @@ def _train_loop(
     worst_group_coefficient: float = 0.0,
     steps_per_epoch: Optional[int] = None,
     masked_targets: Optional[Sequence[str]] = None,
+    lds_mode: str = "legacy",
 ) -> Tuple[nn.Module, _NormalizerBase]:
     horizon = epochs if cosine_epochs is None else cosine_epochs
     if epochs < 1 or horizon < epochs or horizon < 1:
@@ -502,7 +503,11 @@ def _train_loop(
     print("  Computing LDS weights …")
     lds = compute_lds_weights_per_target(
         train_ds.outputs.numpy(), n_bins=100,
-        lds_kernel="gaussian", lds_ks=5, lds_sigma=0.8)
+        lds_kernel="gaussian", lds_ks=5, lds_sigma=0.8, reweight=lds_mode)
+    if lds_mode != "legacy":
+        metadata["lds_mode"] = lds_mode
+        print(f"  LDS reweighting: {lds_mode}; per-target max weight = "
+              f"{np.round(lds.max(axis=0), 3).tolist()}")
     means = lds.mean(axis=0, keepdims=True)
     means[means < 1e-12] = 1.0
     lds = lds / means
@@ -822,6 +827,19 @@ def train_directnet(
     normalization_from: Optional[str] = None,
     current_basis: str = "drain",
     masked_targets: Optional[Sequence[str]] = None,
+    subthresh: bool = False,
+    lam_subthresh: float = 0.05,
+    subthresh_s2: float = 1e-9,
+    subthresh_upper: float = 1e-6,
+    subthresh_floor: float = 1e-12,
+    subthresh_off_floor: float = 1e-10,
+    subthresh_ceiling_k: float = 1.0,
+    subthresh_ceiling_w: float = 1.0,
+    lds_mode: str = "legacy",
+    jacobian_space: str = "physical",
+    charge_jacobian: Optional[str] = None,
+    lam_charge_jacobian: float = 0.0,
+    charge_jacobian_batch_size: int = 2048,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface DirectNet-Full checkpoint bundle."""
     from neural_network.models.direct_net import DirectNet
@@ -849,6 +867,19 @@ def train_directnet(
         raise ValueError("Jacobian controls require a positive batch size and finite positive loss cap")
     if lam_current_jacobian and lam_worst_group:
         raise ValueError("screen J and W independently before combining objectives")
+    if jacobian_space not in ("physical", "normalized-id"):
+        raise ValueError(f"unknown Jacobian space {jacobian_space!r}")
+    if not np.isfinite(lam_charge_jacobian) or lam_charge_jacobian < 0:
+        raise ValueError("experimental loss coefficients must be finite and nonnegative")
+    if lam_charge_jacobian and not charge_jacobian:
+        raise ValueError("charge Jacobian loss requires a validated sidecar")
+    if lam_charge_jacobian and (lam_current_jacobian or lam_worst_group):
+        raise ValueError("screen charge and current derivative objectives independently")
+    if (charge_jacobian or jacobian_space != "physical" or subthresh or lds_mode != "legacy") and (
+            current_basis != "drain" or amp or init_from or split_mode != "combo"):
+        raise ValueError("re-tried earlier families train drain-basis from scratch with frozen combo splits")
+    if charge_jacobian is not None and charge_jacobian_batch_size < 1:
+        raise ValueError("charge Jacobian batch size must be positive")
     if (current_jacobian or lam_worst_group) and (amp or init_from or split_mode != "combo"):
         raise ValueError("J/W require from-scratch, AMP-off training with frozen combo splits")
 
@@ -938,6 +969,12 @@ def train_directnet(
                                            else "asinh-geomean-v1")}
     if current_basis != "drain":
         run_metadata["current_basis"] = current_basis
+    if subthresh:
+        run_metadata["subthresh"] = {
+            "coefficient": lam_subthresh, "s2": subthresh_s2, "upper": subthresh_upper,
+            "floor": subthresh_floor, "off_floor": subthresh_off_floor,
+            "ceiling_k": subthresh_ceiling_k, "ceiling_w": subthresh_ceiling_w,
+        }
     if normalization_provenance is not None:
         run_metadata["normalization_from"] = normalization_provenance
         run_metadata["normalization_rule"] = "frozen-control-v1"
@@ -958,16 +995,49 @@ def train_directnet(
             "loss_cap": jacobian_loss_cap, "training_rows": int(mask.sum()),
             "derivative_forward": "eval-mode-physical-asinh-source-relative",
         }
+        if jacobian_space != "physical":
+            run_metadata["current_jacobian"].update(
+                space=jacobian_space, id_floor=1e-12, strong_floor=1e-6, strong_boost=4.0)
         if lam_current_jacobian:
             # Fixed local permutation balances the cyclic derivative stream and
             # consumes neither the model nor value-loader random generator.
             selected = np.flatnonzero(mask)
             selected = np.random.default_rng(42).permutation(selected)
+            if jacobian_space == "normalized-id":
+                from neural_network.losses.current_jacobian import IdSobolevLoss
+                criterion = IdSobolevLoss(normalizer.stats)
+                reference = torch.as_tensor(
+                    np.asarray(train_ds.raw_outputs)[selected, 0], dtype=torch.float64, device=device)
+            else:
+                criterion = CurrentJacobianLoss(normalizer.stats, labels.scales, jacobian_loss_cap)
+                reference = None
             jacobian_objective = SparseJacobianObjective(
                 train_ds.inputs[selected].to(device), train_ds.tech_codes[selected].to(device),
                 torch.as_tensor(target[selected], dtype=torch.float64, device=device),
-                CurrentJacobianLoss(normalizer.stats, labels.scales, jacobian_loss_cap).to(device),
-                lam_current_jacobian, jacobian_batch_size,
+                criterion.to(device), lam_current_jacobian, jacobian_batch_size, reference,
+            )
+    if charge_jacobian is not None:
+        from neural_network.data.charge_jacobian import load_charge_jacobian
+        from neural_network.losses.current_jacobian import ChargeSobolevLoss, SparseJacobianObjective
+
+        charges = load_charge_jacobian(Path(charge_jacobian), Path(data_path))
+        target, mask = charges.aligned(train_ds.row_ids, partition=0)
+        if not np.any(mask):
+            raise ValueError("no supervised charge-Jacobian rows in the training partition")
+        run_metadata["charge_jacobian"] = {
+            "path": str(Path(charge_jacobian).resolve()),
+            "sha256": _sha256_file(Path(charge_jacobian)),
+            "completion_marker_sha256": _sha256_file(Path(charge_jacobian + ".complete")),
+            "coefficient": lam_charge_jacobian, "batch_size": charge_jacobian_batch_size,
+            "training_rows": int(mask.sum()), "space": "normalized", "cap_floor": 1e-19,
+        }
+        if lam_charge_jacobian:
+            selected = np.random.default_rng(42).permutation(np.flatnonzero(mask))
+            jacobian_objective = SparseJacobianObjective(
+                train_ds.inputs[selected].to(device), train_ds.tech_codes[selected].to(device),
+                torch.as_tensor(target[selected], dtype=torch.float64, device=device),
+                ChargeSobolevLoss(normalizer.stats).to(device),
+                lam_charge_jacobian, charge_jacobian_batch_size,
             )
     worst_loss, worst_ids = None, None
     if lam_worst_group:
@@ -1005,6 +1075,11 @@ def train_directnet(
         worst_group_coefficient=lam_worst_group,
         steps_per_epoch=steps_per_epoch,
         masked_targets=masked_targets,
+        subthresh=subthresh, lam_subthresh=lam_subthresh,
+        subthresh_s2=subthresh_s2, subthresh_upper=subthresh_upper,
+        subthresh_floor=subthresh_floor, subthresh_off_floor=subthresh_off_floor,
+        subthresh_ceiling_k=subthresh_ceiling_k, subthresh_ceiling_w=subthresh_ceiling_w,
+        lds_mode=lds_mode,
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"

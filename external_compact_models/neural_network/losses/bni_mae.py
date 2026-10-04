@@ -35,10 +35,20 @@ def compute_lds_weights_per_target(
     lds_ks: int = 5,
     lds_sigma: float = 0.8,
     strategy: str = "uniform",
+    reweight: str = "legacy",
 ) -> np.ndarray:
-    """Return mean-normalized LDS weights for every sample and surface."""
+    """Return mean-normalized LDS weights for every sample and surface.
+
+    ``legacy`` clips the absolute inverse density ``1/count`` to [0.01, 100],
+    which saturates every bin holding at least 100 rows, so on production
+    datasets every weight is 1. ``density`` normalizes the inverse smoothed
+    density to unit row mean before the same clip, so rare bins are actually
+    up-weighted (the opt-in E7 re-try of LDS).
+    """
     from sklearn.preprocessing import KBinsDiscretizer
 
+    if reweight not in ("legacy", "density"):
+        raise ValueError(f"unknown LDS reweighting {reweight!r}")
     n_rows, n_targets = y_train.shape
     result = np.ones((n_rows, n_targets), dtype=np.float32)
     kernel = _kernel(lds_kernel, lds_ks, lds_sigma)
@@ -59,7 +69,10 @@ def compute_lds_weights_per_target(
             convolve1d(counts, weights=kernel, mode="constant"), 1e-8, None,
         )
         effective = np.clip(smoothed[bin_index], 1e-4, None)
-        weights = np.clip(1.0 / effective, 0.01, 100.0)
+        inverse = 1.0 / effective
+        if reweight == "density":
+            inverse = inverse / inverse.mean()
+        weights = np.clip(inverse, 0.01, 100.0)
         result[:, target] = weights / weights.mean()
     return result
 

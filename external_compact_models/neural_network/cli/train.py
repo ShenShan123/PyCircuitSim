@@ -137,10 +137,6 @@ def _run(args: argparse.Namespace) -> None:
             f"(CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES', '<unset>')!r}, "
             f"device_count={torch.cuda.device_count()}). Refusing CPU fallback."
         )
-    if args.subthresh and args.model != "transformer":
-        raise SystemExit(
-            "--subthresh is supported only by the BSIM-AR-Full trainer"
-        )
     if args.autoregressive_training and args.model != "transformer":
         raise SystemExit(
             "--autoregressive-training requires --model transformer"
@@ -220,6 +216,19 @@ def _run(args: argparse.Namespace) -> None:
             current_basis=args.current_basis,
             masked_targets=(None if args.mask_target_loss is None
                             else [name.strip() for name in args.mask_target_loss.split(",")]),
+            subthresh=args.subthresh,
+            lam_subthresh=args.lam_subthresh,
+            subthresh_s2=args.subthresh_s2,
+            subthresh_upper=args.subthresh_upper,
+            subthresh_floor=args.subthresh_floor,
+            subthresh_off_floor=args.subthresh_off_floor,
+            subthresh_ceiling_k=args.subthresh_ceiling_k,
+            subthresh_ceiling_w=args.subthresh_ceiling_w,
+            lds_mode=args.lds_mode,
+            jacobian_space=args.jacobian_space,
+            charge_jacobian=args.charge_jacobian,
+            lam_charge_jacobian=args.lam_charge_jacobian,
+            charge_jacobian_batch_size=args.charge_jacobian_batch_size,
         )
         return
     train_transformer(
