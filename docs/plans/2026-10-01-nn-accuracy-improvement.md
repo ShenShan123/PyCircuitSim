@@ -36,7 +36,7 @@ same-commit, same-GPU control; failed O/N/R/S arms remain rejected.
 
 - [x] Read the complete V7.7.7 comparisons and inspect the trainer, frozen
   splits, physical normalization and available pilot artifacts.
-- [ ] Audit the archived derivative arms and validate strict current-Jacobian
+- [x] Audit the archived derivative arms and validate strict current-Jacobian
   labels against NGSPICE before registering J training.
 - [x] Implement opt-in J/W objectives, CLI wiring, lineage and focused tests;
   prove the disabled path preserves the existing training contract.
@@ -164,6 +164,15 @@ Retain the V7.7.7 648-point origin screen in addition to dataset holdouts. Its
 18 nm/NFIN=3 interpolation points are not replaced by J's native-geometry
 labels. Fresh references bind the full inventory, modelcards and OSDI/NGSPICE
 hashes; every arm must retain the archived resolved-positive sign veto.
+
+Execution update: all four C retrains reproduce the preserved control weights
+and normalization bit-for-bit (`control_reproduction.json`). W candidates are
+training. All four complete J sidecars passed a fresh public-loader check in
+`labels_validation_v3/`. Their producer supervisor terminated with exit 143
+without final job records; that infrastructure failure remains in the original
+logs and is not relabeled. The fresh verification establishes artifact readiness.
+J uses clean source `e4285e3`; W/B stay on `6fb108f`. The queued J/B supervisor
+waits for each W job to release its assigned GPU.
 
 Calibration completed for all four bundles with zero optimizer updates;
 [reports](../../results/nn_accuracy_next_cycle/w_coefficient/) retain exact

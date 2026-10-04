@@ -192,3 +192,28 @@ def test_calibration_rows_reconstruct_train_only_sampling_not_a_claimed_hash() -
     selection["row_ids"][0, 0] = data["row_ids"][-1]
     with pytest.raises(ValueError, match="train-only sampling"):
         validate_calibration_rows(data, report, selection)
+
+
+def test_calibration_accepts_relocated_pdk_paths_only_with_identical_hashes(tmp_path: Path) -> None:
+    from scripts.screen_worst_group_candidate import canonical_group_spec
+    source = tmp_path / "PDKs"
+    source.mkdir()
+    (source / "private.l").write_text("fixture")
+    relocated = tmp_path / "snapshot_PDKs"
+    relocated.symlink_to(source, target_is_directory=True)
+    _, candidate = _markers()
+    calibration, groups = _calibration(candidate)
+    original = str(source / "private.l")
+    alias = str(relocated / "private.l")
+    groups["metadata"]["source_pdk_sha256"] = {original: "a"*64}
+    candidate["training"]["worst_group"]["specification"] = copy.deepcopy(groups)
+    candidate["training"]["worst_group"]["specification"]["metadata"]["source_pdk_sha256"] = {alias: "a"*64}
+    validate_calibration_trace(calibration, groups, candidate, "c"*64, "tsmc5", "nmos")
+    assert groups["metadata"]["source_pdk_sha256"] == {original: "a"*64}
+    changed = copy.deepcopy(groups)
+    changed["metadata"]["source_pdk_sha256"][alias] = "b"*64
+    with pytest.raises(ValueError, match="conflicting PDK content hashes"):
+        canonical_group_spec(changed)
+    candidate["training"]["worst_group"]["specification"]["metadata"]["source_pdk_sha256"][alias] = "b"*64
+    with pytest.raises(ValueError, match="group scales"):
+        validate_calibration_trace(calibration, groups, candidate, "c"*64, "tsmc5", "nmos")

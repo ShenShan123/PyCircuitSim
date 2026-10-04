@@ -386,12 +386,11 @@ initial weights, paired gradient norms and source hashes. Pass its coefficient
 and six objective floors to `--lam-worst-group` and `--worst-group-floors` in
 an isolated training run; retain the report with that run's launch manifest.
 
-The completed C/W pair is screened with
-`scripts/screen_worst_group_candidate.py --control C.pt --candidate W.pt
---data C.npz --calibration report.json --tech tsmc5 --device nmos
---output results/next_nn/w_screen.json`. Supply `--jacobian-data O.npz` and
-`--current-jacobian labels.npz` for its derivative guards; passing values alone
-remain `INCOMPLETE`. The paths here name complete bundles and validated data.
+For completed C/W pairs, `scripts/screen_worst_group_candidate.py` takes
+`--control`, `--candidate`, `--data` (C), `--calibration`, `--tech`, `--device`
+and a `results/` JSON `--output`. Supply `--jacobian-data` (O) and
+`--current-jacobian` for its derivative guards; passing values alone remain
+`INCOMPLETE`. Checkpoint arguments must name complete `_best.pt` bundles.
 
 For B, use `scripts/screen_bin_coverage_candidate.py` with `--control`,
 `--candidate`, `--data` (C), `--candidate-data` (B), `--jacobian-data` (O),

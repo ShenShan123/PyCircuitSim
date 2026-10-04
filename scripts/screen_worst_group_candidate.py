@@ -77,6 +77,27 @@ def validate_matched_markers(control: dict[str, Any], candidate: dict[str, Any],
             raise ValueError(f"matched training metadata differs: {field}")
 
 
+def canonical_group_spec(specification: dict[str, Any]) -> dict[str, Any]:
+    """Canonicalize relocated PDK aliases while retaining exact content hashes."""
+    result = copy.deepcopy(specification)
+    metadata = result.get("metadata", {})
+    if "source_pdk_sha256" not in metadata:
+        return result
+    hashes = metadata["source_pdk_sha256"]
+    if not isinstance(hashes, dict):
+        raise ValueError("PDK hash provenance must be a path-to-SHA256 mapping")
+    resolved: dict[str, str] = {}
+    for name, digest in hashes.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[0-9a-f]{64}", str(digest)):
+            raise ValueError("invalid PDK path or SHA256 in group provenance")
+        path = str(Path(name).resolve())
+        if path in resolved and resolved[path] != digest:
+            raise ValueError("conflicting PDK content hashes behind canonical path aliases")
+        resolved[path] = digest
+    metadata["source_pdk_sha256"] = resolved
+    return result
+
+
 def validate_calibration_trace(calibration: dict[str, Any], groups: dict[str, Any],
                                candidate: dict[str, Any], dataset_sha: str,
                                tech: str, device: str) -> None:
@@ -106,7 +127,7 @@ def validate_calibration_trace(calibration: dict[str, Any], groups: dict[str, An
     if coefficient != calibration.get("coefficient") or coefficient != objective.get("coefficient"):
         raise ValueError("candidate W coefficient differs from the frozen gradient calibration")
     if (objective.get("weight_cap") != 4. or calibration.get("weight_cap") != 4.
-            or objective.get("specification") != groups
+            or canonical_group_spec(objective.get("specification", {})) != canonical_group_spec(groups)
             or groups.get("floors") != calibration.get("objective_floors")
             or groups.get("min_count") != 64 or groups.get("scale_quantile") != .9
             or groups.get("metadata", {}).get("train_row_ids_sha256")
