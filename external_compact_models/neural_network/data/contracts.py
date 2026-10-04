@@ -16,9 +16,16 @@ BSIMAR_FULL_TERMINAL_COLUMN_ORDER: Tuple[str, ...] = (
 SOURCE_BASIS_OUTPUT_COLUMN_ORDER: Tuple[str, ...] = (
     "i_s", "i_g", "i_b", "qd", "qg", "qb",
 )
+# Opt-in four-current basis: every terminal current is learned and the runtime
+# removes the KCL residual by magnitude-weighted least squares
+# (``neural_network.models.kcl_closure``), so no terminal is derived.
+KCL_CLOSURE_OUTPUT_COLUMN_ORDER: Tuple[str, ...] = (
+    "i_d", "i_g", "i_b", "i_s", "qd", "qg", "qb",
+)
 CURRENT_BASIS_COLUMN_ORDERS: Dict[str, Tuple[str, ...]] = {
     "drain": FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
     "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+    "kcl": KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
 }
 CANONICAL_SAFETY_REJECTION_REASONS: Tuple[str, ...] = (
     "internal_node_solve_failed",
@@ -47,6 +54,7 @@ __all__ = [
     "FULL_TERMINAL_OUTPUT_COLUMN_ORDER",
     "BSIMAR_FULL_TERMINAL_COLUMN_ORDER",
     "SOURCE_BASIS_OUTPUT_COLUMN_ORDER",
+    "KCL_CLOSURE_OUTPUT_COLUMN_ORDER",
     "CURRENT_BASIS_COLUMN_ORDERS",
     "CANONICAL_SAFETY_REJECTION_REASONS",
     "dataset_filename",

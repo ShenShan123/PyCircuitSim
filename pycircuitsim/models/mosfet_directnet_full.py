@@ -6,7 +6,9 @@ This family learns three independent solver-positive terminal currents
 Jacobian column follows from voltage-translation invariance and the source
 row follows from KCL, yielding full 4x4 current and charge stamps.  An
 opt-in source-basis bundle learns ``i_s`` instead of ``i_d`` and closes the
-drain current by KCL; charges keep the drain-gate-bulk basis.
+drain current by KCL; an opt-in ``kcl`` bundle learns all four currents and
+removes their KCL residual by magnitude-weighted least squares. Charges keep
+the drain-gate-bulk basis.
 """
 
 from __future__ import annotations
@@ -32,16 +34,20 @@ if str(_NN_PARENT) not in sys.path:
 
 from neural_network.data.contracts import (  # noqa: E402
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
+    KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
     SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.normalize import NormStats  # noqa: E402
+from neural_network.models.kcl_closure import kcl_project  # noqa: E402
 
 
 _OUTPUT_COLUMNS = tuple(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
-#: Persisted DirectNet column orders: the default drain basis, or the opt-in
-#: source basis whose drain current follows from KCL instead of the source.
+_KCL_COLUMNS = tuple(KCL_CLOSURE_OUTPUT_COLUMN_ORDER)
+#: Persisted DirectNet column orders: the default drain basis, the opt-in
+#: source basis whose drain current follows from KCL instead of the source,
+#: and the opt-in four-current basis closed by weighted KCL projection.
 _DIRECTNET_COLUMN_ORDERS = (
-    _OUTPUT_COLUMNS, tuple(SOURCE_BASIS_OUTPUT_COLUMN_ORDER))
+    _OUTPUT_COLUMNS, tuple(SOURCE_BASIS_OUTPUT_COLUMN_ORDER), _KCL_COLUMNS)
 #: Terminal row (D, G, S, B) of each learned current column.
 _CURRENT_ROWS = {"i_d": 0, "i_g": 1, "i_s": 2, "i_b": 3}
 #: V7.7.6 opt-in NN-side Newton limiting (see ``nr_limit_voltages``). It
@@ -146,10 +152,10 @@ def _load_artifacts(
     if not net_keys or "tech_embedding.weight" not in state:
         raise ValueError(f"Invalid DirectNet checkpoint: {checkpoint}")
     output_dim = int(state[net_keys[-1]].shape[0])
-    if output_dim != len(_OUTPUT_COLUMNS):
+    if output_dim != len(output_columns):
         raise ValueError(
-            f"Full-terminal DirectNet head must have 6 outputs, got "
-            f"{output_dim}")
+            f"Full-terminal DirectNet head must have {len(output_columns)} "
+            f"outputs, got {output_dim}")
     hidden_dim = int(state[net_keys[-1]].shape[1])
     n_layers = len(net_keys) - 1
     num_tech_codes, tech_embed_dim = (
@@ -204,17 +210,26 @@ class _FullTerminalNNBase(Component):
         (self._nn_model, self._norm_stats, num_tech_codes,
          model_output_columns) = self._artifact_loader(Path(model_path))
         self._model_output_columns = tuple(model_output_columns)
-        if (len(self._model_output_columns) != len(_OUTPUT_COLUMNS)
-                or not any(set(self._model_output_columns) == set(order)
-                           for order in _DIRECTNET_COLUMN_ORDERS)):
+        if not any(len(self._model_output_columns) == len(order)
+                   and set(self._model_output_columns) == set(order)
+                   for order in _DIRECTNET_COLUMN_ORDERS):
             raise ValueError(
                 f"{self._family_label} model output columns must be a "
-                f"permutation of {list(_OUTPUT_COLUMNS)} or "
-                f"{list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER)}, got "
+                f"permutation of one of "
+                f"{[list(order) for order in _DIRECTNET_COLUMN_ORDERS]}, got "
                 f"{list(self._model_output_columns)}")
-        # The learned current terminal; the remaining one closes by KCL.
-        learned = "i_s" if "i_s" in self._model_output_columns else "i_d"
-        self._current_names = (learned, "i_g", "i_b")
+        # Four learned currents are KCL-projected; otherwise the one current
+        # terminal that is not learned closes by KCL.
+        self._kcl_projection = set(self._model_output_columns) == set(_KCL_COLUMNS)
+        if self._kcl_projection:
+            if (self._norm_stats.mode != "asinh"
+                    or self._norm_stats.asinh_scale is None):
+                raise ValueError(
+                    "KCL-projected DirectNet needs asinh normalization")
+            self._current_names = ("i_d", "i_g", "i_s", "i_b")
+        else:
+            learned = "i_s" if "i_s" in self._model_output_columns else "i_d"
+            self._current_names = (learned, "i_g", "i_b")
         self._current_rows = tuple(
             _CURRENT_ROWS[name] for name in self._current_names)
 
@@ -410,6 +425,29 @@ class _FullTerminalNNBase(Component):
         result[derived, :] = -result[list(rows), :].sum(axis=0)
         return result
 
+    def _projected_currents(
+        self,
+        values: Dict[str, float],
+        derivatives: Dict[str, np.ndarray],
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """KCL-project the four learned terminal currents (D, G, S, B)."""
+        names = self._current_names
+        raw_values = torch.tensor(
+            [[values[name] for name in names]], dtype=torch.float64)
+        rows = np.zeros((4, 4), dtype=np.float64)
+        for row, name in enumerate(names):
+            rows[row, [0, 1, 3]] = derivatives[name]
+            rows[row, 2] = -float(derivatives[name].sum())
+        index = [self._stats_idx[name] for name in names]
+        projected, jacobian = kcl_project(
+            raw_values, torch.from_numpy(rows)[None],
+            torch.as_tensor(np.asarray(self._norm_stats.output_std)[index],
+                            dtype=torch.float64),
+            torch.as_tensor(np.asarray(self._norm_stats.asinh_scale)[index],
+                            dtype=torch.float64))
+        assert jacobian is not None
+        return projected[0].numpy(), jacobian[0].numpy()
+
     def _eval(
         self, voltages: Dict[str, float],
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Optional[np.ndarray]]:
@@ -454,12 +492,18 @@ class _FullTerminalNNBase(Component):
 
         current_names = self._current_names
         charge_names = ("qd", "qg", "qb")
-        currents = self._closed_values(np.asarray(
-            [values[name] for name in current_names]),
-            self._current_rows) * self.m
-        current_jacobian = self._closed_jacobian(np.stack(
-            [derivatives[name] for name in current_names]),
-            self._current_rows) * self.m
+        if self._kcl_projection:
+            currents, current_jacobian = self._projected_currents(
+                values, derivatives)
+            currents = currents * self.m
+            current_jacobian = current_jacobian * self.m
+        else:
+            currents = self._closed_values(np.asarray(
+                [values[name] for name in current_names]),
+                self._current_rows) * self.m
+            current_jacobian = self._closed_jacobian(np.stack(
+                [derivatives[name] for name in current_names]),
+                self._current_rows) * self.m
         charges = self._closed_values(np.asarray(
             [values[name] for name in charge_names])) * self.m
         charge_jacobian = None

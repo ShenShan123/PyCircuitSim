@@ -273,7 +273,10 @@ def load_and_split_bsimar(
     ``current_basis="source"`` replaces the ``i_d`` target with the KCL source
     current ``i_s = -(i_d + i_g + i_b)`` (float64, before normalization) and
     declares ``SOURCE_BASIS_OUTPUT_COLUMN_ORDER``; the runtime then derives
-    the drain. The default ``"drain"`` leaves every array unchanged.
+    the drain. ``current_basis="kcl"`` keeps ``i_d`` and inserts that source
+    current as a fourth current column (``KCL_CLOSURE_OUTPUT_COLUMN_ORDER``);
+    the runtime projects the four currents onto KCL. The default ``"drain"``
+    leaves every array unchanged.
 
     ``tech_scope``: one of ``"universal"`` (no remap; default) or a
     per-tech scope name (``"tsmc5"`` / ``"tsmc7"``). When non-universal,
@@ -327,7 +330,11 @@ def load_and_split_bsimar(
             raise ValueError(
                 "a changed current basis fits its own normalization")
         outputs = np.array(outputs, dtype=np.float64)
-        outputs[:, 0] = -(outputs[:, 0] + outputs[:, 1] + outputs[:, 2])
+        source = -(outputs[:, 0] + outputs[:, 1] + outputs[:, 2])
+        if current_basis == "source":
+            outputs[:, 0] = source
+        else:  # "kcl": learn all four terminal currents
+            outputs = np.column_stack([outputs[:, :3], source, outputs[:, 3:]])
         declared_columns = list(CURRENT_BASIS_COLUMN_ORDERS[current_basis])
     tech_codes = get_or_build_tech_variant_labels(
         data_path, device_type, verbose=True)

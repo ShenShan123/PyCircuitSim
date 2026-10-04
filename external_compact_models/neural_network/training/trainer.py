@@ -45,7 +45,6 @@ from neural_network.data.contracts import (
     CURRENT_BASIS_COLUMN_ORDERS,
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
     FULL_TERMINAL_OUTPUT_CONTRACT,
-    SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.normalize import (
     _NormalizerBase,
@@ -460,7 +459,8 @@ def _train_loop(
     )
     allowed_columns = [list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)]
     if not is_transformer:
-        allowed_columns.append(list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER))
+        allowed_columns.extend(list(order) for basis, order in CURRENT_BASIS_COLUMN_ORDERS.items()
+                               if basis != "drain")
     if normalized_columns not in allowed_columns:
         raise ValueError(
             "normalizer columns do not match the full-terminal contract: "

@@ -1,7 +1,8 @@
-"""Reject a source-current-basis DirectNet candidate against its matched C control.
+"""Reject a changed-current-basis DirectNet candidate against its matched C control.
 
-The candidate learns ``i_s`` and derives ``i_d`` by KCL; the control is the
-default drain basis. Both must be clean from-scratch bundles on the exact
+The candidate learns ``i_s`` and derives ``i_d`` by KCL (``--basis source``),
+or learns all four currents and KCL-projects them (``--basis kcl``); the
+control is the default drain basis. Both must be clean from-scratch bundles on the exact
 frozen C dataset with an identical recipe, commit, GPU and update count; only
 the current basis and its fitted normalization may differ. Predictions are
 compared in canonical terminal order with the W screen's value, sign,
@@ -27,7 +28,7 @@ sys.path.insert(0, str(ROOT / "external_compact_models"))
 sys.path.insert(0, str(ROOT))
 
 from neural_network.data.contracts import (  # noqa: E402
-    FULL_TERMINAL_OUTPUT_COLUMN_ORDER, SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+    CURRENT_BASIS_COLUMN_ORDERS, FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.current_jacobian import bias_regimes, load_current_jacobian  # noqa: E402
 from neural_network.data.dataset import _sha256, validate_canonical_dataset  # noqa: E402
@@ -47,10 +48,13 @@ BASIS_FIELDS = tuple(field for field in MATCHED_TRAINING_FIELDS if field != "nor
 
 
 def validate_matched_markers(control: dict[str, Any], candidate: dict[str, Any],
-                             dataset_sha: str, tech: str, device: str) -> None:
+                             dataset_sha: str, tech: str, device: str,
+                             basis: str = "source") -> None:
     """Require one clean recipe on the frozen C data; only the current basis differs."""
+    if basis not in CURRENT_BASIS_COLUMN_ORDERS or basis == "drain":
+        raise ValueError(f"candidate basis must be a changed basis, got {basis!r}")
     expected = {"control": list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
-                "candidate": list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER)}
+                "candidate": list(CURRENT_BASIS_COLUMN_ORDERS[basis])}
     for name, marker in (("control", control), ("candidate", candidate)):
         if marker.get("family") != "directnet-full" or marker.get("dataset_sha256") != dataset_sha:
             raise ValueError(f"{name} must be a DirectNet bundle on the exact frozen C dataset")
@@ -75,8 +79,8 @@ def validate_matched_markers(control: dict[str, Any], candidate: dict[str, Any],
             raise ValueError(f"{name} has no positive optimizer-update count")
     if control["training"].get("current_basis") is not None:
         raise ValueError("control must use the default drain basis")
-    if candidate["training"].get("current_basis") != "source":
-        raise ValueError("candidate must record current_basis=source")
+    if candidate["training"].get("current_basis") != basis:
+        raise ValueError(f"candidate must record current_basis={basis}")
     for field in ("dataset_source_commit", "dataset_completion_marker_sha256"):
         if not control.get(field) or control[field] != candidate.get(field):
             raise ValueError(f"matched bundle metadata differs: {field}")
@@ -93,7 +97,7 @@ def screen(args: argparse.Namespace) -> dict[str, Any]:
     validate_canonical_dataset(args.data)
     dataset_sha = _sha256(args.data)
     markers = [json.loads(Path(str(path)+".complete").read_text()) for path in (args.control, args.candidate)]
-    validate_matched_markers(*markers, dataset_sha, args.tech, args.device)
+    validate_matched_markers(*markers, dataset_sha, args.tech, args.device, args.basis)
     completion = args.data.with_suffix(".npz.complete")
     parent_marker = json.loads(completion.read_text())
     if (markers[0]["dataset_source_commit"] != parent_marker["source_commit"]
@@ -115,6 +119,7 @@ def screen(args: argparse.Namespace) -> dict[str, Any]:
              ROOT/"scripts/screen_worst_group_candidate.py", ROOT/"scripts/v777_select_checkpoint.py",
              ROOT/"external_compact_models/neural_network/data/current_jacobian.py",
              ROOT/"external_compact_models/neural_network/losses/current_jacobian.py",
+             ROOT/"external_compact_models/neural_network/models/kcl_closure.py",
              args.current_jacobian, Path(str(args.current_jacobian)+".complete"), args.jacobian_data,
              args.jacobian_data.with_suffix(".npz.complete")]
     arrays: dict[str, np.ndarray] = {"value_row_ids": data["row_ids"][indices], "reference_values": truth}
@@ -176,6 +181,7 @@ def screen(args: argparse.Namespace) -> dict[str, Any]:
             derivative_improvement_required=False,
             terminal_order=["i_d", "i_g", "i_b", "i_s", "qd", "qg", "qb", "qs"],
             heldout_usage="post-training rejection only; no epoch selection"),
+        basis=args.basis,
         matched_training=dict(source_commit=training["training_commit"], seed=training["seed"],
             optimizer_steps=training["optimizer_steps"], gpu=training["visible_devices"]),
         inference=dict(device="cpu", torch_threads=torch.get_num_threads(), omp_threads=1, mkl_threads=1),
@@ -188,6 +194,7 @@ def main() -> int:
         parser.add_argument("--"+name.replace("_", "-"), dest=name, type=Path, required=True)
     parser.add_argument("--tech", choices=["tsmc5", "tsmc12"], required=True)
     parser.add_argument("--device", choices=["nmos", "pmos"], required=True)
+    parser.add_argument("--basis", choices=["source", "kcl"], default="source")
     parser.add_argument("--value-rows", type=int, default=50000)
     parser.add_argument("--batch-size", type=int, default=1024)
     args = parser.parse_args()

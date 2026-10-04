@@ -24,16 +24,19 @@ sys.path.insert(0, str(ROOT / "external_compact_models"))
 sys.path.insert(0, str(ROOT))
 
 from neural_network.data.contracts import (  # noqa: E402
-    FULL_TERMINAL_OUTPUT_COLUMN_ORDER, SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+    FULL_TERMINAL_OUTPUT_COLUMN_ORDER, KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
+    SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.dataset import load_and_split_bsimar  # noqa: E402
 from neural_network.data.normalize import NormStats  # noqa: E402
 from neural_network.losses.current_jacobian import CurrentJacobianLoss  # noqa: E402
 from neural_network.models.direct_net import DirectNet  # noqa: E402
+from neural_network.models.kcl_closure import kcl_project  # noqa: E402
 from neural_network.training import trainer  # noqa: E402
 from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF, _FullTerminalNNBase  # noqa: E402
 
-BASES = {"drain": FULL_TERMINAL_OUTPUT_COLUMN_ORDER, "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER}
+BASES = {"drain": FULL_TERMINAL_OUTPUT_COLUMN_ORDER, "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
+         "kcl": KCL_CLOSURE_OUTPUT_COLUMN_ORDER}
 
 
 def _dataset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, np.ndarray]]:
@@ -111,9 +114,10 @@ def test_default_drain_closure_is_unchanged() -> None:
     assert np.array_equal(_FullTerminalNNBase._closed_values(values), expected)
 
 
-def _bundle(tmp_path: Path, basis: str) -> tuple[NMOS_DNF, DirectNet, NormStats]:
+def _bundle(tmp_path: Path, basis: str, multiplier: float = 1.0) -> tuple[NMOS_DNF, DirectNet, NormStats]:
     torch.manual_seed(5)
-    model = DirectNet(input_dim=7, hidden_dim=8, n_layers=2, output_dim=6,
+    width = len(BASES[basis])
+    model = DirectNet(input_dim=7, hidden_dim=8, n_layers=2, output_dim=width,
                       num_tech_codes=2, tech_embed_dim=2, tech_embed_dropout=0.0,
                       unknown_code_id=1)
     model.eval()
@@ -121,8 +125,12 @@ def _bundle(tmp_path: Path, basis: str) -> tuple[NMOS_DNF, DirectNet, NormStats]
         mode="asinh", input_mean=np.zeros(7), input_std=np.array([.4, .4, 1., .3, 1., 1e-8, 50.]),
         input_min=np.array([-1., -1., -1., -1., 0., 0., 200.]),
         input_max=np.array([1., 1., 1., 1., 8., 1e-6, 500.]),
-        output_mean=np.array([.1, -.2, .05, 0., 0., 0.]), output_std=np.array([2., 1.5, 1., 1., 1., 1.]),
-        asinh_scale=np.array([1e-6, 1e-9, 1e-10, 1e-16, 1e-16, 1e-16]),
+        output_mean=np.array([.1, -.2, .05, -.1, 0., 0., 0.])[-width:] if width == 7
+        else np.array([.1, -.2, .05, 0., 0., 0.]),
+        output_std=np.array([2., 1.5, 1., 1.8, 1., 1., 1.])[:width] if width == 7
+        else np.array([2., 1.5, 1., 1., 1., 1.]),
+        asinh_scale=np.array([1e-6, 1e-9, 1e-10, 3e-6, 1e-16, 1e-16, 1e-16]) if width == 7
+        else np.array([1e-6, 1e-9, 1e-10, 1e-16, 1e-16, 1e-16]),
         output_columns=list(BASES[basis]),
     )
     checkpoint = tmp_path / f"{basis}_best.pt"
@@ -137,7 +145,7 @@ def _bundle(tmp_path: Path, basis: str) -> tuple[NMOS_DNF, DirectNet, NormStats]
         "output_columns": list(BASES[basis]),
     }))
     device = NMOS_DNF("M1", ["d", "g", "s", "b"], str(checkpoint), L=16e-9, NFIN=2.0,
-                      temperature=300.15, tech_code=0)
+                      temperature=300.15, tech_code=0, multiplier=multiplier)
     return device, model, stats
 
 
@@ -153,9 +161,17 @@ def test_screen_matrix_equals_runtime_stamp(tmp_path: Path, basis: str) -> None:
     prediction = model(x, tech_codes=torch.zeros(1, dtype=torch.long))
     matrix = CurrentJacobianLoss(stats, np.ones((4, 4))).matrix(prediction, x, create_graph=False)
     np.testing.assert_allclose(jacobian, matrix.detach().numpy()[0], rtol=1e-6, atol=1e-18)
-    learned = stats.asinh_scale[0] * np.sinh(float(prediction[0, 0].detach()) * stats.output_std[0] + stats.output_mean[0])
-    learned_row = 2 if basis == "source" else 0
-    assert currents[learned_row] == pytest.approx(learned, rel=1e-12)
+    raw_currents = stats.asinh_scale[:4] * np.sinh(
+        prediction[0, :4].detach().double().numpy() * stats.output_std[:4] + stats.output_mean[:4])
+    if basis == "kcl":
+        order = [0, 1, 3, 2]
+        expected, _ = kcl_project(torch.from_numpy(raw_currents[order])[None], None,
+                                  torch.from_numpy(stats.output_std[order]),
+                                  torch.from_numpy(stats.asinh_scale[order]))
+        np.testing.assert_allclose(currents, expected[0].numpy(), rtol=1e-12, atol=1e-24)
+    else:
+        learned_row = 2 if basis == "source" else 0
+        assert currents[learned_row] == pytest.approx(raw_currents[0], rel=1e-12)
     assert abs(currents.sum()) <= 1e-12 * np.abs(currents).max()
     np.testing.assert_allclose(jacobian.sum(axis=0), 0, atol=1e-12 * np.abs(jacobian).max())
     np.testing.assert_allclose(jacobian.sum(axis=1), 0, atol=1e-12 * np.abs(jacobian).max())
@@ -191,3 +207,104 @@ def test_screen_requires_a_drain_control_and_source_candidate() -> None:
     with pytest.raises(ValueError, match="matched training metadata differs: optimizer_steps"):
         validate_matched_markers(control, dict(candidate, training=dict(
             candidate["training"], optimizer_steps=11)), "d", "tsmc5", "nmos")
+
+
+def test_kcl_projection_protects_small_terminals_and_has_exact_jacobian() -> None:
+    """The hot-leakage case: mA drain/gate heads must not overwrite a nA source.
+
+    Fixed-terminal closure moves the summed head error onto one terminal; the
+    weighted projection must leave a small terminal near its own prediction,
+    close KCL exactly, and differentiate consistently with its values.
+    """
+    std = torch.tensor([1.5, 1.2, 1.0, 1.1], dtype=torch.float64)
+    scale = torch.tensor([5e-6, 1e-9, 5e-6, 1e-10], dtype=torch.float64)
+    # Heads in terminal order (D, G, S, B); D and G disagree by 2 µA (1e-3 relative).
+    values = torch.tensor([[-2.0723e-3, 2.0743e-3, 6.3535e-10, 1.5e-11]], dtype=torch.float64)
+    projected, _ = kcl_project(values, None, std, scale)
+    assert abs(float(projected.sum())) <= 1e-18
+    # The source's share w_s/W is ~1.6e-6 here: its 2 µA residual share is
+    # ~3 pA (0.5%), against the full 2 µA (>3000x) under fixed source closure.
+    assert abs(float(projected[0, 2] - values[0, 2])) < 1e-2 * abs(float(values[0, 2]))
+    assert abs(float(projected[0, 3] - values[0, 3])) < 1e-6 * abs(float(values[0, 3]))
+    # Fixed source closure would put the full 2 µA disagreement on the 0.6 nA source.
+    assert abs(float(-(values[0, 0] + values[0, 1] + values[0, 3]))) > 1e-6
+
+    torch.manual_seed(1)
+    mix = torch.randn(4, 3, dtype=torch.float64) * 1e-3
+    def heads(v: torch.Tensor) -> torch.Tensor:
+        source_relative = v[[0, 1, 3]] - v[2]
+        return (values[0] + mix @ source_relative)[None]
+    v0 = torch.tensor([.4, .3, .05, -.02], dtype=torch.float64, requires_grad=True)
+    raw = heads(v0)
+    rows = torch.autograd.functional.jacobian(lambda v: heads(v)[0], v0)[None]
+    _, analytic = kcl_project(raw.detach(), rows, std, scale)
+    numeric = torch.autograd.functional.jacobian(
+        lambda v: kcl_project(heads(v), None, std, scale)[0][0], v0)
+    torch.testing.assert_close(analytic[0], numeric, rtol=1e-9, atol=1e-15)
+    torch.testing.assert_close(analytic[0].sum(dim=0), torch.zeros(4, dtype=torch.float64), rtol=0, atol=1e-15)
+    torch.testing.assert_close(analytic[0].sum(dim=1), torch.zeros(4, dtype=torch.float64), rtol=0, atol=1e-15)
+
+
+def test_kcl_dataset_learns_all_four_terminal_currents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path, arrays = _dataset(tmp_path, monkeypatch)
+    train, _, _, normalizer = load_and_split_bsimar(str(path), "nmos", current_basis="kcl")
+    truth = arrays["outputs"][:20]
+    assert normalizer.stats.output_columns == list(KCL_CLOSURE_OUTPUT_COLUMN_ORDER)
+    np.testing.assert_array_equal(train.raw_outputs[:, :3], truth[:, :3])
+    np.testing.assert_array_equal(train.raw_outputs[:, 3], -(truth[:, 0] + truth[:, 1] + truth[:, 2]))
+    np.testing.assert_array_equal(train.raw_outputs[:, 4:], truth[:, 3:])
+
+
+@pytest.mark.parametrize("basis", sorted(BASES))
+def test_screen_predict_matches_runtime_values_and_stamp(tmp_path: Path, basis: str) -> None:
+    """The rejection screen's own prediction path must equal what the solver stamps."""
+    from scripts.screen_current_jacobian_candidate import predict
+
+    multiplier = 2.0
+    device, model, stats = _bundle(tmp_path, basis, multiplier)
+    voltages = {"d": .53, "g": .31, "s": .12, "b": -.05}
+    currents, jacobian = device.get_terminal_stamp(voltages)
+    inputs = np.array([[voltages["d"], voltages["g"], voltages["s"], voltages["b"]]])
+    geometry = np.concatenate([[2.0, 16e-9, 300.15], np.zeros(12)])[None]
+    values, matrices = predict(model, stats, inputs, geometry, np.zeros(1, dtype=np.int64),
+                               np.ones((4, 4)), True, 1)
+    assert values.shape == (1, 6)
+    np.testing.assert_allclose(multiplier * values[0, :3], currents[[0, 1, 3]], rtol=1e-6, atol=1e-18)
+    np.testing.assert_allclose(multiplier * matrices[0], jacobian, rtol=1e-6, atol=1e-18)
+
+
+def test_runtime_rejects_kcl_marker_on_a_six_output_head(tmp_path: Path) -> None:
+    _bundle(tmp_path, "drain")
+    marker_path = tmp_path / "drain_best.pt.complete"
+    marker = json.loads(marker_path.read_text())
+    norm = NormStats.load(str(tmp_path / "drain_norm.npz"))
+    norm.output_columns = list(KCL_CLOSURE_OUTPUT_COLUMN_ORDER)
+    norm.save(str(tmp_path / "drain_norm.npz"))
+    marker.update(output_columns=list(KCL_CLOSURE_OUTPUT_COLUMN_ORDER),
+                  normalization_sha256=hashlib.sha256((tmp_path / "drain_norm.npz").read_bytes()).hexdigest())
+    marker_path.write_text(json.dumps(marker))
+    with pytest.raises(ValueError, match="must have 7 outputs"):
+        NMOS_DNF("M3", ["d", "g", "s", "b"], str(tmp_path / "drain_best.pt"),
+                 L=16e-9, NFIN=2.0, tech_code=0)
+
+
+def test_kcl_projection_shares_a_source_slope_error_with_the_drain() -> None:
+    """Documented risk: in on-state the drain inherits about half a source-head slope error.
+
+    With drain and source carrying equal weight, a source-head gds error d
+    moves the projected drain gds by d * w_d / W (here ~1/2), not by zero as
+    in the drain basis nor by all of it as in the source basis.
+    """
+    std = torch.ones(4, dtype=torch.float64)
+    scale = torch.tensor([1e-6, 1e-12, 1e-6, 1e-12], dtype=torch.float64)
+    values = torch.tensor([[1e-4, 0.0, -1e-4, 0.0]], dtype=torch.float64)  # exact KCL, on-state
+    rows = torch.zeros(1, 4, 4, dtype=torch.float64)
+    rows[0, 0, 0], rows[0, 2, 0] = 1e-5, -1e-5      # true gds = 10 µS on D, mirrored on S
+    error = torch.zeros_like(rows)
+    error[0, 2, 0] = 2e-6                            # source head slope error only
+    _, clean = kcl_project(values, rows, std, scale)
+    _, shifted = kcl_project(values, rows + error, std, scale)
+    drain_shift = float(shifted[0, 0, 0] - clean[0, 0, 0])
+    assert drain_shift == pytest.approx(-0.5 * 2e-6, rel=1e-9)

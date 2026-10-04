@@ -186,7 +186,10 @@ For LEVEL=75/76:
 - Resolve per-tech stems large-first before considering a universal fallback.
 - Require architecture sidecars where the family loader needs them.
 - Compute source current and `qs = -(qg + qd + qb)` analytically to preserve
-  KCL and charge conservation.
+  KCL and charge conservation. The only exceptions are DirectNet's opt-in
+  screening bases (`--current-basis source|kcl`). They derive the drain, or
+  KCL-project four learned currents, and must still close KCL exactly.
+  Charges keep the analytic `qs` in every basis.
 - Reject NaN/Inf, any terminal current over 1 A, and failed PyCMG internal-node solves during
   dataset creation. Keep unstable NFIN=1 bins out of training.
 

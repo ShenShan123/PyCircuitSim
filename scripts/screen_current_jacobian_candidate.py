@@ -28,7 +28,9 @@ from neural_network.data.current_jacobian import bias_regimes, load_current_jaco
 from neural_network.data.dataset import _sha256, validate_canonical_dataset
 from neural_network.data.normalize import NormStats, _build_combined_input, normalizer_from_stats
 from neural_network.data.sampling import stratified_sample_indices
+from neural_network.data.contracts import KCL_CLOSURE_OUTPUT_COLUMN_ORDER
 from neural_network.losses.current_jacobian import CurrentJacobianLoss
+from neural_network.models.kcl_closure import kcl_project
 from pycircuitsim.models.mosfet_directnet_full import _load_artifacts
 from scripts.v777_select_checkpoint import TAIL_FLOORS, physical_score, sign_errors
 
@@ -125,6 +127,16 @@ def predict(model: torch.nn.Module, stats: NormStats, inputs: np.ndarray,
     if list(stats.output_columns or ())[:1] == ["i_s"]:
         # Source-basis bundle: report canonical terminal order (i_d, i_g, i_b, ...).
         physical[:, 0] = -(physical[:, 0] + physical[:, 1] + physical[:, 2])
+    elif list(stats.output_columns or ()) == list(KCL_CLOSURE_OUTPUT_COLUMN_ORDER):
+        # Four-current bundle: apply the runtime's KCL projection, then report
+        # canonical (i_d, i_g, i_b, qd, qg, qb); i_s follows from exact closure.
+        order = [0, 1, 3, 2]  # heads (D, G, B, S) -> terminals (D, G, S, B)
+        projected, _ = kcl_project(
+            torch.from_numpy(physical[:, order]), None,
+            torch.as_tensor(np.asarray(stats.output_std)[order], dtype=torch.float64),
+            torch.as_tensor(np.asarray(stats.asinh_scale)[order], dtype=torch.float64))
+        projected = projected.numpy()
+        physical = np.column_stack([projected[:, [0, 1, 3]], physical[:, 4:]])
     jacobian = np.concatenate(matrices) if derivatives else None
     if not np.isfinite(physical).all() or (jacobian is not None and not np.isfinite(jacobian).all()):
         raise FloatingPointError("non-finite model value or derivative in rejection screen")

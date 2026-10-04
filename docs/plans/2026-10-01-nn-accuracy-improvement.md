@@ -111,7 +111,8 @@ matched-bias Miller → 92-job/366-row circuit pilot.
    terminal only moves the closure error. Instead, predict all four terminal
    currents with their own asinh scales and remove the KCL residual
    `r = Σ I_k` as `I_k ← I_k − r·w_k/Σw`, with smooth weights
-   `w_k = s_k² + I_k²`. Small terminals (hot source, off-state drain) then
+   `w_k = σ_k²(s_k² + I_k²)` (frozen before training; `σ_k`, `s_k` are the
+   head's asinh-space std and scale). Small terminals (hot source, off-state drain) then
    keep their own head error, while large terminals absorb the residual. In
    on-state the drain takes about half the source/drain disagreement
    instead of all of it. KCL stays exact and autograd gives the full
@@ -120,6 +121,21 @@ matched-bias Miller → 92-job/366-row circuit pilot.
    drain-row tails and gds within the existing 1.02× guards. Reuse the S
    screen and matched-C protocol; the screen must also confirm smoothness
    (no new negative gds).
+   - [x] Implemented as `--current-basis kcl` (seven heads;
+     `neural_network/models/kcl_closure.py` shared by runtime and screen;
+     screen `--basis kcl`). Tests cover: the screen's `predict()` equals
+     the runtime values and stamp in all three bases (multiplier 2); the
+     analytic projection Jacobian matches autograd of the projected values
+     (and fails without the weight-derivative term); small-terminal
+     protection; and the documented risk that the drain inherits about half
+     of a source-head slope error in on-state.
+   - [x] Pre-GPU Codex design/code review (`gpt-6-sol`,
+     [response](../../results/research_pipeline_kcl_20261004/review1.md)):
+     no functional defect; no-go until the screen-parity test, the weight
+     formula and the AGENTS.md closure exception were fixed (all now done).
+     It expects K is more likely to fail the derivative vetoes than pass;
+     the run is a rejection experiment.
+   - [ ] Matched C/K training and screen; registered primary as for S.
 2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
    against an identical N control. It amplifies any wiggle by 1000 /V at
    Vds=0; any new resolved negative origin gds kills it.

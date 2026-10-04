@@ -8,9 +8,11 @@ from torch import nn
 
 from neural_network.data.contracts import (
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
+    KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
     SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
 )
 from neural_network.data.normalize import NormStats
+from neural_network.models.kcl_closure import kcl_project
 
 
 class CurrentJacobianLoss(nn.Module):
@@ -26,10 +28,15 @@ class CurrentJacobianLoss(nn.Module):
         columns = list(stats.output_columns or FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
         if (stats.mode != "asinh" or stats.asinh_scale is None
                 or columns not in (list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
-                                   list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER))):
+                                   list(SOURCE_BASIS_OUTPUT_COLUMN_ORDER),
+                                   list(KCL_CLOSURE_OUTPUT_COLUMN_ORDER))):
             raise ValueError("current Jacobian loss requires canonical six-surface asinh stats")
         # Column 0 is the drain (default) or, in the source basis, the source.
+        # The kcl basis learns four currents (D, G, B, S heads) and projects them.
         self.source_basis = columns[0] == "i_s"
+        self.kcl_projection = columns == list(KCL_CLOSURE_OUTPUT_COLUMN_ORDER)
+        self.outputs = len(columns)
+        currents = 4 if self.kcl_projection else 3
         scales = np.asarray(scales, dtype=np.float64)
         if scales.shape != (4, 4) or not np.isfinite(scales).all() or (scales <= 0).any():
             raise ValueError("Jacobian scales must be finite positive 4x4 A/V values")
@@ -38,9 +45,9 @@ class CurrentJacobianLoss(nn.Module):
         self.cap = float(cap)
         for name, value in (
             ("input_std", stats.input_std[:4]),
-            ("output_std", stats.output_std[:3]),
-            ("output_mean", stats.output_mean[:3]),
-            ("asinh_scale", stats.asinh_scale[:3]),
+            ("output_std", stats.output_std[:currents]),
+            ("output_mean", stats.output_mean[:currents]),
+            ("asinh_scale", stats.asinh_scale[:currents]),
             ("scales", scales),
         ):
             array = np.asarray(value, dtype=np.float64)
@@ -54,15 +61,16 @@ class CurrentJacobianLoss(nn.Module):
         self, prediction: torch.Tensor, inputs: torch.Tensor, *, create_graph: bool = True,
     ) -> torch.Tensor:
         """Return the full physical Jacobian of a row-independent model."""
-        if prediction.ndim != 2 or prediction.shape[1] != 6 or inputs.shape[1] != 7:
-            raise ValueError("expected six model outputs and seven normalized inputs")
-        physical = torch.sinh(prediction[:, :3].double() * self.output_std + self.output_mean)
+        if prediction.ndim != 2 or prediction.shape[1] != self.outputs or inputs.shape[1] != 7:
+            raise ValueError("expected the bundle's model outputs and seven normalized inputs")
+        currents = len(self.output_std)
+        physical = torch.sinh(prediction[:, :currents].double() * self.output_std + self.output_mean)
         physical = physical * self.asinh_scale
         # Squaring a finite inverse-transform current can overflow before the
         # bounded loss acts. Hypot evaluates the same factor without that square.
         factors = torch.hypot(self.asinh_scale, physical)
         independent = []
-        for column in range(3):
+        for column in range(currents):
             gradient = torch.autograd.grad(
                 prediction[:, column].sum(), inputs, create_graph=create_graph,
                 retain_graph=True,
@@ -74,6 +82,13 @@ class CurrentJacobianLoss(nn.Module):
                         * factors[:, column, None] / self.input_std)
             drain, gate, bulk = gradient[:, 0], gradient[:, 1], gradient[:, 3]
             independent.append(torch.stack((drain, gate, -(drain + gate + bulk), bulk), dim=1))
+        if self.kcl_projection:
+            # Heads are (D, G, B, S); kcl_project takes terminal order (D, G, S, B).
+            order = [0, 1, 3, 2]
+            _, projected = kcl_project(
+                physical[:, order], torch.stack([independent[k] for k in order], dim=1),
+                self.output_std[order], self.asinh_scale[order])
+            return projected
         first, gate, bulk = independent
         if self.source_basis:
             return torch.stack((-(first + gate + bulk), gate, first, bulk), dim=1)
