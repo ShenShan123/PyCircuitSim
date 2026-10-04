@@ -35,6 +35,9 @@ records the last revision that holds them.
 - [Source-current basis screen](2026-10-04-source-basis-screen.md): learn
   `i_s` and derive `i_d`; rejected in all four bundles despite large leakage
   gains.
+- [KCL-closure screen](2026-10-04-kcl-closure-screen.md): four learned
+  currents with weighted KCL projection; rejected in all four bundles on
+  drain-slope vetoes.
 
 ## Clean scoreboard
 

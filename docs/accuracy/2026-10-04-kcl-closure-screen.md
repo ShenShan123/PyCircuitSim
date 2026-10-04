@@ -1,0 +1,61 @@
+# KCL-projected four-current screen (2026-10-04)
+
+**Rejected in all four bundles.** Arm K learns all four terminal currents and
+removes their KCL residual by magnitude-weighted least squares,
+`w_k = σ_k²(s_k² + I_k²)`. It meets the registered hot source-current target
+in every bundle but fails the existing value, sign and derivative vetoes.
+No circuit screen, seed expansion or promotion follows. The
+[plan](../plans/2026-10-01-nn-accuracy-improvement.md) owns the registration;
+the preceding source-basis arm is in the
+[S report](2026-10-04-source-basis-screen.md).
+
+## Matched run
+
+Same protocol as S: DirectNet medium, TSMC5/12 × NMOS/PMOS, frozen C data,
+seed 42, 200 epochs, clean commit `cd68101`, each C retrain and candidate on
+the preserved C's A100. All eight jobs exited 0, and the four C retrains
+reproduce the preserved C bit-for-bit. The screen is
+`scripts/screen_current_basis_candidate.py --basis kcl`, run on CPU with one
+thread. Before training, a Codex review (`gpt-6-sol`) found no functional
+defect and required screen/runtime parity tests, which were added. Artifacts
+are in `results/nn_accuracy_kcl_closure/`.
+
+## Results
+
+Ratios are K/C on validation rows. gds p99 pools all held-out validation
+derivative rows.
+
+| Bundle | 398 K `i_s` p95 / p99 | 398 K `i_d` p95 | Off median 248 K, C → K | Off median 300 K, C → K | gds p99, C / K | New negative gds |
+|---|---:|---:|---:|---:|---:|---:|
+| TSMC5 NMOS | 0.16 / 0.12 | 1.57 | 1.12 → 0.56 | 0.98 → 0.41 | 3.6 / 554 mS | 978 |
+| TSMC5 PMOS | 0.014 / 0.006 | 0.90 | 1.06 → 0.56 | 1.09 → 0.35 | 11.9 / 625 mS | 730 |
+| TSMC12 NMOS | 0.17 / 0.090 | 0.65 | 1.20 → 0.78 | 0.62 → 0.52 | 8.2 / 73 mS | 907 |
+| TSMC12 PMOS | 0.062 / 0.026 | 1.46 | 1.16 → 0.64 | 0.53 → 0.18 | 17.1 / 434 mS | 789 |
+
+- **Against S.** K keeps most of S's hot-source gain. Hot drain p95 improves
+  on TSMC5 (S: 2.77 / 1.24 of C), and every cold/nominal off-current median
+  still falls. New negative gds rise in every bundle (S: 382–668).
+- **Attribution (diagnostic).** On TSMC5,
+  [`gds_attribution.py`](../../results/nn_accuracy_kcl_closure/gds_attribution.py)
+  compares C, K's raw drain head and K's projected drain on the same rows.
+  The raw head carries the regression: pooled gds p95 is 31–62 mS against
+  C's 0.6–1.9 mS, and the projection slightly reduces it. All 345 TSMC5
+  NMOS rows with error above 50 mS lie at 398 K, |Vds| ≤ 5 mV and
+  Vg 0.36–1.3 V, spread over NFIN 2/3/4/6/12 (12/67/44/99/123 rows). There
+  hot gate tunneling dominates (Id = −Ig up to 93 mA). At the worst rows the
+  reference gds is +0.34 S, C gives +0.37 S and K about −4.4 S.
+
+## Interpretation
+
+Neither changed closure fixes the drain slope. In K the regression sits in
+the independently trained drain head itself, at hot Vds ≈ 0, where the
+inverse asinh multiplies any normalized slope error by up to ~0.1 A. The
+cause is unproven. The extra source task, selection on seven-head validation
+loss, and the different initial trunk weights of a seven-output network are
+all live explanations. A Codex results review (`gpt-6-sol`,
+`results/research_pipeline_kcl_20261004/review3.md`) confirmed the
+rejection and the aggregate attribution.
+
+Allowed claim: in these matched, single-seed fixed-bias screens, S and K
+substantially improve hot-source error but both fail drain-related vetoes;
+neither establishes a cause, circuit accuracy or a promotable checkpoint.

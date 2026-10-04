@@ -1,9 +1,10 @@
 # Improving NN compact model accuracy
 
 Status: **revision 11 (2026-10-04)**. Every arm screened so far is rejected or
-incomplete, including the source-current basis; the shipped V7.7.6 models are
-unchanged and no checkpoint is promoted. Next: a magnitude-weighted KCL
-closure (proposal 1).
+incomplete, including the source-current basis (SB) and KCL-projected
+four-current basis (K); the shipped V7.7.6 models are unchanged and no
+checkpoint is promoted. Next: a matched-initialization diagnostic of K's
+drain-slope failure (proposal 1).
 
 Targets: DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Measurements live
 in the linked `docs/accuracy/` reports and artifacts in `results/`. Phase
@@ -74,12 +75,15 @@ Each arm changed one mechanism against a same-commit, same-GPU control
 | W | Capped worst-group loss | Drain MRE improved in all bundles, but all 36 derivative-p95 groups fail, 230–356 newly negative gds per bundle, −3.0 mS origin point | Rejected |
 | B | Within-bin NFIN coverage | Held-out value/derivative vetoes fail in 4/4 (TSMC12 PMOS drain R² 0.9957 → 0.9385); origin screen passes | Rejected |
 | J | Physical-unit Jacobian loss, from scratch | 3 training ERRORs + 1 stopped: predicted currents reached 7e194 A and overflowed `sqrt(s²+I²)`; `hypot` repair replays the captured steps | Incomplete; stability unproven |
-| S | Source-current basis: learn `i_s`, derive `i_d` by KCL | Registered target met in 4/4: 398 K source p99 at 0.3–10% of control, and every cold/nominal off-current median falls (e.g. 0.98 → 0.38 decades). But the derived drain row carries the summed head error: hot drain p95 1.2–2.8×, gds p95 1.2–2.4×, 382–668 new negative gds per bundle | Rejected |
+| SB | Source-current basis: learn `i_s`, derive `i_d` by KCL | Registered target met in 4/4: 398 K source p99 at 0.3–10% of control, and every cold/nominal off-current median falls (e.g. 0.98 → 0.38 decades). But the derived drain row carries the summed head error: hot drain p95 1.2–2.8×, gds p95 1.2–2.4×, 382–668 new negative gds per bundle | Rejected |
+| K | Four learned currents, KCL residual removed by weights `σ_k²(s_k²+I_k²)` | Target met in 4/4 (398 K source p99 at 0.6–12% of C); every cold/nominal off-current median falls; hot drain p95 0.65–1.57× C. But K's *raw* drain head fails at hot \|Vds\| ≤ 5 mV (gds p99 73–625 mS vs C 4–17 mS; 730–978 new negative gds); 143/144 derivative groups breach | Rejected; cause unproven |
 
 Evidence: [V7.7.7 comparison](../accuracy/2026-10-03-v777-model-experiments.md),
 [next-cycle report](../accuracy/2026-10-03-next-cycle-model-experiments.md),
-[source-basis screen](../accuracy/2026-10-04-source-basis-screen.md).
-The S run's C retrains reproduced the preserved C bit-for-bit on `dd34387`.
+[source-basis screen](../accuracy/2026-10-04-source-basis-screen.md),
+[KCL-closure screen](../accuracy/2026-10-04-kcl-closure-screen.md).
+The SB and K runs' C retrains reproduced the preserved C bit-for-bit
+(`dd34387`, `cd68101`).
 
 ### External review and census (2026-10-04)
 
@@ -107,35 +111,14 @@ NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, stopping at the first
 rejection: held-out value/sign/full-Jacobian → 648-point origin →
 matched-bias Miller → 92-job/366-row circuit pilot.
 
-1. **Magnitude-weighted KCL closure.** S showed that a fixed derived
-   terminal only moves the closure error. Instead, predict all four terminal
-   currents with their own asinh scales and remove the KCL residual
-   `r = Σ I_k` as `I_k ← I_k − r·w_k/Σw`, with smooth weights
-   `w_k = σ_k²(s_k² + I_k²)` (frozen before training; `σ_k`, `s_k` are the
-   head's asinh-space std and scale). Small terminals (hot source, off-state drain) then
-   keep their own head error, while large terminals absorb the residual. In
-   on-state the drain takes about half the source/drain disagreement
-   instead of all of it. KCL stays exact and autograd gives the full
-   Jacobian, including the weight derivatives. Labels are the existing C
-   float64 currents. Target: keep S's hot-source and off-current gains with
-   drain-row tails and gds within the existing 1.02× guards. Reuse the S
-   screen and matched-C protocol; the screen must also confirm smoothness
-   (no new negative gds).
-   - [x] Implemented as `--current-basis kcl` (seven heads;
-     `neural_network/models/kcl_closure.py` shared by runtime and screen;
-     screen `--basis kcl`). Tests cover: the screen's `predict()` equals
-     the runtime values and stamp in all three bases (multiplier 2); the
-     analytic projection Jacobian matches autograd of the projected values
-     (and fails without the weight-derivative term); small-terminal
-     protection; and the documented risk that the drain inherits about half
-     of a source-head slope error in on-state.
-   - [x] Pre-GPU Codex design/code review (`gpt-6-sol`,
-     [response](../../results/research_pipeline_kcl_20261004/review1.md)):
-     no functional defect; no-go until the screen-parity test, the weight
-     formula and the AGENTS.md closure exception were fixed (all now done).
-     It expects K is more likely to fail the derivative vetoes than pass;
-     the run is a rejection experiment.
-   - [ ] Matched C/K training and screen; registered primary as for S.
+1. **Diagnose K's drain-slope failure (≤ 8 A100 job-hours).** Train a
+   matched-initialization seven-head pair on TSMC5 NMOS with the source loss
+   masked vs. active, on identical batches, and read back gds at fixed
+   epochs. The epoch readbacks test checkpoint selection; a second seed tests
+   trajectory variance. It separates source-task interference, seven-head
+   selection and initialization. Recommended by the K results review over a
+   C-only seed spread. If interference is confirmed, the next arm needs a
+   slope-aware objective rather than another closure.
 2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
    against an identical N control. It amplifies any wiggle by 1000 /V at
    Vds=0; any new resolved negative origin gds kills it.
@@ -149,9 +132,9 @@ matched-bias Miller → 92-job/366-row circuit pilot.
    conflict is measured) and a zero-drain-plus-secant drain surface (only if
    the leakage–slope conflict survives 1–2).
 
-The source-basis option (`--current-basis source`), its screen
+The `--current-basis source|kcl` options, their screen
 (`scripts/screen_current_basis_candidate.py`) and tests remain available as
-a rejected control arm for proposal 1.
+rejected arms for diagnostics.
 
 Prerequisites still open: four-seed control spread; LEVEL=72 control failures
 in LDO and SRAM-mode rows; remaining Phase 1 attribution (high-NFIN DC,

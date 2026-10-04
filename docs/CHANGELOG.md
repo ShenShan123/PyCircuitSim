@@ -17,6 +17,19 @@ remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### 2026-10-04 — KCL-projected four-current arm rejected
+
+- Added opt-in `--current-basis kcl`: DirectNet learns all four terminal
+  currents, and one shared projection removes the KCL residual with weights
+  `σ_k²(s_k²+I_k²)` in both runtime and screen. The default drain basis is
+  unchanged. The matched C retrains reproduce bit-for-bit, and 1,403 tests
+  pass, none skipped. AGENTS.md scopes the analytic-closure exception to
+  these screening bases.
+- The screen rejects K in all four TSMC5/12 bundles. Hot source current and
+  off-current improve, but K's raw drain head regresses gds at hot
+  |Vds| ≤ 5 mV (p99 73–625 mS vs C's 4–17 mS). The cause is unproven; see the
+  [screen report](accuracy/2026-10-04-kcl-closure-screen.md).
+
 ### 2026-10-04 — opt-in source-current basis and compacted plan
 
 - A census of all frozen C rows found that deriving the source by KCL
