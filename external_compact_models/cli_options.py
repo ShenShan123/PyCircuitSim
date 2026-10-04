@@ -249,6 +249,8 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="Diagnostic: comma-separated output columns dropped from training/selection loss")
     parser.add_argument("--jacobian-space", choices=("physical", "normalized-id"), default="physical",
                         help="J loss space: physical A/V matrix, or the S10 normalized drain-row id-Sobolev port")
+    parser.add_argument("--jacobian-exclude-origin", action="store_true",
+                        help="E1b: drop |Vds| <= 5 mV rows from the normalized id-Sobolev supervision")
     parser.add_argument("--charge-jacobian", type=str,
                         help="Validated charge-Jacobian sidecar for the DirectNet charge-Sobolev re-try")
     parser.add_argument("--lam-charge-jacobian", type=float, default=0.0)

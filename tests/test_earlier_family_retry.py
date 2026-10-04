@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "external_compact_models"))
 
 from neural_network.config import DirectNetConfig  # noqa: E402
 from neural_network.data.charge_jacobian import (  # noqa: E402
-    charge_label_mismatch, validate_charge_jacobians,
+    charge_label_mismatch, origin_ambiguous, validate_charge_jacobians,
 )
 from neural_network.data.contracts import FULL_TERMINAL_OUTPUT_COLUMN_ORDER  # noqa: E402
 from neural_network.data.current_jacobian import CurrentJacobianData  # noqa: E402
@@ -303,3 +303,28 @@ def test_retry_screen_rejects_a_comparison_that_is_not_the_registered_arm(mutati
         candidate["training"]["training_commit"] = "b"*40
     with pytest.raises(ValueError):
         validate_retry_markers(control, candidate, "d", "tsmc5", "nmos", "E2")
+
+
+def test_e1b_drops_drain_origin_rows_from_id_sobolev_supervision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Origin rows demand normalized slopes in the hundreds; E1b must not see them."""
+    fixture(tmp_path, monkeypatch)
+    train_split = trainer.load_and_split_bsimar()[0]
+    train_split.inputs[1, 0] = 0.0  # Vds = 0 V on a supervised row
+    train_split.inputs[3, 0] = 0.5  # Vds = 1 V (input_std 2) stays
+    options = dict(current_jacobian=str(tmp_path / "labels.npz"), lam_current_jacobian=.02,
+                   jacobian_space="normalized-id", jacobian_batch_size=2)
+    full, _ = train(tmp_path, "E1", **options)
+    excluded, _ = train(tmp_path, "E1b", jacobian_exclude_origin=True, **options)
+    assert full["current_jacobian"]["training_rows"] == 2
+    assert excluded["current_jacobian"]["training_rows"] == 1
+    assert excluded["current_jacobian"]["exclude_abs_vds_at_most"] == 0.005
+    with pytest.raises(ValueError, match="origin exclusion"):
+        trainer.train_directnet("unused.npz", jacobian_exclude_origin=True)
+
+
+def test_charge_supervision_skips_only_the_source_drain_symmetry_point() -> None:
+    """At Vds ~ 0 OSDI's matrix and the stored charges disagree; elsewhere labels are checked."""
+    vds = np.array([0., 5e-5, -1e-4, 1.5e-4, -0.3])
+    np.testing.assert_array_equal(origin_ambiguous(vds, 1e-4), [True, True, True, False, False])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject an earlier-family re-try (E1-E5, E7) against its matched control.
+"""Reject an earlier-family re-try (E1, E1b, E2-E5, E7) against its matched control.
 
 The value, sign, off-current and full-Jacobian guards are the basis
 screen's, unchanged. Only the provenance check differs: both bundles must be
@@ -35,6 +35,9 @@ SUBTHRESHOLD = dict(floor=1e-12, off_floor=1e-10, ceiling_k=1.0, ceiling_w=1.0)
 REGISTERED: dict[str, dict[str, Any]] = {
     "E1": {"current_jacobian": dict(coefficient=0.02, batch_size=2048, space="normalized-id",
                                     id_floor=1e-12, strong_floor=1e-6, strong_boost=4.0)},
+    "E1b": {"current_jacobian": dict(coefficient=0.02, batch_size=2048, space="normalized-id",
+                                     id_floor=1e-12, strong_floor=1e-6, strong_boost=4.0,
+                                     exclude_abs_vds_at_most=0.005)},
     "E2": {"subthresh": dict(coefficient=0.002, s2=1e-9, upper=1e-6, **SUBTHRESHOLD)},
     "E3": {"subthresh": dict(coefficient=0.02, s2=1e-7, upper=3e-5, **SUBTHRESHOLD)},
     "E4": {"charge_jacobian": dict(coefficient=0.05, batch_size=2048, space="normalized", cap_floor=1e-19)},
@@ -80,14 +83,14 @@ def validate_retry_markers(control: dict[str, Any], candidate: dict[str, Any], d
         elif actual != expected:
             raise ValueError(f"candidate {field} differs from the {arm} registration")
     allowed = set(registered) | ({"normalization_from"} if arm == "E5" else set())
-    if arm != "E1" and (trial.get("current_jacobian") or {}).get("coefficient", 0) != 0:
+    if arm not in ("E1", "E1b") and (trial.get("current_jacobian") or {}).get("coefficient", 0) != 0:
         raise ValueError(f"{arm} must not train on current derivatives")
     for field in MECHANISM_FIELDS:
         if field not in allowed and trial.get(field):
             raise ValueError(f"candidate carries an unregistered mechanism: {field}")
     if arm == "E5" and not str(trial["normalization_from"].get("path", "")).endswith("_norm.npz"):
         raise ValueError("E5 must freeze a control bundle's normalization")
-    if arm in ("E1",) and base.get("current_jacobian", {}).get("sha256") != trial["current_jacobian"].get("sha256"):
+    if arm in ("E1", "E1b") and base.get("current_jacobian", {}).get("sha256") != trial["current_jacobian"].get("sha256"):
         raise ValueError("E1 and its control must name the same derivative sidecar")
     for field in ("dataset_source_commit", "dataset_completion_marker_sha256"):
         if not control.get(field) or control[field] != candidate.get(field):

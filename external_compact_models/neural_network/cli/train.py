@@ -226,6 +226,7 @@ def _run(args: argparse.Namespace) -> None:
             subthresh_ceiling_w=args.subthresh_ceiling_w,
             lds_mode=args.lds_mode,
             jacobian_space=args.jacobian_space,
+            jacobian_exclude_origin=args.jacobian_exclude_origin,
             charge_jacobian=args.charge_jacobian,
             lam_charge_jacobian=args.lam_charge_jacobian,
             charge_jacobian_batch_size=args.charge_jacobian_batch_size,

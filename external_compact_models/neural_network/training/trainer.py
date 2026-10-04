@@ -837,6 +837,7 @@ def train_directnet(
     subthresh_ceiling_w: float = 1.0,
     lds_mode: str = "legacy",
     jacobian_space: str = "physical",
+    jacobian_exclude_origin: bool = False,
     charge_jacobian: Optional[str] = None,
     lam_charge_jacobian: float = 0.0,
     charge_jacobian_batch_size: int = 2048,
@@ -869,6 +870,8 @@ def train_directnet(
         raise ValueError("screen J and W independently before combining objectives")
     if jacobian_space not in ("physical", "normalized-id"):
         raise ValueError(f"unknown Jacobian space {jacobian_space!r}")
+    if jacobian_exclude_origin and jacobian_space != "normalized-id":
+        raise ValueError("origin exclusion is defined only for the normalized id-Sobolev port")
     if not np.isfinite(lam_charge_jacobian) or lam_charge_jacobian < 0:
         raise ValueError("experimental loss coefficients must be finite and nonnegative")
     if lam_charge_jacobian and not charge_jacobian:
@@ -998,6 +1001,15 @@ def train_directnet(
         if jacobian_space != "physical":
             run_metadata["current_jacobian"].update(
                 space=jacobian_space, id_floor=1e-12, strong_floor=1e-6, strong_boost=4.0)
+        if jacobian_exclude_origin:
+            # E1b: S10's data had no drain-origin overlay, where normalized
+            # slope targets reach several hundred; supervise |Vds| > 5 mV only.
+            # Training rows have Vs = 0, so Vds is the de-normalized drain input.
+            stats = normalizer.stats
+            vds = train_ds.inputs[:, 0].double().numpy() * stats.input_std[0] + stats.input_mean[0]
+            mask = mask & (np.abs(vds) > 0.005)
+            run_metadata["current_jacobian"].update(exclude_abs_vds_at_most=0.005,
+                                                    training_rows=int(mask.sum()))
         if lam_current_jacobian:
             # Fixed local permutation balances the cyclic derivative stream and
             # consumes neither the model nor value-loader random generator.

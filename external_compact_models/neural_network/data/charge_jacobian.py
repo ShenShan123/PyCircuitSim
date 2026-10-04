@@ -46,8 +46,21 @@ def validate_charge_jacobians(values: np.ndarray, floor: float) -> None:
             raise ValueError("charge Jacobian violates charge or source-frame closure")
 
 
+def origin_ambiguous(vds: np.ndarray, step: float) -> np.ndarray:
+    """Rows whose FD stencil reaches the source/drain symmetry point.
+
+    At |Vds| <= step OSDI's condensed matrix and the stored charges disagree
+    by ~0.2% even in the Vg column (TSMC5 PMOS, 398 K), so the derivative is
+    not well defined there; these rows are neither checked nor supervised.
+    """
+    return np.abs(vds) <= step
+
+
 def load_charge_jacobian(path: str | Path, dataset_path: str | Path) -> CurrentJacobianData:
-    """Require clean provenance, the current sidecar's rows and FD agreement."""
+    """Require clean provenance, the current sidecar's rows and FD agreement.
+
+    Returns only the supervised rows (away from the Vds = 0 symmetry point).
+    """
     path, parent = Path(path), Path(dataset_path)
     marker = json.loads(path.with_suffix(path.suffix + ".complete").read_text())
     if not isinstance(marker, dict) or marker.get("sidecar_sha256") != _sha256(path):
@@ -55,6 +68,7 @@ def load_charge_jacobian(path: str | Path, dataset_path: str | Path) -> CurrentJ
     with np.load(path, allow_pickle=False) as source:
         rows, partition = source["row_ids"], source["partition"]
         jacobian, differences = source["jacobian"], source["finite_difference"]
+        supervised = source["supervised"]
         metadata = json.loads(str(source["metadata_json"]))
     if (metadata.get("contract") != CHARGE_JACOBIAN_CONTRACT
             or metadata.get("terminal_order") != list(TERMINALS)
@@ -73,11 +87,21 @@ def load_charge_jacobian(path: str | Path, dataset_path: str | Path) -> CurrentJ
     if not (np.array_equal(rows, current.row_ids) and np.array_equal(partition, current.partition)):
         raise ValueError("charge Jacobians must reuse the current sidecar's rows and partitions")
     floor, rtol = float(metadata["capacitance_floor"]), float(metadata["fd_rtol"])
-    if not np.isfinite([floor, rtol]).all() or floor <= 0 or not 0 < rtol < 1:
+    step = float(metadata["fd_step_v"])
+    if not np.isfinite([floor, rtol, step]).all() or floor <= 0 or not 0 < rtol < 1 or step <= 0:
         raise ValueError("invalid charge-derivative tolerances")
+    with np.load(parent, allow_pickle=False) as source:
+        parent_rows, inputs = source["row_ids"], source["inputs"]
+        order = np.argsort(parent_rows)
+        positions = order[np.searchsorted(parent_rows[order], rows)]
+        vds = inputs[positions, 0] - inputs[positions, 2]
+    if supervised.dtype != np.bool_ or not np.array_equal(supervised, ~origin_ambiguous(vds, step)):
+        raise ValueError("charge-Jacobian supervision mask differs from the frozen origin rule")
+    jacobian, differences = jacobian[supervised], differences[supervised]
     validate_charge_jacobians(jacobian, floor)
     if differences.shape != jacobian.shape or charge_label_mismatch(jacobian, differences, rtol, floor).any():
         raise ValueError("charge Jacobians disagree with their finite-difference evidence")
+    rows, partition = rows[supervised], partition[supervised]
     training = jacobian[partition == 0]
     scales = np.maximum(np.quantile(np.abs(training), 0.9, axis=0), floor)
     return CurrentJacobianData(rows, partition, jacobian, scales, metadata)

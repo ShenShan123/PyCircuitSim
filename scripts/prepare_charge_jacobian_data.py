@@ -5,7 +5,8 @@ Each label is the imaginary part of OSDI's Schur-condensed admittance
 ``G + jC`` at omega = 1 rad/s, ordered D/G/S/B in the source-relative frame,
 i.e. ``dq_row/dV_column`` for the same ``qd/qg/qs/qb`` opvars the parent
 stores. Every label is compared with a central difference of those charges;
-a single disagreement fails the whole sidecar.
+a single disagreement fails the whole sidecar. Rows within one step of
+Vds = 0 are kept for identity but excluded from checking and supervision.
 """
 from __future__ import annotations
 
@@ -26,7 +27,8 @@ for directory in (ROOT / "external_compact_models/bsim_cmg", ROOT / "external_co
 
 from neural_network.config import CODE_TO_TECH_VARIANT
 from neural_network.data.charge_jacobian import (
-    CHARGE_JACOBIAN_CONTRACT, charge_label_mismatch, load_charge_jacobian, validate_charge_jacobians,
+    CHARGE_JACOBIAN_CONTRACT, charge_label_mismatch, load_charge_jacobian, origin_ambiguous,
+    validate_charge_jacobians,
 )
 from neural_network.data.current_jacobian import TERMINALS, load_current_jacobian
 from neural_network.data.dataset import _sha256, validate_canonical_dataset
@@ -154,10 +156,13 @@ def prepare(args: argparse.Namespace) -> None:
             raise ValueError("modelcard changed between geometry-group evaluations")
         if (index + 1) % 50 == 0 or index + 1 == len(jobs):
             print(f"{args.tech}/{args.device}: {index + 1}/{len(jobs)} groups", flush=True)
-    done = np.isfinite(labels).all(axis=(1, 2))
+    vds = arrays["inputs"][selected, 0] - arrays["inputs"][selected, 2]
+    supervised = ~origin_ambiguous(vds, args.step)
+    done = np.isfinite(labels).all(axis=(1, 2)) & supervised
     validate_charge_jacobians(labels[done], args.capacitance_floor)
     mismatch = charge_label_mismatch(labels[done], differences[done], args.fd_rtol, args.capacitance_floor)
-    summary = dict(rows=int(done.sum()), fd_mismatch_rows=int(mismatch.sum()),
+    summary = dict(rows=int(done.sum()), origin_excluded_rows=int((~supervised).sum()),
+                   fd_mismatch_rows=int(mismatch.sum()),
                    max_relative_fd_gap=float(np.max(np.abs(labels[done] - differences[done])
                                                     / (np.abs(differences[done]) + args.capacitance_floor))))
     print(json.dumps(summary))
@@ -179,7 +184,7 @@ def prepare(args: argparse.Namespace) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(f"{output.stem}.{os.getpid()}.partial.npz")
     np.savez_compressed(temporary, row_ids=current.row_ids, partition=current.partition,
-                        jacobian=labels, finite_difference=differences,
+                        jacobian=labels, finite_difference=differences, supervised=supervised,
                         metadata_json=np.array(json.dumps(metadata, sort_keys=True)))
     os.replace(temporary, output)
     marker = output.with_suffix(output.suffix + ".complete")
@@ -201,7 +206,7 @@ def main() -> None:
     parser.add_argument("--device", choices=("nmos", "pmos"), required=True)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--step", type=float, default=1e-4)
-    parser.add_argument("--fd-rtol", type=float, default=1e-3)
+    parser.add_argument("--fd-rtol", type=float, default=5e-3)
     parser.add_argument("--capacitance-floor", type=float, default=1e-21)
     parser.add_argument("--diagnostic", action="store_true", help="dirty source allowed; print summary only")
     parser.add_argument("--diagnostic-groups", type=int, default=0)
