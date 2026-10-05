@@ -243,8 +243,8 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="DirectNet fixed update budget per epoch; at most one full data pass")
     parser.add_argument("--normalization-from", type=str,
                         help="Freeze a complete DirectNet control bundle's _norm.npz for coverage arms")
-    parser.add_argument("--current-basis", choices=("drain", "source", "kcl"), default="drain",
-                        help="DirectNet current heads: drain or source basis (other terminal by KCL), or kcl (all four, weighted KCL projection)")
+    parser.add_argument("--current-basis", choices=("drain", "source", "kcl", "kcl_split"), default="drain",
+                        help="DirectNet current heads: drain or source basis (other terminal by KCL), kcl (all four, weighted KCL projection) or kcl_split (kcl with a separate source network)")
     parser.add_argument("--mask-target-loss", type=str,
                         help="Diagnostic: comma-separated output columns dropped from training/selection loss")
     parser.add_argument("--jacobian-space", choices=("physical", "normalized-id"), default="physical",

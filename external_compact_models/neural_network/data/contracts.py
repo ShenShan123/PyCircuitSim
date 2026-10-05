@@ -26,6 +26,8 @@ CURRENT_BASIS_COLUMN_ORDERS: Dict[str, Tuple[str, ...]] = {
     "drain": FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
     "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
     "kcl": KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
+    # Same columns and closure; i_s comes from a separate network (DirectNetSplit).
+    "kcl_split": KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
 }
 # Every LEVEL=75/76 dataset is generated at these temperatures only. The
 # runtime rejects any other temperature: the 300-398 K hot gate-current

@@ -1,11 +1,12 @@
 # Improving NN compact model accuracy
 
-Status: **revision 13 (2026-10-04)**; the earlier families were re-tried on
+Status: **revision 14 (2026-10-04)**; the earlier families were re-tried on
 the full-terminal stack and none survives. Every arm screened so far is rejected or
 incomplete, including the source-current basis (SB) and KCL-projected
 four-current basis (K); the shipped V7.7.6 models are unchanged and no
 checkpoint is promoted. The K diagnostic confirmed source-task
-interference in the shared trunk; next is proposal 1.
+interference in the shared trunk. K2 (proposal 1: K with a separate source
+network) is implemented and registered for training.
 
 Targets: DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Measurements live
 in the linked `docs/accuracy/` reports and artifacts in `results/`. Phase
@@ -126,14 +127,27 @@ NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, stopping at the first
 rejection: held-out value/sign/full-Jacobian → 648-point origin →
 matched-bias Miller → 92-job/366-row circuit pilot.
 
-1. **Separate source-current trunk (proposed, not registered).** The K
-   diagnostic (K-diag above) shows that learning `i_s` through the shared trunk
-   corrupts the drain slope. Test K with `i_s` predicted by its own small
-   network, so its loss cannot reach the drain features. This is H-like
-   separation, limited to the one interfering head. It needs a new
-   versioned bundle layout and a CPU Jacobian-cost measurement. Under
-   decision 3 its expected gains are cold/nominal leakage; hot rows stay
-   only as vetoes.
+1. **K2: separate source-current network (in progress).** K-diag shows that
+   learning `i_s` through the shared trunk corrupts the drain slope. K2 keeps
+   K's closure and screen but predicts `i_s` with its own MLP.
+   - [x] `--current-basis kcl_split` builds `DirectNetSplit`. Its `main` is
+     the default six-output DirectNet, with C's initialization and later
+     random draws. `source` is a 128-wide MLP of the same depth, fed a
+     *detached* tech embedding and initialized from a forked generator
+     (seed 20261004). The runtime loader recognizes the split layout. Tests
+     check identical main initialization, no source-loss gradient reaching
+     `main`, and screen == runtime stamp; 1,462 tests pass, none skipped.
+   - [x] CPU cost: 428,711 vs 340,902 parameters (+26%). One single-row
+     eval with current Jacobians takes 2,761 vs 1,387 µs (2.0×, one thread).
+     This is a promotion cost to weigh, not a veto.
+   - [ ] **Registration.** Same protocol as SB/K: per bundle, a C retrain
+     and a K2 candidate on the preserved C's A100; C must reproduce
+     bit-for-bit. Screen with `--basis kcl_split`, all vetoes unchanged.
+     Under decision 3 the primary is no longer hot: in every bundle, the
+     resolved off-current median must fall by ≥ 20% against matched C at
+     both 248 K and 300 K. Secondary (diagnostic, not a gate): the
+     K-diag hot-region drain gds readback, where K2 separation succeeds if
+     p99 ≤ 3× C at TSMC5 NMOS.
 2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
    against an identical N control. It amplifies any wiggle by 1000 /V at
    Vds=0; any new resolved negative origin gds kills it.
@@ -151,8 +165,22 @@ matched-bias Miller → 92-job/366-row circuit pilot.
 6. **Conditional:** separate current/charge networks (only if gradient
    conflict is measured) and a zero-drain-plus-secant drain surface (only if
    the leakage–slope conflict survives 1–2).
+7. **Calibrate the derivative vetoes from seed spread (new; about
+   9 A100 job-hours plus CPU screens).** Retrain C at seeds 7/17/123 for all four bundles,
+   then re-screen each C seed against seed 42. A guard any C seed breaches
+   measures retraining noise, not a mechanism. With the measured spread,
+   re-score the stored SB, K, E2 and E3 screens without retraining. E2/E3
+   met leakage targets and may fall within noise on derivatives. Promotion
+   thresholds stay frozen; this sets what an exploratory breach means.
+8. **Stop-gradient source head (new; if K2 separates but costs too much).**
+   Predict `i_s` from *detached* main-trunk features with a small head. This
+   keeps K2's gradient isolation at near-C inference cost; shared features
+   may limit the source fit.
+9. **Leakage arm plus separation (new; after 7).** If E2's subthreshold scale
+   or E3's µA band survives calibrated vetoes, combine it with K2 isolation.
+   Only individually passing mechanisms are combined.
 
-The `--current-basis source|kcl` options, their screen
+The `--current-basis source|kcl|kcl_split` options, their screen
 (`scripts/screen_current_basis_candidate.py`) and tests remain available as
 rejected arms for diagnostics.
 

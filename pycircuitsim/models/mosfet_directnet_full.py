@@ -143,35 +143,60 @@ def _load_artifacts(
             f"Unsupported normalization mode {norm_stats.mode!r}")
 
     state = torch.load(str(checkpoint), weights_only=True, map_location="cpu")
-    from neural_network.models.direct_net import DirectNet
+    from neural_network.models.direct_net import DirectNet, DirectNetSplit
 
-    net_keys = sorted(
-        (key for key in state
-         if key.startswith("net.") and key.endswith(".weight")),
-        key=lambda key: int(key.split(".")[1]),
-    )
-    if not net_keys or "tech_embedding.weight" not in state:
+    def layer_keys(prefix: str) -> List[str]:
+        return sorted(
+            (key for key in state
+             if key.startswith(prefix) and key.endswith(".weight")
+             and key[len(prefix):].split(".")[0].isdigit()),
+            key=lambda key: int(key[len(prefix):].split(".")[0]),
+        )
+
+    # A split bundle (kcl_split) nests the default DirectNet under ``main.``
+    # and adds an independent ``source.`` MLP for i_s.
+    split = "main.tech_embedding.weight" in state
+    prefix = "main." if split else ""
+    net_keys = layer_keys(prefix + "net.")
+    if not net_keys or prefix + "tech_embedding.weight" not in state:
         raise ValueError(f"Invalid DirectNet checkpoint: {checkpoint}")
-    output_dim = int(state[net_keys[-1]].shape[0])
-    if output_dim != len(output_columns):
+    head_dim = int(state[net_keys[-1]].shape[0])
+    source_keys = layer_keys("source.") if split else []
+    if split and (not source_keys or int(state[source_keys[-1]].shape[0]) != 1
+                  or len(source_keys) != len(net_keys)):
+        raise ValueError(f"Invalid split DirectNet source network: {checkpoint}")
+    output_dim = head_dim + (1 if split else 0)
+    if output_dim != len(output_columns) or (split and set(output_columns) != set(_KCL_COLUMNS)):
         raise ValueError(
             f"Full-terminal DirectNet head must have {len(output_columns)} "
             f"outputs, got {output_dim}")
     hidden_dim = int(state[net_keys[-1]].shape[1])
     n_layers = len(net_keys) - 1
     num_tech_codes, tech_embed_dim = (
-        int(value) for value in state["tech_embedding.weight"].shape)
+        int(value) for value in state[prefix + "tech_embedding.weight"].shape)
     input_dim = int(state[net_keys[0]].shape[1]) - tech_embed_dim
-    model = DirectNet(
-        input_dim=input_dim,
-        hidden_dim=hidden_dim,
-        n_layers=n_layers,
-        output_dim=output_dim,
-        num_tech_codes=num_tech_codes,
-        tech_embed_dim=tech_embed_dim,
-        tech_embed_dropout=0.0,
-        unknown_code_id=num_tech_codes - 1,
-    )
+    if split:
+        model = DirectNetSplit(
+            input_dim=input_dim,
+            hidden_dim=hidden_dim,
+            n_layers=n_layers,
+            num_tech_codes=num_tech_codes,
+            tech_embed_dim=tech_embed_dim,
+            tech_embed_dropout=0.0,
+            unknown_code_id=num_tech_codes - 1,
+            source_hidden_dim=int(state[source_keys[-1]].shape[1]),
+        )
+    else:
+        model = DirectNet(
+            input_dim=input_dim,
+            hidden_dim=hidden_dim,
+            n_layers=n_layers,
+            output_dim=output_dim,
+            num_tech_codes=num_tech_codes,
+            tech_embed_dim=tech_embed_dim,
+            tech_embed_dropout=0.0,
+            unknown_code_id=num_tech_codes - 1,
+        )
     model.load_state_dict(state)
     model.eval()
     loaded = (model, norm_stats, num_tech_codes, output_columns)

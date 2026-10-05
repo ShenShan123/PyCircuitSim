@@ -30,13 +30,13 @@ from neural_network.data.contracts import (  # noqa: E402
 from neural_network.data.dataset import load_and_split_bsimar  # noqa: E402
 from neural_network.data.normalize import NormStats  # noqa: E402
 from neural_network.losses.current_jacobian import CurrentJacobianLoss  # noqa: E402
-from neural_network.models.direct_net import DirectNet  # noqa: E402
+from neural_network.models.direct_net import DirectNet, DirectNetSplit  # noqa: E402
 from neural_network.models.kcl_closure import kcl_project  # noqa: E402
 from neural_network.training import trainer  # noqa: E402
 from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF, _FullTerminalNNBase  # noqa: E402
 
 BASES = {"drain": FULL_TERMINAL_OUTPUT_COLUMN_ORDER, "source": SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
-         "kcl": KCL_CLOSURE_OUTPUT_COLUMN_ORDER}
+         "kcl": KCL_CLOSURE_OUTPUT_COLUMN_ORDER, "kcl_split": KCL_CLOSURE_OUTPUT_COLUMN_ORDER}
 
 
 def _dataset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, np.ndarray]]:
@@ -117,9 +117,14 @@ def test_default_drain_closure_is_unchanged() -> None:
 def _bundle(tmp_path: Path, basis: str, multiplier: float = 1.0) -> tuple[NMOS_DNF, DirectNet, NormStats]:
     torch.manual_seed(5)
     width = len(BASES[basis])
-    model = DirectNet(input_dim=7, hidden_dim=8, n_layers=2, output_dim=width,
-                      num_tech_codes=2, tech_embed_dim=2, tech_embed_dropout=0.0,
-                      unknown_code_id=1)
+    if basis == "kcl_split":
+        model = DirectNetSplit(input_dim=7, hidden_dim=8, n_layers=2, num_tech_codes=2,
+                               tech_embed_dim=2, tech_embed_dropout=0.0, unknown_code_id=1,
+                               source_hidden_dim=4)
+    else:
+        model = DirectNet(input_dim=7, hidden_dim=8, n_layers=2, output_dim=width,
+                          num_tech_codes=2, tech_embed_dim=2, tech_embed_dropout=0.0,
+                          unknown_code_id=1)
     model.eval()
     stats = NormStats(
         mode="asinh", input_mean=np.zeros(7), input_std=np.array([.4, .4, 1., .3, 1., 1e-8, 50.]),
@@ -163,7 +168,7 @@ def test_screen_matrix_equals_runtime_stamp(tmp_path: Path, basis: str) -> None:
     np.testing.assert_allclose(jacobian, matrix.detach().numpy()[0], rtol=1e-6, atol=1e-18)
     raw_currents = stats.asinh_scale[:4] * np.sinh(
         prediction[0, :4].detach().double().numpy() * stats.output_std[:4] + stats.output_mean[:4])
-    if basis == "kcl":
+    if basis in ("kcl", "kcl_split"):
         order = [0, 1, 3, 2]
         expected, _ = kcl_project(torch.from_numpy(raw_currents[order])[None], None,
                                   torch.from_numpy(stats.output_std[order]),
@@ -344,3 +349,29 @@ def test_masked_target_removes_only_that_heads_loss() -> None:
     base = _epoch_eval(Fixed(prediction.detach()), loader, loss, torch.device("cpu"), False, target_mask=keep)
     worse = _epoch_eval(Fixed(corrupted), loader, loss, torch.device("cpu"), False, target_mask=keep)
     assert base == worse
+
+
+def test_split_main_network_starts_and_trains_like_the_default_directnet() -> None:
+    """K2 isolates the source head: its main network must be initialized exactly
+    like the default six-output DirectNet, leave later random draws unchanged,
+    and receive no gradient from the source loss (embedding included)."""
+    kwargs = dict(input_dim=7, hidden_dim=16, n_layers=3, num_tech_codes=5,
+                  tech_embed_dim=4, tech_embed_dropout=0.1, unknown_code_id=4)
+    torch.manual_seed(42)
+    plain = DirectNet(output_dim=6, **kwargs)
+    after_plain = torch.rand(3)
+    torch.manual_seed(42)
+    split = DirectNetSplit(source_hidden_dim=8, **kwargs)
+    after_split = torch.rand(3)
+    for name, tensor in plain.state_dict().items():
+        assert torch.equal(tensor, split.main.state_dict()[name]), name
+    assert torch.equal(after_plain, after_split)
+
+    x = torch.randn(16, 7)
+    codes = torch.randint(0, 4, (16,))
+    split.train()
+    out = split(x, tech_codes=codes)
+    assert out.shape == (16, 7)
+    out[:, 3].sum().backward()  # source current only
+    assert all(p.grad is None or torch.count_nonzero(p.grad) == 0 for p in split.main.parameters())
+    assert any(p.grad is not None and torch.count_nonzero(p.grad) > 0 for p in split.source.parameters())

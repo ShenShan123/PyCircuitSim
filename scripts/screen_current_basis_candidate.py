@@ -199,7 +199,7 @@ def main() -> int:
         parser.add_argument("--"+name.replace("_", "-"), dest=name, type=Path, required=True)
     parser.add_argument("--tech", choices=["tsmc5", "tsmc12"], required=True)
     parser.add_argument("--device", choices=["nmos", "pmos"], required=True)
-    parser.add_argument("--basis", choices=["source", "kcl"], default="source")
+    parser.add_argument("--basis", choices=["source", "kcl", "kcl_split"], default="source")
     parser.add_argument("--value-rows", type=int, default=50000)
     parser.add_argument("--batch-size", type=int, default=1024)
     args = parser.parse_args()

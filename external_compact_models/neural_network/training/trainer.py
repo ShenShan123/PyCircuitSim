@@ -843,7 +843,7 @@ def train_directnet(
     charge_jacobian_batch_size: int = 2048,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface DirectNet-Full checkpoint bundle."""
-    from neural_network.models.direct_net import DirectNet
+    from neural_network.models.direct_net import DirectNet, DirectNetSplit
 
     if current_basis not in CURRENT_BASIS_COLUMN_ORDERS:
         raise ValueError(f"unknown current basis {current_basis!r}")
@@ -939,13 +939,27 @@ def train_directnet(
     # (TSMC5) → unknown=4 / vocab=4 (TSMC7) → unknown=3. Without this,
     # `p_unknown` training-time dropout would write code 17 into a 5-row
     # embedding and trigger a CUDA assert.
-    model = DirectNet(
-        input_dim=in_dim, hidden_dim=config.trunk_hidden,
-        n_layers=config.trunk_layers + 1, output_dim=out_dim,
-        num_tech_codes=num_tech_codes,
-        tech_embed_dim=32, tech_embed_dropout=p_unknown,
-        unknown_code_id=num_tech_codes - 1,
-    ).to(device)
+    if current_basis == "kcl_split":
+        # Main network identical to the default DirectNet; i_s from its own MLP.
+        model = DirectNetSplit(
+            input_dim=in_dim, hidden_dim=config.trunk_hidden,
+            n_layers=config.trunk_layers + 1,
+            num_tech_codes=num_tech_codes,
+            tech_embed_dim=32, tech_embed_dropout=p_unknown,
+            unknown_code_id=num_tech_codes - 1,
+            source_hidden_dim=config.trunk_hidden // 2,
+        ).to(device)
+        run_metadata_source = {"source_hidden_dim": config.trunk_hidden // 2,
+                               "source_seed": 20261004}
+    else:
+        model = DirectNet(
+            input_dim=in_dim, hidden_dim=config.trunk_hidden,
+            n_layers=config.trunk_layers + 1, output_dim=out_dim,
+            num_tech_codes=num_tech_codes,
+            tech_embed_dim=32, tech_embed_dropout=p_unknown,
+            unknown_code_id=num_tech_codes - 1,
+        ).to(device)
+        run_metadata_source = None
     print(f"  Params: {model.count_parameters():,}")
 
     if init_from is not None:
@@ -972,6 +986,8 @@ def train_directnet(
                                            else "asinh-geomean-v1")}
     if current_basis != "drain":
         run_metadata["current_basis"] = current_basis
+    if run_metadata_source is not None:
+        run_metadata["source_network"] = run_metadata_source
     if subthresh:
         run_metadata["subthresh"] = {
             "coefficient": lam_subthresh, "s2": subthresh_s2, "upper": subthresh_upper,
