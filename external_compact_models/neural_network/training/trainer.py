@@ -20,11 +20,10 @@ import os
 import time
 import hashlib
 import json
-import re
 import subprocess
 from dataclasses import asdict
 from pathlib import Path
-from typing import Callable, Dict, Optional, Sequence, Set, Tuple
+from typing import Dict, Optional, Sequence, Set, Tuple
 
 import numpy as np
 import torch
@@ -42,7 +41,6 @@ from neural_network.config import (
 from neural_network.data.dataset import MOSFETDataset, load_and_split_bsimar
 from neural_network.data.contracts import (
     BSIMAR_FULL_TERMINAL_COLUMN_ORDER,
-    CURRENT_BASIS_COLUMN_ORDERS,
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
     FULL_TERMINAL_OUTPUT_CONTRACT,
 )
@@ -231,10 +229,6 @@ def _epoch_train(
     amp: bool = False,
     clip_grad: bool = False,
     autoregressive_training: bool = False,
-    jacobian_objective: Optional[Callable[[nn.Module], torch.Tensor]] = None,
-    worst_group_loss: Optional[nn.Module] = None,
-    worst_group_coefficient: float = 0.0,
-    max_batches: Optional[int] = None,
 ) -> Tuple[float, float]:
     """Run one epoch and return mean total and auxiliary loss."""
     model.train()
@@ -244,10 +238,7 @@ def _epoch_train(
     total = torch.zeros((), device=device)
     total_aux = torch.zeros((), device=device)
     n = 0
-    for batch_index, batch in enumerate(loader):
-        if max_batches is not None and batch_index >= max_batches:
-            break
-        x, y, tc, w = batch[:4]
+    for x, y, tc, w in loader:
         x, y, tc, w = (x.to(device), y.to(device),
                        tc.to(device), w.to(device))
         optimizer.zero_grad()
@@ -270,24 +261,7 @@ def _epoch_train(
                 asinh_scale=aux_norm["asinh_scale"])
             loss = loss + sub
             total_aux += sub.detach()
-        if jacobian_objective is not None:
-            auxiliary = jacobian_objective(model)
-            loss = loss + auxiliary
-            total_aux += auxiliary.detach()
-        if worst_group_loss is not None:
-            raw, groups = (value.to(device) for value in batch[4:])
-            auxiliary = worst_group_coefficient * worst_group_loss(pred, raw, groups)
-            loss = loss + auxiliary
-            total_aux += auxiliary.detach()
-        if (jacobian_objective is not None or worst_group_loss is not None) and not torch.isfinite(loss):
-            raise FloatingPointError("non-finite training objective")
         loss.backward()
-        if jacobian_objective is not None or worst_group_loss is not None:
-            gradients = [parameter.grad.detach().reshape(-1) for parameter in model.parameters()
-                         if parameter.grad is not None]
-            if gradients and not torch.isfinite(torch.cat(gradients)).all():
-                raise FloatingPointError(
-                    "non-finite experimental objective gradient before optimizer update")
         if is_transformer or clip_grad:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
@@ -305,12 +279,8 @@ def _epoch_eval(
     device: torch.device, is_transformer: bool,
     amp: bool = False,
     autoregressive: bool = False,
-    target_mask: Optional[torch.Tensor] = None,
 ) -> float:
-    """Evaluate one epoch, optionally matching Transformer deployment.
-
-    ``target_mask`` (1, n_outputs) zeroes masked columns exactly as in training.
-    """
+    """Evaluate one epoch, optionally matching Transformer deployment."""
     model.eval()
     total = torch.zeros((), device=device)
     n = 0
@@ -326,9 +296,7 @@ def _epoch_eval(
                 )
             else:
                 pred = model(x, tech_codes=tc)
-        loss = (criterion(pred.float(), y) if target_mask is None
-                else criterion(pred.float(), y, weights=target_mask))
-        total += loss.detach()
+        total += criterion(pred.float(), y).detach()
         n += 1
     return float(total) / max(n, 1)
 
@@ -415,13 +383,6 @@ def _train_loop(
     run_metadata: Optional[Dict[str, object]] = None,
     cosine_epochs: Optional[int] = None,
     save_epoch_snapshots: bool = False,
-    jacobian_objective: Optional[Callable[[nn.Module], torch.Tensor]] = None,
-    worst_group_loss: Optional[nn.Module] = None,
-    worst_group_ids: Optional[np.ndarray] = None,
-    worst_group_coefficient: float = 0.0,
-    steps_per_epoch: Optional[int] = None,
-    masked_targets: Optional[Sequence[str]] = None,
-    lds_mode: str = "legacy",
 ) -> Tuple[nn.Module, _NormalizerBase]:
     horizon = epochs if cosine_epochs is None else cosine_epochs
     if epochs < 1 or horizon < epochs or horizon < 1:
@@ -465,11 +426,7 @@ def _train_loop(
         if normalizer.stats.output_columns is not None
         else FULL_TERMINAL_OUTPUT_COLUMN_ORDER
     )
-    allowed_columns = [list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)]
-    if not is_transformer:
-        allowed_columns.extend(list(order) for basis, order in CURRENT_BASIS_COLUMN_ORDERS.items()
-                               if basis != "drain")
-    if normalized_columns not in allowed_columns:
+    if normalized_columns != list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER):
         raise ValueError(
             "normalizer columns do not match the full-terminal contract: "
             f"{normalized_columns}"
@@ -503,11 +460,7 @@ def _train_loop(
     print("  Computing LDS weights …")
     lds = compute_lds_weights_per_target(
         train_ds.outputs.numpy(), n_bins=100,
-        lds_kernel="gaussian", lds_ks=5, lds_sigma=0.8, reweight=lds_mode)
-    if lds_mode != "legacy":
-        metadata["lds_mode"] = lds_mode
-        print(f"  LDS reweighting: {lds_mode}; per-target max weight = "
-              f"{np.round(lds.max(axis=0), 3).tolist()}")
+        lds_kernel="gaussian", lds_ks=5, lds_sigma=0.8)
     means = lds.mean(axis=0, keepdims=True)
     means[means < 1e-12] = 1.0
     lds = lds / means
@@ -543,33 +496,10 @@ def _train_loop(
         print(f"  LDS x class-weight product renormalized; post-product "
               f"per-target mean = {np.round(lds.mean(axis=0), 6).tolist()}")
 
-    target_mask = None
-    if masked_targets:
-        # Diagnostic: drop named surfaces from the training and selection loss.
-        # Unmasked columns keep their exact per-column gradient (MAE stays a
-        # mean over all columns), so only the masked heads' gradients vanish.
-        unknown = sorted(set(masked_targets).difference(normalized_columns))
-        if unknown or len(set(masked_targets)) >= len(normalized_columns):
-            raise ValueError(f"invalid masked targets {list(masked_targets)}")
-        keep = np.array([name not in masked_targets for name in normalized_columns],
-                        dtype=np.float64)
-        lds = lds * keep[None, :]
-        target_mask = torch.tensor(keep[None, :], dtype=torch.float32, device=device)
-        metadata["masked_targets"] = sorted(set(masked_targets))
-        print(f"  Masked targets (train and validation loss): {sorted(set(masked_targets))}")
-
-    train_tensors = (train_ds.inputs, train_ds.outputs, train_ds.tech_codes,
-                     torch.tensor(lds, dtype=torch.float32))
-    if worst_group_loss is not None:
-        train_tensors += (torch.as_tensor(train_ds.raw_outputs, dtype=torch.float64),
-                          torch.as_tensor(worst_group_ids, dtype=torch.long))
     train_loader = _pick_loader(
-        train_tensors,
+        (train_ds.inputs, train_ds.outputs, train_ds.tech_codes,
+         torch.tensor(lds, dtype=torch.float32)),
         batch_size, True, device, "train")
-    epoch_steps = len(train_loader) if steps_per_epoch is None else steps_per_epoch
-    if not isinstance(epoch_steps, int) or not 1 <= epoch_steps <= len(train_loader):
-        raise ValueError("steps_per_epoch must be within the nonempty training loader")
-    metadata["steps_per_epoch"] = epoch_steps
     val_loader = _pick_loader(
         (val_ds.inputs, val_ds.outputs, val_ds.tech_codes),
         batch_size, False, device, "val")
@@ -686,11 +616,7 @@ def _train_loop(
             ema_model=avg_model if swa_mode == "ema" else None,
             subthresh_loss=subthresh_loss, aux_norm=aux_norm,
             amp=amp, clip_grad=clip_grad,
-            autoregressive_training=autoregressive_training,
-            jacobian_objective=jacobian_objective,
-            worst_group_loss=worst_group_loss,
-            worst_group_coefficient=worst_group_coefficient,
-            max_batches=steps_per_epoch)
+            autoregressive_training=autoregressive_training)
         if swa_mode == "swa" and epoch >= swa_start:
             avg_model.update_parameters(model)
             if epoch == swa_start:
@@ -702,8 +628,7 @@ def _train_loop(
         eval_model = avg_model if avg_active else model
         val_loss = _epoch_eval(
             eval_model, val_loader, criterion, device, is_transformer,
-            amp=amp, autoregressive=autoregressive_validation,
-            target_mask=target_mask)
+            amp=amp, autoregressive=autoregressive_validation)
         scheduler.step()
         lr_now = scheduler.get_last_lr()[0]
 
@@ -730,8 +655,7 @@ def _train_loop(
         if epoch <= 5 or epoch % 10 == 0 or marker:
             extra = (
                 f" aux={train_aux:.5f}"
-                if (subthresh_loss is not None or jacobian_objective is not None
-                    or worst_group_loss is not None) else ""
+                if subthresh_loss is not None else ""
             )
             print(f"  {epoch:4d} | train={train_loss:.5f}{extra} "
                   f"val={val_loss:.5f} lr={lr_now:.2e}{marker}")
@@ -744,8 +668,8 @@ def _train_loop(
     metadata.update({
         "epochs_run": epoch, "selected_epoch": selected_epoch,
         "early_stop_epoch": epoch if bad >= patience else None,
-        "optimizer_steps": epoch * epoch_steps,
-        "ema_updates": epoch * epoch_steps if swa_mode == "ema" else 0,
+        "optimizer_steps": epoch * len(train_loader),
+        "ema_updates": epoch * len(train_loader) if swa_mode == "ema" else 0,
         "wall_seconds": elapsed, "best_validation_loss": best_val,
     })
     if save_epoch_snapshots:
@@ -815,76 +739,12 @@ def train_directnet(
     id_asinh_scale: Optional[float] = None,
     cosine_epochs: Optional[int] = None,
     save_epoch_snapshots: bool = False,
-    current_jacobian: Optional[str] = None,
-    lam_current_jacobian: float = 0.0,
-    jacobian_batch_size: int = 128,
-    jacobian_loss_cap: float = 10.0,
-    lam_worst_group: float = 0.0,
-    worst_group_floors: Optional[Sequence[float]] = None,
-    worst_group_min_count: int = 64,
-    worst_group_weight_cap: float = 4.0,
-    steps_per_epoch: Optional[int] = None,
-    normalization_from: Optional[str] = None,
-    current_basis: str = "drain",
-    masked_targets: Optional[Sequence[str]] = None,
-    subthresh: bool = False,
-    lam_subthresh: float = 0.05,
-    subthresh_s2: float = 1e-9,
-    subthresh_upper: float = 1e-6,
-    subthresh_floor: float = 1e-12,
-    subthresh_off_floor: float = 1e-10,
-    subthresh_ceiling_k: float = 1.0,
-    subthresh_ceiling_w: float = 1.0,
-    lds_mode: str = "legacy",
-    jacobian_space: str = "physical",
-    jacobian_exclude_origin: bool = False,
-    charge_jacobian: Optional[str] = None,
-    lam_charge_jacobian: float = 0.0,
-    charge_jacobian_batch_size: int = 2048,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface DirectNet-Full checkpoint bundle."""
-    from neural_network.models.direct_net import DirectNet, DirectNetSplit
+    from neural_network.models.direct_net import DirectNet
 
-    if current_basis not in CURRENT_BASIS_COLUMN_ORDERS:
-        raise ValueError(f"unknown current basis {current_basis!r}")
-    if current_basis != "drain" and (
-            init_from or id_asinh_scale is not None or normalization_from
-            or current_jacobian or lam_worst_group or class_weights):
-        raise ValueError(
-            "a changed current basis is a from-scratch single-mechanism arm")
     if id_asinh_scale is not None and init_from is not None:
         raise ValueError("a changed current transform must train from scratch")
-    if normalization_from is not None and init_from is not None:
-        raise ValueError("frozen-normalization coverage experiments train from scratch")
-    for coefficient in (lam_current_jacobian, lam_worst_group):
-        if not np.isfinite(coefficient) or coefficient < 0:
-            raise ValueError("experimental loss coefficients must be finite and nonnegative")
-    if lam_current_jacobian and not current_jacobian:
-        raise ValueError("current Jacobian loss requires a validated sidecar")
-    if current_jacobian is not None and (
-        not isinstance(jacobian_batch_size, int) or isinstance(jacobian_batch_size, bool)
-        or jacobian_batch_size < 1 or not np.isfinite(jacobian_loss_cap) or jacobian_loss_cap <= 0
-    ):
-        raise ValueError("Jacobian controls require a positive batch size and finite positive loss cap")
-    if lam_current_jacobian and lam_worst_group:
-        raise ValueError("screen J and W independently before combining objectives")
-    if jacobian_space not in ("physical", "normalized-id"):
-        raise ValueError(f"unknown Jacobian space {jacobian_space!r}")
-    if jacobian_exclude_origin and jacobian_space != "normalized-id":
-        raise ValueError("origin exclusion is defined only for the normalized id-Sobolev port")
-    if not np.isfinite(lam_charge_jacobian) or lam_charge_jacobian < 0:
-        raise ValueError("experimental loss coefficients must be finite and nonnegative")
-    if lam_charge_jacobian and not charge_jacobian:
-        raise ValueError("charge Jacobian loss requires a validated sidecar")
-    if lam_charge_jacobian and (lam_current_jacobian or lam_worst_group):
-        raise ValueError("screen charge and current derivative objectives independently")
-    if (charge_jacobian or jacobian_space != "physical" or subthresh or lds_mode != "legacy") and (
-            current_basis != "drain" or amp or init_from or split_mode != "combo"):
-        raise ValueError("re-tried earlier families train drain-basis from scratch with frozen combo splits")
-    if charge_jacobian is not None and charge_jacobian_batch_size < 1:
-        raise ValueError("charge Jacobian batch size must be positive")
-    if (current_jacobian or lam_worst_group) and (amp or init_from or split_mode != "combo"):
-        raise ValueError("J/W require from-scratch, AMP-off training with frozen combo splits")
 
     device = torch.device(device_str)
     print(f"DirectNet on {device}; tech codes={num_tech_codes}, "
@@ -893,31 +753,6 @@ def train_directnet(
         print(f"  Excluding techs: {exclude_techs}")
 
     dataset_provenance = _full_terminal_dataset_provenance(data_path)
-    normalization_provenance = None
-    if normalization_from is not None:
-        norm_source = Path(normalization_from)
-        if not norm_source.name.endswith("_norm.npz"):
-            raise ValueError("normalization_from must name a complete control bundle's _norm.npz")
-        norm_marker = norm_source.with_name(norm_source.name[:-9] + "_best.pt.complete")
-        marker = json.loads(norm_marker.read_text())
-        checkpoint = norm_source.with_name(norm_source.name[:-9] + "_best.pt")
-        if (not isinstance(marker, dict) or marker.get("normalization") != norm_source.name
-                or marker.get("normalization_sha256") != _sha256_file(norm_source)):
-            raise ValueError("frozen control normalization checksum mismatch")
-        if (marker.get("checkpoint") != checkpoint.name or not checkpoint.is_file()
-                or marker.get("checkpoint_sha256") != _sha256_file(checkpoint)):
-            raise ValueError("frozen normalization requires a complete checksum-valid control checkpoint")
-        control_dataset = marker.get("dataset_sha256")
-        if not isinstance(control_dataset, str) or re.fullmatch(r"[0-9a-f]{64}", control_dataset) is None:
-            raise ValueError("frozen control dataset checksum is missing or invalid")
-        with np.load(data_path, allow_pickle=False) as data:
-            allowed_parent = (str(data["meta_parent_dataset_sha256"])
-                              if "meta_parent_dataset_sha256" in data.files else None)
-        if control_dataset not in (dataset_provenance["dataset_sha256"], allowed_parent):
-            raise ValueError("frozen normalization control belongs to a different dataset")
-        normalization_provenance = {"path": str(norm_source.resolve()),
-                                    "sha256": _sha256_file(norm_source),
-                                    "control_marker_sha256": _sha256_file(norm_marker)}
     train_ds, val_ds, test_ds, normalizer = load_and_split_bsimar(
         data_path, device_type=device_type,
         train_ratio=config.train_ratio, val_ratio=config.val_ratio,
@@ -927,8 +762,6 @@ def train_directnet(
         split_mode=split_mode,
         training_overlay_classes=training_overlay_classes,
         id_asinh_scale=id_asinh_scale,
-        normalization_from=normalization_from,
-        current_basis=current_basis,
     )
     _assert_codes_in_vocab(
         (train_ds, val_ds, test_ds), num_tech_codes, tech_scope)
@@ -939,27 +772,13 @@ def train_directnet(
     # (TSMC5) → unknown=4 / vocab=4 (TSMC7) → unknown=3. Without this,
     # `p_unknown` training-time dropout would write code 17 into a 5-row
     # embedding and trigger a CUDA assert.
-    if current_basis == "kcl_split":
-        # Main network identical to the default DirectNet; i_s from its own MLP.
-        model = DirectNetSplit(
-            input_dim=in_dim, hidden_dim=config.trunk_hidden,
-            n_layers=config.trunk_layers + 1,
-            num_tech_codes=num_tech_codes,
-            tech_embed_dim=32, tech_embed_dropout=p_unknown,
-            unknown_code_id=num_tech_codes - 1,
-            source_hidden_dim=config.trunk_hidden // 2,
-        ).to(device)
-        run_metadata_source = {"source_hidden_dim": config.trunk_hidden // 2,
-                               "source_seed": 20261004}
-    else:
-        model = DirectNet(
-            input_dim=in_dim, hidden_dim=config.trunk_hidden,
-            n_layers=config.trunk_layers + 1, output_dim=out_dim,
-            num_tech_codes=num_tech_codes,
-            tech_embed_dim=32, tech_embed_dropout=p_unknown,
-            unknown_code_id=num_tech_codes - 1,
-        ).to(device)
-        run_metadata_source = None
+    model = DirectNet(
+        input_dim=in_dim, hidden_dim=config.trunk_hidden,
+        n_layers=config.trunk_layers + 1, output_dim=out_dim,
+        num_tech_codes=num_tech_codes,
+        tech_embed_dim=32, tech_embed_dropout=p_unknown,
+        unknown_code_id=num_tech_codes - 1,
+    ).to(device)
     print(f"  Params: {model.count_parameters():,}")
 
     if init_from is not None:
@@ -984,106 +803,6 @@ def train_directnet(
                     "id_asinh_scale": id_asinh_scale,
                     "normalization_rule": ("asinh-fixed-id-v1" if id_asinh_scale is not None
                                            else "asinh-geomean-v1")}
-    if current_basis != "drain":
-        run_metadata["current_basis"] = current_basis
-    if run_metadata_source is not None:
-        run_metadata["source_network"] = run_metadata_source
-    if subthresh:
-        run_metadata["subthresh"] = {
-            "coefficient": lam_subthresh, "s2": subthresh_s2, "upper": subthresh_upper,
-            "floor": subthresh_floor, "off_floor": subthresh_off_floor,
-            "ceiling_k": subthresh_ceiling_k, "ceiling_w": subthresh_ceiling_w,
-        }
-    if normalization_provenance is not None:
-        run_metadata["normalization_from"] = normalization_provenance
-        run_metadata["normalization_rule"] = "frozen-control-v1"
-    jacobian_objective = None
-    if current_jacobian is not None:
-        from neural_network.data.current_jacobian import load_current_jacobian
-        from neural_network.losses.current_jacobian import CurrentJacobianLoss, SparseJacobianObjective
-
-        labels = load_current_jacobian(Path(current_jacobian), Path(data_path))
-        target, mask = labels.aligned(train_ds.row_ids, partition=0)
-        if not np.any(mask):
-            raise ValueError("no supervised Jacobian rows in the training partition")
-        run_metadata["current_jacobian"] = {
-            "path": str(Path(current_jacobian).resolve()),
-            "sha256": _sha256_file(Path(current_jacobian)),
-            "completion_marker_sha256": _sha256_file(Path(current_jacobian + ".complete")),
-            "coefficient": lam_current_jacobian, "batch_size": jacobian_batch_size,
-            "loss_cap": jacobian_loss_cap, "training_rows": int(mask.sum()),
-            "derivative_forward": "eval-mode-physical-asinh-source-relative",
-        }
-        if jacobian_space != "physical":
-            run_metadata["current_jacobian"].update(
-                space=jacobian_space, id_floor=1e-12, strong_floor=1e-6, strong_boost=4.0)
-        if jacobian_exclude_origin:
-            # E1b: S10's data had no drain-origin overlay, where normalized
-            # slope targets reach several hundred; supervise |Vds| > 5 mV only.
-            # Training rows have Vs = 0, so Vds is the de-normalized drain input.
-            stats = normalizer.stats
-            vds = train_ds.inputs[:, 0].double().numpy() * stats.input_std[0] + stats.input_mean[0]
-            mask = mask & (np.abs(vds) > 0.005)
-            run_metadata["current_jacobian"].update(exclude_abs_vds_at_most=0.005,
-                                                    training_rows=int(mask.sum()))
-        if lam_current_jacobian:
-            # Fixed local permutation balances the cyclic derivative stream and
-            # consumes neither the model nor value-loader random generator.
-            selected = np.flatnonzero(mask)
-            selected = np.random.default_rng(42).permutation(selected)
-            if jacobian_space == "normalized-id":
-                from neural_network.losses.current_jacobian import IdSobolevLoss
-                criterion = IdSobolevLoss(normalizer.stats)
-                reference = torch.as_tensor(
-                    np.asarray(train_ds.raw_outputs)[selected, 0], dtype=torch.float64, device=device)
-            else:
-                criterion = CurrentJacobianLoss(normalizer.stats, labels.scales, jacobian_loss_cap)
-                reference = None
-            jacobian_objective = SparseJacobianObjective(
-                train_ds.inputs[selected].to(device), train_ds.tech_codes[selected].to(device),
-                torch.as_tensor(target[selected], dtype=torch.float64, device=device),
-                criterion.to(device), lam_current_jacobian, jacobian_batch_size, reference,
-            )
-    if charge_jacobian is not None:
-        from neural_network.data.charge_jacobian import load_charge_jacobian
-        from neural_network.losses.current_jacobian import ChargeSobolevLoss, SparseJacobianObjective
-
-        charges = load_charge_jacobian(Path(charge_jacobian), Path(data_path))
-        target, mask = charges.aligned(train_ds.row_ids, partition=0)
-        if not np.any(mask):
-            raise ValueError("no supervised charge-Jacobian rows in the training partition")
-        run_metadata["charge_jacobian"] = {
-            "path": str(Path(charge_jacobian).resolve()),
-            "sha256": _sha256_file(Path(charge_jacobian)),
-            "completion_marker_sha256": _sha256_file(Path(charge_jacobian + ".complete")),
-            "coefficient": lam_charge_jacobian, "batch_size": charge_jacobian_batch_size,
-            "training_rows": int(mask.sum()), "space": "normalized", "cap_floor": 1e-19,
-        }
-        if lam_charge_jacobian:
-            selected = np.random.default_rng(42).permutation(np.flatnonzero(mask))
-            jacobian_objective = SparseJacobianObjective(
-                train_ds.inputs[selected].to(device), train_ds.tech_codes[selected].to(device),
-                torch.as_tensor(target[selected], dtype=torch.float64, device=device),
-                ChargeSobolevLoss(normalizer.stats).to(device),
-                lam_charge_jacobian, charge_jacobian_batch_size,
-            )
-    worst_loss, worst_ids = None, None
-    if lam_worst_group:
-        from neural_network.data.worst_group import prepare_worst_group
-        from neural_network.losses.worst_group import WorstGroupLoss
-
-        if worst_group_floors is None:
-            raise ValueError("W requires explicitly registered six-surface objective floors")
-        specification, worst_ids = prepare_worst_group(
-            data_path, train_ds.row_ids, device_type,
-            floors=np.asarray(worst_group_floors), min_count=worst_group_min_count,
-        )
-        worst_loss = WorstGroupLoss(normalizer.stats, specification,
-                                    weight_cap=worst_group_weight_cap).to(device)
-        run_metadata["worst_group"] = {
-            "coefficient": lam_worst_group, "weight_cap": worst_group_weight_cap,
-            "specification": specification.to_dict(),
-        }
     trained = _train_loop(
         model=model, is_transformer=False,
         train_ds=train_ds, val_ds=val_ds, test_ds=test_ds,
@@ -1098,16 +817,6 @@ def train_directnet(
         run_metadata=run_metadata,
         cosine_epochs=cosine_epochs,
         save_epoch_snapshots=save_epoch_snapshots,
-        jacobian_objective=jacobian_objective,
-        worst_group_loss=worst_loss, worst_group_ids=worst_ids,
-        worst_group_coefficient=lam_worst_group,
-        steps_per_epoch=steps_per_epoch,
-        masked_targets=masked_targets,
-        subthresh=subthresh, lam_subthresh=lam_subthresh,
-        subthresh_s2=subthresh_s2, subthresh_upper=subthresh_upper,
-        subthresh_floor=subthresh_floor, subthresh_off_floor=subthresh_off_floor,
-        subthresh_ceiling_k=subthresh_ceiling_k, subthresh_ceiling_w=subthresh_ceiling_w,
-        lds_mode=lds_mode,
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"
@@ -1118,7 +827,7 @@ def train_directnet(
         "checkpoint_sha256": _sha256_file(checkpoint_path),
         "normalization": norm_path.name,
         "normalization_sha256": _sha256_file(norm_path),
-        "output_columns": list(CURRENT_BASIS_COLUMN_ORDERS[current_basis]),
+        "output_columns": list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
         **dataset_provenance,
         "training": run_metadata,
     }, sort_keys=True, indent=2) + "\n")

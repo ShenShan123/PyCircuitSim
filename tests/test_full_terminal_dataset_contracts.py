@@ -720,7 +720,7 @@ def test_physical_metrics_use_raw_references_when_supplied() -> None:
 
 
 def test_physical_selector_protects_worst_temperature_and_zero_predictions() -> None:
-    from scripts.v777_select_checkpoint import physical_score
+    from scripts.screen_matched_candidate import physical_score
 
     temperature = np.repeat([248.15, 300.15, 398.15], 4)
     x = np.tile([0.5, 0., 0., 0.], (12, 1))

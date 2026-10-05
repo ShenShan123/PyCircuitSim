@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import math
 import os
 from pathlib import Path
 
@@ -109,20 +108,6 @@ def _make_save_prefix(args: argparse.Namespace) -> str:
 
 
 def _run(args: argparse.Namespace) -> None:
-    experiments = (args.current_jacobian is not None or args.lam_current_jacobian != 0
-                   or args.lam_worst_group != 0 or args.worst_group_floors is not None
-                   or args.steps_per_epoch is not None or args.normalization_from is not None
-                   or args.current_basis != "drain" or args.mask_target_loss is not None)
-    if experiments and args.model != "direct":
-        raise SystemExit("J/W, current-basis and fixed-update experiments currently require --model direct")
-    floors = None
-    if args.worst_group_floors is not None:
-        try:
-            floors = [float(value) for value in args.worst_group_floors.split(",")]
-        except ValueError as exc:
-            raise SystemExit("--worst-group-floors requires six positive numbers") from exc
-        if len(floors) != 6 or any(not math.isfinite(value) or value <= 0 for value in floors):
-            raise SystemExit("--worst-group-floors requires six finite positive numbers")
     data_path = _resolve_data_path(args)
     if not data_path.exists():
         raise SystemExit(f"Dataset not found: {data_path}")
@@ -136,6 +121,10 @@ def _run(args: argparse.Namespace) -> None:
             "ERROR: --cuda requested but torch.cuda.is_available() is False "
             f"(CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES', '<unset>')!r}, "
             f"device_count={torch.cuda.device_count()}). Refusing CPU fallback."
+        )
+    if args.subthresh and args.model != "transformer":
+        raise SystemExit(
+            "--subthresh is supported only by the BSIM-AR-Full trainer"
         )
     if args.autoregressive_training and args.model != "transformer":
         raise SystemExit(
@@ -203,33 +192,6 @@ def _run(args: argparse.Namespace) -> None:
     if args.model == "direct":
         train_directnet(
             str(data_path), config=DirectNetConfig(**preset), **common,
-            current_jacobian=args.current_jacobian,
-            lam_current_jacobian=args.lam_current_jacobian,
-            jacobian_batch_size=args.jacobian_batch_size,
-            jacobian_loss_cap=args.jacobian_loss_cap,
-            lam_worst_group=args.lam_worst_group,
-            worst_group_floors=floors,
-            worst_group_min_count=args.worst_group_min_count,
-            worst_group_weight_cap=args.worst_group_weight_cap,
-            steps_per_epoch=args.steps_per_epoch,
-            normalization_from=args.normalization_from,
-            current_basis=args.current_basis,
-            masked_targets=(None if args.mask_target_loss is None
-                            else [name.strip() for name in args.mask_target_loss.split(",")]),
-            subthresh=args.subthresh,
-            lam_subthresh=args.lam_subthresh,
-            subthresh_s2=args.subthresh_s2,
-            subthresh_upper=args.subthresh_upper,
-            subthresh_floor=args.subthresh_floor,
-            subthresh_off_floor=args.subthresh_off_floor,
-            subthresh_ceiling_k=args.subthresh_ceiling_k,
-            subthresh_ceiling_w=args.subthresh_ceiling_w,
-            lds_mode=args.lds_mode,
-            jacobian_space=args.jacobian_space,
-            jacobian_exclude_origin=args.jacobian_exclude_origin,
-            charge_jacobian=args.charge_jacobian,
-            lam_charge_jacobian=args.lam_charge_jacobian,
-            charge_jacobian_batch_size=args.charge_jacobian_batch_size,
         )
         return
     train_transformer(

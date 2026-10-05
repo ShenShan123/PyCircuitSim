@@ -60,11 +60,7 @@ removing local outputs or reusing a preserved comparison.
 ## Full-terminal contract
 
 LEVEL=75/76 learn `i_d`, `i_g`, `i_b`, `qd`, `qg`, and `qb`. Source
-current and charge are reconstructed analytically to preserve closure.
-DirectNet's opt-in `--current-basis source|kcl` screening arms instead learn
-`i_s` (the drain closes by KCL) or all four currents (closed by
-magnitude-weighted KCL projection). Charges are unchanged. These arms are
-experimental, not the shipped contract. The
+current and charge are reconstructed analytically to preserve closure. The
 canonical dataset and normalization order is
 `i_d,i_g,i_b,qd,qg,qb`; BSIM-AR emits the same surfaces in its declared
 autoregressive order and records that order in the configuration sidecar.

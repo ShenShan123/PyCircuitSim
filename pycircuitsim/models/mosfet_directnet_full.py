@@ -4,11 +4,7 @@ This family learns three independent solver-positive terminal currents
 (``i_d``, ``i_g``, ``i_b``) and three independent terminal charges
 (``qd``, ``qg``, ``qb``).  Source values follow from closure.  The source
 Jacobian column follows from voltage-translation invariance and the source
-row follows from KCL, yielding full 4x4 current and charge stamps.  An
-opt-in source-basis bundle learns ``i_s`` instead of ``i_d`` and closes the
-drain current by KCL; an opt-in ``kcl`` bundle learns all four currents and
-removes their KCL residual by magnitude-weighted least squares. Charges keep
-the drain-gate-bulk basis.
+row follows from KCL, yielding full 4x4 current and charge stamps.
 """
 
 from __future__ import annotations
@@ -34,23 +30,12 @@ if str(_NN_PARENT) not in sys.path:
 
 from neural_network.data.contracts import (  # noqa: E402
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
-    KCL_CLOSURE_OUTPUT_COLUMN_ORDER,
-    SOURCE_BASIS_OUTPUT_COLUMN_ORDER,
     TRAINED_TEMPERATURES_K,
 )
 from neural_network.data.normalize import NormStats  # noqa: E402
-from neural_network.models.kcl_closure import kcl_project  # noqa: E402
 
 
 _OUTPUT_COLUMNS = tuple(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
-_KCL_COLUMNS = tuple(KCL_CLOSURE_OUTPUT_COLUMN_ORDER)
-#: Persisted DirectNet column orders: the default drain basis, the opt-in
-#: source basis whose drain current follows from KCL instead of the source,
-#: and the opt-in four-current basis closed by weighted KCL projection.
-_DIRECTNET_COLUMN_ORDERS = (
-    _OUTPUT_COLUMNS, tuple(SOURCE_BASIS_OUTPUT_COLUMN_ORDER), _KCL_COLUMNS)
-#: Terminal row (D, G, S, B) of each learned current column.
-_CURRENT_ROWS = {"i_d": 0, "i_g": 1, "i_s": 2, "i_b": 3}
 #: V7.7.6 opt-in NN-side Newton limiting (see ``nr_limit_voltages``). It
 #: perturbs floating-point results, so it stays off until a full re-gate
 #: clears it.
@@ -127,79 +112,53 @@ def _load_artifacts(
             or _sha256(norm_path) != normalization_sha256):
         raise ValueError(
             f"Completion marker normalization SHA-256 mismatch: {norm_path}")
-    output_columns = tuple(marker_data.get("output_columns") or ())
-    if output_columns not in _DIRECTNET_COLUMN_ORDERS:
+    if tuple(marker_data.get("output_columns") or ()) != _OUTPUT_COLUMNS:
         raise ValueError(
-            f"Completion marker output columns must be one of "
-            f"{[list(order) for order in _DIRECTNET_COLUMN_ORDERS]}")
+            f"Completion marker output columns must be "
+            f"{list(_OUTPUT_COLUMNS)}")
 
     norm_stats = NormStats.load(str(norm_path))
-    if tuple(norm_stats.output_columns or ()) != output_columns:
+    if tuple(norm_stats.output_columns or ()) != _OUTPUT_COLUMNS:
         raise ValueError(
-            "Full-terminal DirectNet norm output columns must match the "
-            f"completion marker {list(output_columns)}")
+            "Full-terminal DirectNet norm output columns must be "
+            f"{list(_OUTPUT_COLUMNS)}")
     if norm_stats.mode not in ("zscore", "asinh"):
         raise ValueError(
             f"Unsupported normalization mode {norm_stats.mode!r}")
 
     state = torch.load(str(checkpoint), weights_only=True, map_location="cpu")
-    from neural_network.models.direct_net import DirectNet, DirectNetSplit
+    from neural_network.models.direct_net import DirectNet
 
-    def layer_keys(prefix: str) -> List[str]:
-        return sorted(
-            (key for key in state
-             if key.startswith(prefix) and key.endswith(".weight")
-             and key[len(prefix):].split(".")[0].isdigit()),
-            key=lambda key: int(key[len(prefix):].split(".")[0]),
-        )
-
-    # A split bundle (kcl_split) nests the default DirectNet under ``main.``
-    # and adds an independent ``source.`` MLP for i_s.
-    split = "main.tech_embedding.weight" in state
-    prefix = "main." if split else ""
-    net_keys = layer_keys(prefix + "net.")
-    if not net_keys or prefix + "tech_embedding.weight" not in state:
+    net_keys = sorted(
+        (key for key in state
+         if key.startswith("net.") and key.endswith(".weight")),
+        key=lambda key: int(key.split(".")[1]),
+    )
+    if not net_keys or "tech_embedding.weight" not in state:
         raise ValueError(f"Invalid DirectNet checkpoint: {checkpoint}")
-    head_dim = int(state[net_keys[-1]].shape[0])
-    source_keys = layer_keys("source.") if split else []
-    if split and (not source_keys or int(state[source_keys[-1]].shape[0]) != 1
-                  or len(source_keys) != len(net_keys)):
-        raise ValueError(f"Invalid split DirectNet source network: {checkpoint}")
-    output_dim = head_dim + (1 if split else 0)
-    if output_dim != len(output_columns) or (split and set(output_columns) != set(_KCL_COLUMNS)):
+    output_dim = int(state[net_keys[-1]].shape[0])
+    if output_dim != len(_OUTPUT_COLUMNS):
         raise ValueError(
-            f"Full-terminal DirectNet head must have {len(output_columns)} "
-            f"outputs, got {output_dim}")
+            f"Full-terminal DirectNet head must have 6 outputs, got "
+            f"{output_dim}")
     hidden_dim = int(state[net_keys[-1]].shape[1])
     n_layers = len(net_keys) - 1
     num_tech_codes, tech_embed_dim = (
-        int(value) for value in state[prefix + "tech_embedding.weight"].shape)
+        int(value) for value in state["tech_embedding.weight"].shape)
     input_dim = int(state[net_keys[0]].shape[1]) - tech_embed_dim
-    if split:
-        model = DirectNetSplit(
-            input_dim=input_dim,
-            hidden_dim=hidden_dim,
-            n_layers=n_layers,
-            num_tech_codes=num_tech_codes,
-            tech_embed_dim=tech_embed_dim,
-            tech_embed_dropout=0.0,
-            unknown_code_id=num_tech_codes - 1,
-            source_hidden_dim=int(state[source_keys[-1]].shape[1]),
-        )
-    else:
-        model = DirectNet(
-            input_dim=input_dim,
-            hidden_dim=hidden_dim,
-            n_layers=n_layers,
-            output_dim=output_dim,
-            num_tech_codes=num_tech_codes,
-            tech_embed_dim=tech_embed_dim,
-            tech_embed_dropout=0.0,
-            unknown_code_id=num_tech_codes - 1,
-        )
+    model = DirectNet(
+        input_dim=input_dim,
+        hidden_dim=hidden_dim,
+        n_layers=n_layers,
+        output_dim=output_dim,
+        num_tech_codes=num_tech_codes,
+        tech_embed_dim=tech_embed_dim,
+        tech_embed_dropout=0.0,
+        unknown_code_id=num_tech_codes - 1,
+    )
     model.load_state_dict(state)
     model.eval()
-    loaded = (model, norm_stats, num_tech_codes, output_columns)
+    loaded = (model, norm_stats, num_tech_codes, _OUTPUT_COLUMNS)
     _ARTIFACT_CACHE[cache_key] = loaded
     return loaded
 
@@ -236,28 +195,12 @@ class _FullTerminalNNBase(Component):
         (self._nn_model, self._norm_stats, num_tech_codes,
          model_output_columns) = self._artifact_loader(Path(model_path))
         self._model_output_columns = tuple(model_output_columns)
-        if not any(len(self._model_output_columns) == len(order)
-                   and set(self._model_output_columns) == set(order)
-                   for order in _DIRECTNET_COLUMN_ORDERS):
+        if (len(self._model_output_columns) != len(_OUTPUT_COLUMNS)
+                or set(self._model_output_columns) != set(_OUTPUT_COLUMNS)):
             raise ValueError(
                 f"{self._family_label} model output columns must be a "
-                f"permutation of one of "
-                f"{[list(order) for order in _DIRECTNET_COLUMN_ORDERS]}, got "
+                f"permutation of {list(_OUTPUT_COLUMNS)}, got "
                 f"{list(self._model_output_columns)}")
-        # Four learned currents are KCL-projected; otherwise the one current
-        # terminal that is not learned closes by KCL.
-        self._kcl_projection = set(self._model_output_columns) == set(_KCL_COLUMNS)
-        if self._kcl_projection:
-            if (self._norm_stats.mode != "asinh"
-                    or self._norm_stats.asinh_scale is None):
-                raise ValueError(
-                    "KCL-projected DirectNet needs asinh normalization")
-            self._current_names = ("i_d", "i_g", "i_s", "i_b")
-        else:
-            learned = "i_s" if "i_s" in self._model_output_columns else "i_d"
-            self._current_names = (learned, "i_g", "i_b")
-        self._current_rows = tuple(
-            _CURRENT_ROWS[name] for name in self._current_names)
 
         self._tech_code = (
             num_tech_codes - 1 if tech_code is None else int(tech_code))
@@ -271,8 +214,7 @@ class _FullTerminalNNBase(Component):
             self._norm_stats.input_std, dtype=np.float64).copy()
         self._input_std[self._input_std < 1e-12] = 1.0
         self._stats_idx = {
-            name: index for index, name in enumerate(
-                self._norm_stats.output_columns or _OUTPUT_COLUMNS)}
+            name: index for index, name in enumerate(_OUTPUT_COLUMNS)}
         self._cache_voltages: Optional[Tuple[float, ...]] = None
         self._eval_cache: Optional[Tuple[np.ndarray, np.ndarray,
                                          np.ndarray,
@@ -432,54 +374,20 @@ class _FullTerminalNNBase(Component):
                 * factor / float(self._input_std[input_index]))
 
     @staticmethod
-    def _closed_values(
-        independent: np.ndarray, rows: Tuple[int, int, int] = (0, 1, 3),
-    ) -> np.ndarray:
-        """Place three learned terminal values at ``rows``; KCL fills the rest."""
-        derived = ({0, 1, 2, 3} - set(rows)).pop()
+    def _closed_values(independent: np.ndarray) -> np.ndarray:
         result = np.empty(4, dtype=np.float64)
-        result[list(rows)] = independent
-        result[derived] = -float(independent.sum())
+        result[[0, 1, 3]] = independent
+        result[2] = -float(independent.sum())
         return result
 
     @staticmethod
-    def _closed_jacobian(
-        independent: np.ndarray, rows: Tuple[int, int, int] = (0, 1, 3),
-    ) -> np.ndarray:
-        """Build a 4x4 invariant/KCL-closed matrix from three d/d(Vd,Vg,Vb).
-
-        ``rows`` are the terminals of the three learned surfaces. Translation
-        invariance fills their source column and KCL fills the missing row.
-        """
-        derived = ({0, 1, 2, 3} - set(rows)).pop()
+    def _closed_jacobian(independent: np.ndarray) -> np.ndarray:
+        """Build a 4x4 invariant/KCL-closed matrix from three d/d(Vd,Vg,Vb)."""
         result = np.zeros((4, 4), dtype=np.float64)
-        result[np.ix_(list(rows), [0, 1, 3])] = independent
-        result[list(rows), 2] = -independent.sum(axis=1)
-        result[derived, :] = -result[list(rows), :].sum(axis=0)
+        result[np.ix_([0, 1, 3], [0, 1, 3])] = independent
+        result[[0, 1, 3], 2] = -independent.sum(axis=1)
+        result[2, :] = -result[[0, 1, 3], :].sum(axis=0)
         return result
-
-    def _projected_currents(
-        self,
-        values: Dict[str, float],
-        derivatives: Dict[str, np.ndarray],
-    ) -> Tuple[np.ndarray, np.ndarray]:
-        """KCL-project the four learned terminal currents (D, G, S, B)."""
-        names = self._current_names
-        raw_values = torch.tensor(
-            [[values[name] for name in names]], dtype=torch.float64)
-        rows = np.zeros((4, 4), dtype=np.float64)
-        for row, name in enumerate(names):
-            rows[row, [0, 1, 3]] = derivatives[name]
-            rows[row, 2] = -float(derivatives[name].sum())
-        index = [self._stats_idx[name] for name in names]
-        projected, jacobian = kcl_project(
-            raw_values, torch.from_numpy(rows)[None],
-            torch.as_tensor(np.asarray(self._norm_stats.output_std)[index],
-                            dtype=torch.float64),
-            torch.as_tensor(np.asarray(self._norm_stats.asinh_scale)[index],
-                            dtype=torch.float64))
-        assert jacobian is not None
-        return projected[0].numpy(), jacobian[0].numpy()
 
     def _eval(
         self, voltages: Dict[str, float],
@@ -507,7 +415,7 @@ class _FullTerminalNNBase(Component):
             for index, name in enumerate(self._model_output_columns)
         }
         derivatives: Dict[str, np.ndarray] = {}
-        differentiated = list(self._current_names)
+        differentiated = ["i_d", "i_g", "i_b"]
         if self._caps_required:
             differentiated.extend(["qd", "qg", "qb"])
         for gradient_index, name in enumerate(differentiated):
@@ -523,20 +431,12 @@ class _FullTerminalNNBase(Component):
                 for input_index in (0, 1, 3)
             ], dtype=np.float64)
 
-        current_names = self._current_names
+        current_names = ("i_d", "i_g", "i_b")
         charge_names = ("qd", "qg", "qb")
-        if self._kcl_projection:
-            currents, current_jacobian = self._projected_currents(
-                values, derivatives)
-            currents = currents * self.m
-            current_jacobian = current_jacobian * self.m
-        else:
-            currents = self._closed_values(np.asarray(
-                [values[name] for name in current_names]),
-                self._current_rows) * self.m
-            current_jacobian = self._closed_jacobian(np.stack(
-                [derivatives[name] for name in current_names]),
-                self._current_rows) * self.m
+        currents = self._closed_values(np.asarray(
+            [values[name] for name in current_names])) * self.m
+        current_jacobian = self._closed_jacobian(np.stack(
+            [derivatives[name] for name in current_names])) * self.m
         charges = self._closed_values(np.asarray(
             [values[name] for name in charge_names])) * self.m
         charge_jacobian = None

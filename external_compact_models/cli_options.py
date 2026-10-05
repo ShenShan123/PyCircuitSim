@@ -229,34 +229,6 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="Cosine horizon; must cover the requested epoch budget")
     parser.add_argument("--save-epoch-snapshots", action="store_true",
                         help="Retain EMA/model snapshots for validation-only selection experiments")
-    parser.add_argument("--current-jacobian", type=str,
-                        help="Validated current-Jacobian sidecar for the DirectNet J experiment")
-    parser.add_argument("--lam-current-jacobian", type=float, default=0.0)
-    parser.add_argument("--jacobian-batch-size", type=int, default=128)
-    parser.add_argument("--jacobian-loss-cap", type=float, default=10.0)
-    parser.add_argument("--lam-worst-group", type=float, default=0.0)
-    parser.add_argument("--worst-group-floors", type=str,
-                        help="Six registered objective floors: Id,Ig,Ib (A),Qd,Qg,Qb (C)")
-    parser.add_argument("--worst-group-min-count", type=int, default=64)
-    parser.add_argument("--worst-group-weight-cap", type=float, default=4.0)
-    parser.add_argument("--steps-per-epoch", type=int,
-                        help="DirectNet fixed update budget per epoch; at most one full data pass")
-    parser.add_argument("--normalization-from", type=str,
-                        help="Freeze a complete DirectNet control bundle's _norm.npz for coverage arms")
-    parser.add_argument("--current-basis", choices=("drain", "source", "kcl", "kcl_split"), default="drain",
-                        help="DirectNet current heads: drain or source basis (other terminal by KCL), kcl (all four, weighted KCL projection) or kcl_split (kcl with a separate source network)")
-    parser.add_argument("--mask-target-loss", type=str,
-                        help="Diagnostic: comma-separated output columns dropped from training/selection loss")
-    parser.add_argument("--jacobian-space", choices=("physical", "normalized-id"), default="physical",
-                        help="J loss space: physical A/V matrix, or the S10 normalized drain-row id-Sobolev port")
-    parser.add_argument("--jacobian-exclude-origin", action="store_true",
-                        help="E1b: drop |Vds| <= 5 mV rows from the normalized id-Sobolev supervision")
-    parser.add_argument("--charge-jacobian", type=str,
-                        help="Validated charge-Jacobian sidecar for the DirectNet charge-Sobolev re-try")
-    parser.add_argument("--lam-charge-jacobian", type=float, default=0.0)
-    parser.add_argument("--charge-jacobian-batch-size", type=int, default=2048)
-    parser.add_argument("--lds-mode", choices=("legacy", "density"), default="legacy",
-                        help="LDS weights: legacy (saturated, uniform in practice) or density-normalized")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

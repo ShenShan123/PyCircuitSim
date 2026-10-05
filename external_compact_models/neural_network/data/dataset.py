@@ -16,12 +16,9 @@ from torch.utils.data import Dataset
 
 from neural_network.data.contracts import (
     CANONICAL_SAFETY_REJECTION_REASONS,
-    CURRENT_BASIS_COLUMN_ORDERS,
     FULL_TERMINAL_OUTPUT_COLUMN_ORDER,
 )
-from neural_network.data.normalize import (
-    NormStats, _NormalizerBase, _build_combined_input, normalizer_for, normalizer_from_stats,
-)
+from neural_network.data.normalize import _NormalizerBase, normalizer_for
 from neural_network.data.sampling import (
     grouped_split_indices,
     persisted_split_indices,
@@ -265,18 +262,8 @@ def load_and_split_bsimar(
     split_mode: str = "combo",
     training_overlay_classes: Optional[Set[str]] = None,
     id_asinh_scale: Optional[float] = None,
-    normalization_from: Optional[str] = None,
-    current_basis: str = "drain",
 ) -> Tuple[MOSFETDataset, MOSFETDataset, MOSFETDataset, _NormalizerBase]:
     """Load, validate, split, and normalize a six-surface dataset.
-
-    ``current_basis="source"`` replaces the ``i_d`` target with the KCL source
-    current ``i_s = -(i_d + i_g + i_b)`` (float64, before normalization) and
-    declares ``SOURCE_BASIS_OUTPUT_COLUMN_ORDER``; the runtime then derives
-    the drain. ``current_basis="kcl"`` keeps ``i_d`` and inserts that source
-    current as a fourth current column (``KCL_CLOSURE_OUTPUT_COLUMN_ORDER``);
-    the runtime projects the four currents onto KCL. The default ``"drain"``
-    leaves every array unchanged.
 
     ``tech_scope``: one of ``"universal"`` (no remap; default) or a
     per-tech scope name (``"tsmc5"`` / ``"tsmc7"``). When non-universal,
@@ -323,19 +310,6 @@ def load_and_split_bsimar(
         raise ValueError(
             "dataset output width does not match its declared output columns"
         )
-    if current_basis not in CURRENT_BASIS_COLUMN_ORDERS:
-        raise ValueError(f"unknown current basis {current_basis!r}")
-    if current_basis != "drain":
-        if id_asinh_scale is not None or normalization_from is not None:
-            raise ValueError(
-                "a changed current basis fits its own normalization")
-        outputs = np.array(outputs, dtype=np.float64)
-        source = -(outputs[:, 0] + outputs[:, 1] + outputs[:, 2])
-        if current_basis == "source":
-            outputs[:, 0] = source
-        else:  # "kcl": learn all four terminal currents
-            outputs = np.column_stack([outputs[:, :3], source, outputs[:, 3:]])
-        declared_columns = list(CURRENT_BASIS_COLUMN_ORDERS[current_basis])
     tech_codes = get_or_build_tech_variant_labels(
         data_path, device_type, verbose=True)
 
@@ -462,26 +436,6 @@ def load_and_split_bsimar(
         inputs[train_idx], geometry[train_idx], outputs[train_idx],
         output_columns=declared_columns,
     )
-    if normalization_from is not None:
-        if id_asinh_scale is not None:
-            raise ValueError("frozen normalization cannot be combined with a changed drain scale")
-        stats = NormStats.load(normalization_from)
-        if stats.mode != norm_mode or stats.output_columns != declared_columns:
-            raise ValueError("frozen normalization does not match the dataset contract")
-        for name, width in (("input_mean", 7), ("input_std", 7), ("input_min", 7),
-                            ("input_max", 7), ("output_mean", 6), ("output_std", 6),
-                            ("asinh_scale", 6)):
-            array = np.asarray(getattr(stats, name))
-            if array.shape != (width,) or not np.isfinite(array).all():
-                raise ValueError(f"invalid frozen normalization {name}")
-            if name in ("input_std", "output_std", "asinh_scale") and np.any(array <= 0):
-                raise ValueError(f"non-positive frozen normalization {name}")
-        combined = _build_combined_input(inputs[train_idx], geometry[train_idx])
-        if (np.any(stats.input_min > stats.input_max)
-                or np.any(combined.min(axis=0) < stats.input_min)
-                or np.any(combined.max(axis=0) > stats.input_max)):
-            raise ValueError("coverage rows would widen the frozen normalization support")
-        normalizer = normalizer_from_stats(stats)
     if id_asinh_scale is not None:
         if (norm_mode != "asinh" or not np.isfinite(id_asinh_scale)
                 or id_asinh_scale <= 0.0):

@@ -36,7 +36,7 @@ OUTPUT_COLUMN_ORDER = list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
 # geometric-mean scale s_k, so a noisy near-zero sample cannot collapse
 # the scale.
 _OUTPUT_LOG_FLOORS = {
-    "i_d": 1e-18, "i_g": 1e-18, "i_b": 1e-18, "i_s": 1e-18,
+    "i_d": 1e-18, "i_g": 1e-18, "i_b": 1e-18,
     "qg": 1e-19, "qd": 1e-19, "qb": 1e-19,
 }
 

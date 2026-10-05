@@ -93,3 +93,35 @@ Learning the source current with the shared DirectNet trunk corrupts the
 drain slope at hot Vds ≈ 0, where the source label is the small remainder
 of two ~0.1 A gate-tunneling currents. This is a diagnostic on one bundle,
 not a gate; no checkpoint is qualified.
+
+## K2: separate source network (2026-10-05)
+
+**Rejected in all four bundles** under the unchanged vetoes. K2 keeps K's
+closure but predicts `i_s` with an independent 128-wide MLP fed a detached
+tech embedding. Its main network is the default DirectNet, with C's
+initialization and random stream. It ran on clean commit `4388793`; all eight
+jobs exited 0, and the four C retrains reproduce bit-for-bit. Artifacts are in
+`results/nn_accuracy_kcl_split/` (`summary.json`, `screen/`,
+`hot_readback_tsmc5_nmos.json`). Under decision 3 the registered primary was
+a ≥ 20% fall in the cold and nominal off-current median, not a hot target.
+
+| Bundle | Off median 248 K, C → K2 | Off median 300 K, C → K2 | Drain gds p95 / p99, C → K2 | Derivative groups breached | New negative gds |
+|---|---:|---:|---:|---:|---:|
+| TSMC5 NMOS | 1.12 → 0.30 | 0.98 → 0.18 | 0.61 / 3.6 → 2.27 / 5.5 mS | 36/36 | 330 |
+| TSMC5 PMOS | 1.06 → 0.13 | 1.09 → 0.12 | 1.94 / 11.9 → 2.33 / 11.9 mS | 36/36 | 452 |
+| TSMC12 NMOS | 1.20 → 0.70 | 0.62 → 0.32 | 1.99 / 8.2 → 2.17 / 7.6 mS | 35/36 | 435 |
+| TSMC12 PMOS | 1.16 → 0.31 | 0.53 → 0.11 | 2.79 / 17.1 → 3.33 / 23.5 mS | 33/36 | 329 |
+
+- **Primary met in every bundle.** This is the largest cold/nominal
+  leakage gain of any arm (to 0.11–0.70 decades).
+- **The drain-slope collapse is fixed.** Pooled drain gds is near C. In K's
+  failing TSMC5 NMOS region (398 K, |Vds| ≤ 5 mV) the projected drain gds
+  p99 is 9.8 mS against C's 12.1 mS (K: 2,154 mS), and negative gds where
+  the reference is positive fall from C's 794 to 550 rows.
+- **Value-tail vetoes fail at every temperature in every bundle.** The worst
+  terminals are often charges (qg/qd p95/p99 up to 2.1×), whose heads train
+  with essentially C's objective. Together with the earlier-family re-try's
+  near-null E5 arm, this suggests the single-seed 1.02× guards sit at
+  retraining-noise level. Plan proposal 7 calibrates them from seed spread
+  and can re-score these stored arrays without retraining.
+- **Cost:** +26% parameters, about 2× single-row CPU Jacobian evaluation.

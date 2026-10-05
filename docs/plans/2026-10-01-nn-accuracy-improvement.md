@@ -1,12 +1,11 @@
 # Improving NN compact model accuracy
 
-Status: **revision 14 (2026-10-04)**; the earlier families were re-tried on
-the full-terminal stack and none survives. Every arm screened so far is rejected or
-incomplete, including the source-current basis (SB) and KCL-projected
-four-current basis (K); the shipped V7.7.6 models are unchanged and no
-checkpoint is promoted. The K diagnostic confirmed source-task
-interference in the shared trunk. K2 (proposal 1: K with a separate source
-network) is implemented and registered for training.
+Status: **revision 15 (2026-10-05)**. Every screened arm is rejected or
+incomplete, including K2, so the release stays **V7.7.7** and the shipped
+V7.7.6-scored models are unchanged. The code of all rejected arms was purged
+after K2; `4388793` is the last commit that contains it. The next step is
+veto calibration (proposal 1): K2 and several earlier arms may have been
+rejected on guards that sit at retraining-noise level.
 
 Targets: DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Measurements live
 in the linked `docs/accuracy/` reports and artifacts in `results/`. Phase
@@ -93,13 +92,14 @@ Each arm changed one mechanism against a same-commit, same-GPU control
 | SB | Source-current basis: learn `i_s`, derive `i_d` by KCL | Registered target met in 4/4: 398 K source p99 at 0.3–10% of control, and every cold/nominal off-current median falls (e.g. 0.98 → 0.38 decades). But the derived drain row carries the summed head error: hot drain p95 1.2–2.8×, gds p95 1.2–2.4×, 382–668 new negative gds per bundle | Rejected |
 | K | Four learned currents, KCL residual removed by weights `σ_k²(s_k²+I_k²)` | Target met in 4/4 (398 K source p99 at 0.6–12% of C); every cold/nominal off-current median falls; hot drain p95 0.65–1.57× C. But K's *raw* drain head fails at hot \|Vds\| ≤ 5 mV (gds p99 73–625 mS vs C 4–17 mS; 730–978 new negative gds); 143/144 derivative groups breach | Rejected; cause unproven |
 | K-diag | K with source loss active vs masked, seeds 42/7, TSMC5 NMOS | Masked matches C (hot-region gds p99 8.3/12.0 mS vs C 12); active 2,154/515 mS. No snapshot rescues it; K reproduced bit-for-bit | Source-task interference confirmed |
+| K2 | K with `i_s` from a separate MLP fed a detached embedding (+26% parameters, ~2× CPU Jacobian) | Primary met 4/4: cold/nominal off-current median 0.53–1.20 → 0.11–0.70 decades. Drain slope restored (pooled gds ≈ C; TSMC5 NMOS hot-region p99 9.8 vs C 12.1 mS). But 33–36/36 derivative groups, 329–452 new negative gds and value tails at every temperature breach, the worst often charges trained with C's objective | Rejected; vetoes may be noise-level |
 
 Evidence: [V7.7.7 comparison](../accuracy/2026-10-03-v777-model-experiments.md),
 [next-cycle report](../accuracy/2026-10-03-next-cycle-model-experiments.md),
 [source-basis screen](../accuracy/2026-10-04-source-basis-screen.md),
-[KCL-closure screen](../accuracy/2026-10-04-kcl-closure-screen.md).
-The SB and K runs' C retrains reproduced the preserved C bit-for-bit
-(`dd34387`, `cd68101`).
+[KCL-closure screen](../accuracy/2026-10-04-kcl-closure-screen.md) (K, K-diag, K2).
+The SB, K and K2 runs' C retrains reproduced the preserved C bit-for-bit
+(`dd34387`, `cd68101`, `4388793`).
 
 ### External review and census (2026-10-04)
 
@@ -122,74 +122,49 @@ or AC use. It ranked four new mechanisms (below).
 
 ## Proposals to try
 
-In priority order. Each is one change on DirectNet medium, TSMC5/12 ×
-NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, stopping at the first
-rejection: held-out value/sign/full-Jacobian → 648-point origin →
-matched-bias Miller → 92-job/366-row circuit pilot.
+In priority order. Model arms change one mechanism on DirectNet medium,
+TSMC5/12 × NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, and stop at
+the first rejection: `scripts/screen_matched_candidate.py` → 648-point origin
+screen → matched-bias Miller → 92-job/366-row circuit pilot.
 
-1. **K2: separate source-current network (in progress).** K-diag shows that
-   learning `i_s` through the shared trunk corrupts the drain slope. K2 keeps
-   K's closure and screen but predicts `i_s` with its own MLP.
-   - [x] `--current-basis kcl_split` builds `DirectNetSplit`. Its `main` is
-     the default six-output DirectNet, with C's initialization and later
-     random draws. `source` is a 128-wide MLP of the same depth, fed a
-     *detached* tech embedding and initialized from a forked generator
-     (seed 20261004). The runtime loader recognizes the split layout. Tests
-     check identical main initialization, no source-loss gradient reaching
-     `main`, and screen == runtime stamp; 1,462 tests pass, none skipped.
-   - [x] CPU cost: 428,711 vs 340,902 parameters (+26%). One single-row
-     eval with current Jacobians takes 2,761 vs 1,387 µs (2.0×, one thread).
-     This is a promotion cost to weigh, not a veto.
-   - [ ] **Registration.** Same protocol as SB/K: per bundle, a C retrain
-     and a K2 candidate on the preserved C's A100; C must reproduce
-     bit-for-bit. Screen with `--basis kcl_split`, all vetoes unchanged.
-     Under decision 3 the primary is no longer hot: in every bundle, the
-     resolved off-current median must fall by ≥ 20% against matched C at
-     both 248 K and 300 K. Secondary (diagnostic, not a gate): the
-     K-diag hot-region drain gds readback, where K2 separation succeeds if
-     p99 ≤ 3× C at TSMC5 NMOS.
-2. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
-   against an identical N control. It amplifies any wiggle by 1000 /V at
-   Vds=0; any new resolved negative origin gds kills it.
-3. **PDK-bin identity feature** on unchanged C data and update budget, to test
-   the piecewise-parameter discontinuity that B's added data could not fix.
-4. **Pairwise resolved secants**, from scratch, only after a matched-bias
-   Miller diagnostic shows a small MNA KCL residual and better forced-bias AC
-   gain; nothing yet shows it avoids the id-Sobolev opamp collapse.
-5. ~~**J stability screen** with the `hypot` repair~~ — answered by re-try
-   E6: with `hypot` the run still overflows in 3/4 bundles (predicted current
-   past float64 `sinh`), and the completed bundle is rejected. Any J or
-   secant successor (item 4) must not map labels through the predicted
-   current: E1 shows that factor lets a row inflate its current to shrink
-   its label.
-6. **Conditional:** separate current/charge networks (only if gradient
-   conflict is measured) and a zero-drain-plus-secant drain surface (only if
-   the leakage–slope conflict survives 1–2).
-7. **Calibrate the derivative vetoes from seed spread (new; about
-   9 A100 job-hours plus CPU screens).** Retrain C at seeds 7/17/123 for all four bundles,
-   then re-screen each C seed against seed 42. A guard any C seed breaches
-   measures retraining noise, not a mechanism. With the measured spread,
-   re-score the stored SB, K, E2 and E3 screens without retraining. E2/E3
-   met leakage targets and may fall within noise on derivatives. Promotion
-   thresholds stay frozen; this sets what an exploratory breach means.
-8. **Stop-gradient source head (new; if K2 separates but costs too much).**
-   Predict `i_s` from *detached* main-trunk features with a small head. This
-   keeps K2's gradient isolation at near-C inference cost; shared features
-   may limit the source fit.
-9. **Leakage arm plus separation (new; after 7).** If E2's subthreshold scale
-   or E3's µA band survives calibrated vetoes, combine it with K2 isolation.
+1. **Calibrate the vetoes from seed spread (next; about 9 A100 job-hours plus
+   CPU).** Retrain C at seeds 7/17/123 for all four bundles and screen each
+   against seed 42 with `--allow-differ seed`. A guard that any C seed
+   breaches measures retraining noise, not a mechanism. Then re-score the
+   stored screen arrays of K2, SB, K, E2 and E3 against the measured spread;
+   no retraining is needed. E5 (a near-null change) and K2's charge tails
+   both point to noise-level guards. Promotion thresholds stay frozen; this
+   only sets what an exploratory breach means.
+2. **Revive K2 if it clears calibrated vetoes.** Restore it from `4388793`,
+   replicate seeds 42/7/17/123, then run the origin, Miller and circuit
+   stages. If the 2× CPU cost matters, test a stop-gradient source head on
+   detached main-trunk features instead.
+3. **Leakage arm plus separation (after 1).** If E2's subthreshold scale or
+   E3's µA band survives calibrated vetoes, combine it with K2's isolation.
    Only individually passing mechanisms are combined.
+4. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
+   against an identical N control (`--id-asinh-scale` and
+   `scripts/v777_prepare_origin_data.py` are kept for it). Any new resolved
+   negative origin gds kills it.
+5. **PDK-bin identity feature** on unchanged C data and update budget, to test
+   the piecewise-parameter discontinuity that B's added data could not fix.
+6. **Pairwise resolved secants**, from scratch, only after a matched-bias
+   Miller diagnostic shows a small MNA KCL residual and better forced-bias AC
+   gain. Like any J successor, it must not map labels through the predicted
+   current (E1/E6 diverged that way).
+7. **Conditional:** separate current/charge networks (only if gradient
+   conflict is measured) and a zero-drain-plus-secant drain surface (only if
+   the leakage–slope conflict survives).
 
-The `--current-basis source|kcl|kcl_split` options, their screen
-(`scripts/screen_current_basis_candidate.py`) and tests remain available as
-rejected arms for diagnostics.
+Kept infrastructure: derivative-label sidecars
+(`scripts/prepare_current_jacobian_data.py`), the matched screen, the origin
+screen, epoch snapshots, frozen splits and the trained-temperature
+restriction. Rejected-arm code (J/W/B losses and preparation, `--current-basis
+source|kcl|kcl_split`, `--mask-target-loss`, E1–E7 ports, the S selector) is
+recoverable from `4388793`.
 
-Prerequisites still open: four-seed control spread (now more pressing:
-re-try E5 changes only the fitted normalization, yet breaches 34–36/36
-derivative groups like the real mechanisms, so single-seed derivative
-breaches may not exceed retraining noise); LEVEL=72 control failures
-in LDO and SRAM-mode rows; remaining Phase 1 attribution (high-NFIN DC,
-polarity swaps).
+Prerequisites still open: LEVEL=72 control failures in LDO and SRAM-mode
+rows; remaining Phase 1 attribution (high-NFIN DC, polarity swaps).
 
 ## Acceptance
 

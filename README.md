@@ -276,10 +276,7 @@ prefixed with `train-` on `flow`:
 | Averaging and initialization | `--swa-mode none\|ema\|swa`, `--ema-decay`, `--init-from` |
 | Precision and repeatability | `--amp`, `--cuda` (physical GPU 0), `--seed`; use `--gpus` for an explicit GPU list |
 | Experimental drain transform | `--id-asinh-scale` sets a positive constant in amperes, refits only the training-partition drain mean/std, and requires training from scratch |
-| Schedule/selection experiments | `--cosine-epochs` separates the cosine horizon from the run budget (horizon ≥ budget); `--save-epoch-snapshots` retains checksum-indexed snapshots for validation-only selection |
-| Current-Jacobian experiment (DirectNet) | `--current-jacobian` reads a validated sidecar; `--lam-current-jacobian`, `--jacobian-batch-size`, `--jacobian-loss-cap` configure physical derivative supervision |
-| Worst-group experiment (DirectNet) | `--lam-worst-group`, `--worst-group-floors` (six comma-separated objective A/A/A/C/C/C floors), `--worst-group-min-count`, `--worst-group-weight-cap` |
-| Coverage controls (DirectNet) | `--steps-per-epoch` fixes update count; `--normalization-from` reuses a complete control bundle's `_norm.npz` without widening support |
+| Schedule and snapshots | `--cosine-epochs` separates the cosine horizon from the run budget (horizon ≥ budget); `--save-epoch-snapshots` retains checksum-indexed per-epoch snapshots |
 | Technology embeddings | `--num-tech-codes`, `--p-unknown` |
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
 | Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
@@ -290,15 +287,13 @@ The existing base loss is class-weighted BNI-MAE; BSIM-AR additionally supports
 the subthreshold auxiliary term. These flags select the implemented losses
 and strategies. They do not introduce a new numerical loss implementation.
 
-The opt-in J/W experiments add separate physical-space losses. J uses the
-derivatives of predicted physical currents and preserves analytic source
-closure; W amplifies errors in eligible temperature/terminal/bias/PDK-bin
-groups using train-only scales. Both currently require DirectNet, training
-from scratch, combo splits and AMP off. J and W cannot be combined in the
-same first-screen run. All defaults retain the existing value-only objective.
+Rejected accuracy arms (J, W, B, SB, K, K2 and the E1–E7 re-tries) were
+removed after screening; the [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
+records their outcomes and the commits that hold their code.
 
-Prepare J labels from a frozen origin dataset after committing source and
-calibrating the absolute conductance floor against NGSPICE:
+Derivative labels for screening come from a frozen origin dataset; prepare
+them after committing source and calibrating the absolute conductance floor
+against NGSPICE:
 
 ```bash
 python scripts/prepare_current_jacobian_data.py \
@@ -306,99 +301,37 @@ python scripts/prepare_current_jacobian_data.py \
   --output results/next_nn/labels/tsmc5_nmos.npz \
   --tech tsmc5 --device nmos --per-stratum 8 --workers 8 \
   --conductance-floor "${J_G_FLOOR:?Set the independently calibrated A/V floor}"
-
-python main.py train --run-dir results/next_nn/j --tech tsmc5 --device nmos \
-  --model direct --size medium --gpus 0 \
-  --data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
-  --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
-  --lam-current-jacobian 0.01 --jacobian-batch-size 128 --dry-run
 ```
 
-The coefficient above illustrates CLI wiring; register calibrated experiment
-settings before training. A coefficient of zero validates and records the
-same sidecar for the matched value-only control. Preparation checks every
-matrix entry against NGSPICE AC. It also compares two DC step sizes where
-the current difference reaches 200 reference quanta; unresolved DC entries
-are recorded explicitly and retain their AC check. Singular condensation,
-changed parent data, changed partitions and unvalidated labels fail closed.
-`--diagnostic --diagnostic-groups 1` permits a small dirty-source preparation
-check but never produces a training-ready marker.
-`--workers` changes scheduling only (default 1); each geometry keeps its own
-OSDI instance, row order and reference artifacts.
+Preparation checks every matrix entry against NGSPICE AC. It also compares
+two DC step sizes where the current difference reaches 200 reference quanta;
+unresolved DC entries are recorded explicitly and retain their AC check.
+Singular condensation, changed parent data, changed partitions and
+unvalidated labels fail closed. `--diagnostic --diagnostic-groups 1` permits
+a small dirty-source check but never writes a training-ready marker.
+`--workers` changes scheduling only.
 
-Reject a completed J candidate before running circuit campaigns:
+Reject a completed candidate against its matched control before any circuit
+campaign:
 
 ```bash
-python scripts/screen_current_jacobian_candidate.py \
+python scripts/screen_matched_candidate.py \
   --control results/next_nn/control/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
-  --candidate results/next_nn/j/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
-  --data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
-  --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
-  --tech tsmc5 --device nmos --output results/next_nn/j/tsmc5_nmos_screen.json
-```
-
-This CPU, one-thread screen checks matched provenance, held-out derivatives
-and validation-only value tails. A screen pass requires the complete circuit
-pilot afterward; it is not qualification or a convergence result.
-
-Preview eligible geometry additions without generating labels:
-
-```bash
-python scripts/prepare_bin_coverage_data.py \
-  --parent results/nn_accuracy_20261001/pilot/data/control/tsmc5_dnf_nmos.npz \
-  --output-root results/next_nn/coverage/tsmc5_nmos \
-  --tech tsmc5 --device nmos --rows-per-group 64 --dry-run
-```
-
-The geometry arm adds only absent NFIN=5/10 groups with a same-bin training
-donor; existing held-out groups and all original rows retain their partitions.
-If timestamp/path comments changed since parent generation, supply
-`--parent-card-dir` with recovered original cards. Each recovered card must
-match the parent's exact checksum and the current donor/target's complete
-parsed parameters; matching a process-feature subset is insufficient.
-`--allow-safety-rejections` enables only the parent's declared safety policy.
-Every excluded coordinate and reason is recorded; wholly rejected groups and
-unknown failures still stop preparation.
-Use the matched control's complete normalization bundle and the same
-`--steps-per-epoch`, epochs and patience for both arms. New labels require a
-clean committed source; `--diagnostic` writes no training-ready marker.
-The [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
-owns execution status, calibration prerequisites and advancement decisions.
-
-Run `python scripts/calibrate_worst_group.py --output results/next_nn/w_reference`
-for native NGSPICE current/charge readbacks over the declared pilot matrix.
-The output distinguishes observed disagreement from calibrated loss floors;
-it does not silently authorize a W training run.
-Objective floors bound the loss's inverse scales; they are declared training
-hyperparameters and do not replace measured reference-resolution floors in
-accuracy metrics.
-
-Freeze the registered W coefficient using only training gradients:
-
-```bash
-python scripts/calibrate_worst_group_coefficient.py \
+  --candidate results/next_nn/candidate/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
   --data results/nn_accuracy_20261001/pilot/data/control/tsmc5_dnf_nmos.npz \
-  --tech tsmc5 --device nmos --output results/next_nn/w_coefficient/tsmc5_nmos
+  --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
+  --jacobian-data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
+  --tech tsmc5 --device nmos --allow-differ id_asinh_scale \
+  --output results/next_nn/screen/tsmc5_nmos.json
 ```
 
-The report records the coefficient, objective floors, selected training rows,
-initial weights, paired gradient norms and source hashes. Pass its coefficient
-and six objective floors to `--lam-worst-group` and `--worst-group-floors` in
-an isolated training run; retain the report with that run's launch manifest.
-
-For completed C/W pairs, `scripts/screen_worst_group_candidate.py` takes
-`--control`, `--candidate`, `--data` (C), `--calibration`, `--tech`, `--device`
-and a `results/` JSON `--output`. Supply `--jacobian-data` (O) and
-`--current-jacobian` for its derivative guards; passing values alone remain
-`INCOMPLETE`. Checkpoint arguments must name complete `_best.pt` bundles.
-
-For B, use `scripts/screen_bin_coverage_candidate.py` with `--control`,
-`--candidate`, `--data` (C), `--candidate-data` (B), `--jacobian-data` (O),
-`--current-jacobian`, `--tech`, `--device` and a `results/` JSON `--output`.
-It checks preserved parent rows and control-normalization lineage. A screen
-pass still needs the registered device-DC primary comparison and full circuit
-inventory. All three rejection CLIs return 0 for a screen pass, 1 for a
-scientific rejection, and 2 for missing/incomplete or invalid evidence.
+This CPU, one-thread screen requires one clean recipe on the frozen C data;
+`--allow-differ` names the training fields that may differ (the mechanism,
+or `seed` to measure retraining noise). It checks per-temperature value
+tails, resolved signs, off-current, and held-out full-Jacobian p95 and
+new-negative-gds guards. It returns 0 for a screen pass, 1 for a scientific
+rejection and 2 for missing or invalid evidence. A pass still requires the
+origin screen and the complete circuit pilot; it is not qualification.
 
 Retain the separate 648-point origin guard, including interpolated geometry:
 
@@ -435,30 +368,6 @@ python main.py train --run-dir results/strategy_compare \
 Recipe bundles use `{tech}_{tag}_{recipe}_{size}_{device}`; `clean` keeps the
 original `{tech}_{tag}_{size}_{device}` stem. Match `--recipe` when evaluating.
 Keep differently configured runs in distinct directories.
-
-For the registered schedule/selection study, a matched-budget training preview
-and validation-only snapshot selection use:
-
-```bash
-python main.py train --run-dir results/r_schedule \
-  --data-dir results/nn_accuracy_20261001/pilot/data/control \
-  --tech tsmc5 --device nmos --model direct --size large \
-  --epochs 200 --patience 201 --cosine-epochs 200 \
-  --save-epoch-snapshots --gpus 0 --dry-run
-
-python scripts/v777_select_checkpoint.py \
-  --checkpoint results/r_schedule/checkpoints/tsmc5_dnf_large_nmos_best.pt \
-  --data results/nn_accuracy_20261001/pilot/data/control/tsmc5_dnf_nmos.npz \
-  --origin-data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
-  --output results/r_schedule/selection/tsmc5_nmos \
-  --tech tsmc5 --device nmos
-```
-
-Remove `--dry-run` to train. Selection requires a completed snapshot-bearing
-bundle and writes a new bundle, its validation row identities and an audit of
-every epoch. It defaults to CPU; `--cuda` uses the GPU selected by
-`CUDA_VISIBLE_DEVICES`. Record that choice with the experiment. The selector
-uses the frozen guards in the plan and does not read circuit test results.
 
 Standalone training accepts explicit versioned datasets, universal scope,
 custom experiment names, and prepared corridor datasets. `--data` requires
