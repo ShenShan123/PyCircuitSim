@@ -1,7 +1,7 @@
 # Improving NN compact model accuracy
 
-Status: **revision 12 (2026-10-04)**; the earlier-family verdicts are
-re-evaluated, and proposals are unchanged pending a decision. Every arm screened so far is rejected or
+Status: **revision 13 (2026-10-04)**; the earlier families were re-tried on
+the full-terminal stack and none survives. Every arm screened so far is rejected or
 incomplete, including the source-current basis (SB) and KCL-projected
 four-current basis (K); the shipped V7.7.6 models are unchanged and no
 checkpoint is promoted. The K diagnostic confirmed source-task
@@ -38,13 +38,21 @@ Re-evaluated 2026-10-04 against the original records (`git show
 the [V7.6.4 closure plan](2026-08-29-v764-complex-circuit-closure-loop.md)).
 All ran on the retired LEVEL=73/74 stack and pre-V7.7.7 harness.
 
+**Re-try (2026-10-04).** Each family was then re-run as arm E1–E7 under this
+plan's protocol and vetoes ([report](../accuracy/2026-10-04-earlier-family-retry.md),
+[registrations](2026-10-04-earlier-family-retry.md); merged from
+`retry/earlier-families` at `cd4b4b8`). Artifacts are in the
+`PyCircuitSim-retry` worktree's `results/retry/`. The 16 retrained C/O
+controls reproduce the preserved controls bit-for-bit. No arm survives; the
+Verdict column gives the re-try result.
+
 | Change | Original outcome | Re-evaluation | Verdict |
 |---|---|---|---|
-| id-Sobolev loss (V6.4.7 S10): autograd gm/gds/gmb in asinh-normalized space | PMOS gds 55.8% → 1.7% (λ=0.3); DC-transfer opamp gain collapsed 0/4 seeds | The gate was the large-signal DC transfer slope, not Miller AC. Control was healthy on only 2/4 of the same seeds (Fisher p ≈ 0.43), and collapse persisted at λ=0.005 with val-MAE equal to control, so the term was not shown to cause it. Its "derivative fidelity anti-correlates with gain" conflicts with the newer forced-OP Miller attribution and the external review. Trained stably on 4 seeds × 5 λ, unlike J | Not transferable; untested on full-terminal |
-| Subthreshold loss (V6.4.7 S11): second asinh scale (1e-9 A) for sub-µA `i_d` plus OFF hinge | Weak-band \|id\| error 3.5–5× lower, other gates neutral-to-positive; SRAM `force_ic` collapsed in 6/7 cells | S17c found `force_ic` was a wordline-ON read-disturb harness bug (LEVEL=72 also failed 0/8) and retracted S11's premise. Never re-run on the retention test. It resolves leakage without moving the global `s_id`, the trade-off that rejected N. The CLI allows it only for BSIM-AR | Rejection void; untested leakage candidate |
-| Charge-Sobolev, µA-band retune (V6.5.1–2) | Did not move the TSMC5 switch-cap over-charge | V6.5.3 traced that over-charge to a clock-rail render bug, so the kill reason is void. Autograd caps still matched OSDI (0.3–2.5%; ∂qd/∂Vd ~0.1%), device AC is 10/10, and Miller attribution points to OP and gds | No measured target |
-| V7.6.4 closure loop: anchoring, Hermite, pass-current, LDO-curve loss, Newton cap, distillation, local adapters | AnalogGym/LDO basin entry never reached | Only the two adapter cycles failed on a 1.02× tail (1.0232×, 1.0229×). Hermite current-J supervision improved held-out J by 1.2% vs 25% required; the circuit arms solved LDO 0/28. The question was basin entry on the retired AnalogGym bench | Rejected for its question; Hermite is a weak prior for 4–5 |
-| LDS weighting | `clip(1/count, 0.01, 100)` saturates for every bin ≥ 100 rows | Confirmed in `compute_lds_weights_per_target`. A working LDS on asinh targets would pack sub-µA rows into the central bins and down-weight them (inferred, not measured) | Inert; not a leakage lever |
+| id-Sobolev loss (V6.4.7 S10): autograd gm/gds/gmb in asinh-normalized space | PMOS gds 55.8% → 1.7% (λ=0.3); DC-transfer opamp gain collapsed 0/4 seeds | The gate was the large-signal DC transfer slope, not Miller AC. Control was healthy on only 2/4 of the same seeds (Fisher p ≈ 0.43), and collapse persisted at λ=0.005 with val-MAE equal to control, so the term was not shown to cause it. Its "derivative fidelity anti-correlates with gain" conflicts with the newer forced-OP Miller attribution and the external review. Trained stably on 4 seeds × 5 λ, unlike J **Re-try E1/E1b: ERROR 3/4, REJECTED 1/4.** The S10 label is mapped through the *predicted* current, so a row lowers its loss by inflating it (captured inner 773, past float64 `sinh`). In the completed bundle the drain-gds p95 median ratio is 0.49 (0.68 without \|Vds\| ≤ 5 mV rows), but 34/36 derivative groups breach |
+| Subthreshold loss (V6.4.7 S11): second asinh scale (1e-9 A) for sub-µA `i_d` plus OFF hinge | Weak-band \|id\| error 3.5–5× lower, other gates neutral-to-positive; SRAM `force_ic` collapsed in 6/7 cells | S17c found `force_ic` was a wordline-ON read-disturb harness bug (LEVEL=72 also failed 0/8) and retracted S11's premise. Never re-run on the retention test. It resolves leakage without moving the global `s_id`, the trade-off that rejected N. The CLI allows it only for BSIM-AR **Re-try E2 (λ=0.002): REJECTED 4/4.** Leakage target met: cold/nominal off-current median 0.53–1.20 → 0.09–0.42 decades. But 35–36/36 derivative groups breach and 651–1,354 gds turn negative |
+| Charge-Sobolev, µA-band retune (V6.5.1–2) | Did not move the TSMC5 switch-cap over-charge | V6.5.3 traced that over-charge to a clock-rail render bug, so the kill reason is void. Autograd caps still matched OSDI (0.3–2.5%; ∂qd/∂Vd ~0.1%), device AC is 10/10, and Miller attribution points to OP and gds **Re-try E3 (µA band) and E4 (charge-Sobolev on FD-checked OSDI charge Jacobians): REJECTED 4/4 each.** E3 off-current → 0.14–0.55 decades. E4 cuts held-out ∂q/∂V p95 2.9–4.7×. Both fail derivative and sign vetoes |
+| V7.6.4 closure loop: anchoring, Hermite, pass-current, LDO-curve loss, Newton cap, distillation, local adapters | AnalogGym/LDO basin entry never reached | Only the two adapter cycles failed on a 1.02× tail (1.0232×, 1.0229×). Hermite current-J supervision improved held-out J by 1.2% vs 25% required; the circuit arms solved LDO 0/28. The question was basin entry on the retired AnalogGym bench **Re-try E5 (anchoring): REJECTED 4/4. E6 (Hermite = J + `hypot`): ERROR 3/4 (forward overflow, epochs 50–60), REJECTED 1/4.** The LDO-, trace- and adapter-bound cycles need removed infrastructure; the 0.1 V cap is already default |
+| LDS weighting | `clip(1/count, 0.01, 100)` saturates for every bin ≥ 100 rows | Confirmed in `compute_lds_weights_per_target`. A working LDS on asinh targets would pack sub-µA rows into the central bins and down-weight them (inferred, not measured) **Re-try E7 (density-normalized LDS): REJECTED 4/4** (34–36/36 derivative groups, 751–941 new negative gds) |
 
 ### Diagnostics and harness repairs (V7.7.7 review rounds and Phase 1)
 
@@ -134,7 +142,12 @@ matched-bias Miller → 92-job/366-row circuit pilot.
 4. **Pairwise resolved secants**, from scratch, only after a matched-bias
    Miller diagnostic shows a small MNA KCL residual and better forced-bias AC
    gain; nothing yet shows it avoids the id-Sobolev opamp collapse.
-5. **J stability screen** with the `hypot` repair, before any J accuracy run.
+5. ~~**J stability screen** with the `hypot` repair~~ — answered by re-try
+   E6: with `hypot` the run still overflows in 3/4 bundles (predicted current
+   past float64 `sinh`), and the completed bundle is rejected. Any J or
+   secant successor (item 4) must not map labels through the predicted
+   current: E1 shows that factor lets a row inflate its current to shrink
+   its label.
 6. **Conditional:** separate current/charge networks (only if gradient
    conflict is measured) and a zero-drain-plus-secant drain surface (only if
    the leakage–slope conflict survives 1–2).
@@ -143,7 +156,10 @@ The `--current-basis source|kcl` options, their screen
 (`scripts/screen_current_basis_candidate.py`) and tests remain available as
 rejected arms for diagnostics.
 
-Prerequisites still open: four-seed control spread; LEVEL=72 control failures
+Prerequisites still open: four-seed control spread (now more pressing:
+re-try E5 changes only the fitted normalization, yet breaches 34–36/36
+derivative groups like the real mechanisms, so single-seed derivative
+breaches may not exceed retraining noise); LEVEL=72 control failures
 in LDO and SRAM-mode rows; remaining Phase 1 attribution (high-NFIN DC,
 polarity swaps).
 
