@@ -211,6 +211,8 @@ Use <command> --help for stage-specific options.
             parser.error("flow evaluation requires canonical per-technology datasets; use data/train separately for universal, versioned, or diagnostic data")
     if args.stage in ("train", "flow"):
         train_options = backend_values(args, "train")
+        if "direct" in args.model and train_options.get("transformer_architecture", "decoder-only") != "decoder-only":
+            parser.error("encoder-decoder architecture requires --model transformer")
         if train_options.get("cuda") and not args.gpus:
             args.gpus = ["0"]
         if args.stage == "flow" and any(train_options.get(name) for name in ("data", "exp_name")):

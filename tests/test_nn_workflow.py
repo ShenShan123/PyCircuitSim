@@ -67,6 +67,7 @@ _BACKEND_SAMPLES = {
     },
     "train": {
         "model": "transformer", "size": "large", "device_type": "both", "data": "/tmp/input.npz",
+        "transformer_architecture": "encoder-decoder",
         "epochs": "3", "batch_size": "16", "lr": "0.002", "patience": "7", "max_rows": "100",
         "split_mode": "random", "cuda": True, "amp": True, "seed": "17",
         "id_asinh_scale": "1e-7", "cosine_epochs": "800", "save_epoch_snapshots": True,

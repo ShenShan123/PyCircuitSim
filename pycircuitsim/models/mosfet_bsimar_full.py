@@ -23,6 +23,7 @@ from neural_network.data.contracts import (
 )
 from neural_network.data.normalize import NormStats
 from neural_network.models.transformer import TransformerEncoderModel
+from neural_network.models.encoder_decoder import TransformerEncoderDecoderModel
 
 
 _OUTPUT_COLUMNS = tuple(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
@@ -126,6 +127,15 @@ def _load_artifacts(checkpoint: Path) -> _ArtifactBundle:
             )
         }
         dropout = float(_scalar(config, "dropout"))
+        architecture = str(_scalar(config, "architecture")) if "architecture" in config.files else "decoder-only"
+        if architecture not in ("decoder-only", "encoder-decoder"):
+            raise ValueError(f"Unsupported full-terminal Transformer architecture: {architecture}")
+        if architecture == "encoder-decoder":
+            kwargs.update({name: int(_scalar(config, name)) for name in (
+                "num_encoder_layers", "num_decoder_layers",
+            )})
+        if marker_data.get("architecture", "decoder-only") != architecture:
+            raise ValueError("completion marker architecture does not match configuration")
 
     if kwargs["target_dim"] != len(_TARGET_COLUMNS):
         raise ValueError("Full-terminal BSIM-AR target_dim must be 6")
@@ -136,7 +146,11 @@ def _load_artifacts(checkpoint: Path) -> _ArtifactBundle:
         raise ValueError(
             "Full-terminal BSIM-AR completion marker ar_target_dim does "
             "not match its configuration")
-    model = TransformerEncoderModel(
+    model_class = (
+        TransformerEncoderDecoderModel if architecture == "encoder-decoder"
+        else TransformerEncoderModel
+    )
+    model = model_class(
         **kwargs,
         dropout=dropout,
         tech_embed_dropout=0.0,

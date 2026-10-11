@@ -6,5 +6,6 @@
 
 from neural_network.models.direct_net import DirectNet
 from neural_network.models.transformer import TransformerEncoderModel
+from neural_network.models.encoder_decoder import TransformerEncoderDecoderModel
 
-__all__ = ["DirectNet", "TransformerEncoderModel"]
+__all__ = ["DirectNet", "TransformerEncoderModel", "TransformerEncoderDecoderModel"]

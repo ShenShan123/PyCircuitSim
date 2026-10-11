@@ -873,6 +873,10 @@ def train_transformer(
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface BSIM-AR-Full checkpoint bundle."""
     from neural_network.models.transformer import TransformerEncoderModel
+    from neural_network.models.encoder_decoder import TransformerEncoderDecoderModel
+
+    if config.architecture not in ("decoder-only", "encoder-decoder"):
+        raise ValueError(f"unsupported Transformer architecture: {config.architecture}")
 
     if id_asinh_scale is not None and init_from is not None:
         raise ValueError("a changed current transform must train from scratch")
@@ -883,7 +887,7 @@ def train_transformer(
     lr = lr if lr is not None else config.lr
 
     device = torch.device(device_str)
-    print(f"BSIMAR Transformer on {device}; tech codes={num_tech_codes}, "
+    print(f"BSIMAR {config.architecture} Transformer on {device}; tech codes={num_tech_codes}, "
           f"p_unknown={p_unknown}")
     if exclude_techs:
         print(f"  Excluding techs: {exclude_techs}")
@@ -915,7 +919,19 @@ def train_transformer(
     in_dim = train_ds.inputs.shape[1]
     out_dim = train_ds.outputs.shape[1]
 
-    model = TransformerEncoderModel(
+    model_class = (
+        TransformerEncoderDecoderModel if config.architecture == "encoder-decoder"
+        else TransformerEncoderModel
+    )
+    architecture_kwargs = {}
+    if config.architecture == "encoder-decoder":
+        if config.num_encoder_layers is None or config.num_decoder_layers is None:
+            raise ValueError("encoder-decoder requires both layer depths")
+        architecture_kwargs = {
+            "num_encoder_layers": config.num_encoder_layers,
+            "num_decoder_layers": config.num_decoder_layers,
+        }
+    model = model_class(
         input_dim=in_dim, target_dim=out_dim,
         d_model=config.d_model, nhead=config.nhead,
         num_layers=config.num_layers,
@@ -926,9 +942,17 @@ def train_transformer(
         # Rule 16: UNKNOWN at the tail of the (possibly local) vocab.
         unknown_code_id=num_tech_codes - 1,
         ar_target_dim=ar_target_dim,
+        **architecture_kwargs,
     ).to(device)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"  Params: {n_params:,}")
+    if config.architecture == "encoder-decoder":
+        if config.parameter_budget is None or config.parameter_budget <= 0:
+            raise ValueError("encoder-decoder requires a positive baseline parameter budget")
+        relative_difference = abs(n_params - config.parameter_budget) / config.parameter_budget
+        if relative_difference > 0.01:
+            raise ValueError("encoder-decoder parameters exceed the 1% matching tolerance")
+        print(f"  Baseline budget: {config.parameter_budget:,}; difference: {relative_difference:.4%}")
 
     if init_from is not None:
         init_path = Path(init_from)
@@ -955,6 +979,8 @@ def train_transformer(
         "num_tech_codes": num_tech_codes,
     }
     arch_config.update({
+        "architecture": config.architecture,
+        "parameter_count": n_params,
         "ar_target_dim": ar_target_dim,
         "output_contract": FULL_TERMINAL_OUTPUT_CONTRACT,
         "target_columns": target_columns,
@@ -964,6 +990,9 @@ def train_transformer(
         ),
         "validation_mode": "autoregressive",
     })
+    arch_config.update(architecture_kwargs)
+    if config.parameter_budget is not None:
+        arch_config["parameter_budget"] = config.parameter_budget
     run_metadata = {"config": {**asdict(config), "max_epochs": epochs,
                                "batch_size": batch_size, "patience": patience, "lr": lr},
                     "tech_scope": tech_scope, "class_weights": class_weights,
@@ -1004,6 +1033,8 @@ def train_transformer(
     marker_path = checkpoint_path.with_suffix(".pt.complete")
     marker_path.write_text(json.dumps({
         "family": "bsimar-full",
+        "architecture": config.architecture,
+        "parameter_count": n_params,
         "training": run_metadata,
         "checkpoint": checkpoint_path.name,
         "checkpoint_sha256": _sha256_file(checkpoint_path),

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import torch
 from torch import nn
 
 from neural_network.models.transformer import TransformerEncoderModel
+from neural_network.config import TransformerConfig
 
 
 class TransformerEncoderDecoderModel(TransformerEncoderModel):
@@ -112,3 +114,45 @@ class TransformerEncoderDecoderModel(TransformerEncoderModel):
             predictions = torch.stack(outputs, dim=1)
         tail = self._parallel_tail_head(hidden[:, -1])
         return torch.cat([predictions, tail], dim=1)
+
+
+def parameter_matched_config(
+    baseline: TransformerConfig, num_tech_codes: int,
+) -> TransformerConfig:
+    """Match the existing six-target model by solving its integer FF width.
+
+    Keep hidden width, heads, and total attention-block count. A one-unit
+    change in shared FF width adds ``layers * (2 * d_model + 1)`` weights.
+    Measure the intercept with real modules so embeddings, extra norms, and
+    cross-attention all enter the budget. Preserve the caller's random state;
+    measuring capacity must not change the subsequent seeded initialization.
+    """
+    if baseline.architecture != "decoder-only" or baseline.num_layers < 2:
+        raise ValueError("matching requires a decoder-only baseline with >=2 layers")
+    encoder_layers = baseline.num_layers // 2
+    decoder_layers = baseline.num_layers - encoder_layers
+    common = dict(
+        d_model=baseline.d_model, nhead=baseline.nhead,
+        num_layers=baseline.num_layers, dropout=baseline.dropout,
+        num_tech_codes=num_tech_codes, target_dim=6, ar_target_dim=6,
+    )
+    with torch.random.fork_rng(devices=[]):
+        reference = TransformerEncoderModel(
+            **common, dim_feedforward=baseline.dim_feedforward,
+        )
+        budget = sum(p.numel() for p in reference.parameters() if p.requires_grad)
+        probe = TransformerEncoderDecoderModel(
+            **common, dim_feedforward=1,
+            num_encoder_layers=encoder_layers, num_decoder_layers=decoder_layers,
+        )
+        intercept = sum(p.numel() for p in probe.parameters() if p.requires_grad)
+    slope = baseline.num_layers * (2 * baseline.d_model + 1)
+    width = max(1, round((budget - intercept) / slope + 1))
+    matched = intercept + (width - 1) * slope
+    if abs(matched - budget) / budget > 0.01:
+        raise ValueError("no encoder-decoder FF width matches the parameter budget")
+    return replace(
+        baseline, architecture="encoder-decoder", dim_feedforward=width,
+        num_encoder_layers=encoder_layers, num_decoder_layers=decoder_layers,
+        parameter_budget=budget,
+    )

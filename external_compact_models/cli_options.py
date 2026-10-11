@@ -206,6 +206,11 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
         "--model", choices=["direct", "transformer"], default="direct",
     )
     parser.add_argument(
+        "--transformer-architecture", choices=["decoder-only", "encoder-decoder"],
+        default="decoder-only",
+        help="LEVEL=76 architecture; encoder-decoder matches the selected scale's total parameter budget",
+    )
+    parser.add_argument(
         "--size", choices=["small", "medium", "large", "xl"],
         default="medium",
     )
