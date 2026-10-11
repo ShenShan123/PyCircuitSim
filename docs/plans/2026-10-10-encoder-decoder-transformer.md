@@ -1,7 +1,11 @@
 # Encoder decoder Transformer implementation and evaluation schedule
 
-Status: scheduled work plan, 2026-10-10. Implementation, training, and evaluation
-have not started. Initial code inspection is complete. Revised scope includes
+Status: started 2026-10-10. Model and training/runtime integration implemented;
+focused contracts, reference OP, geometry coverage, and diagnostic training
+smoke checks passed. Full-data training and circuit evaluation remain pending.
+The isolated worktree is `results/encoder_decoder_20261010/source`, branch
+`experiment/encoder-decoder-transformer`; live artifacts use that worktree's
+`results/campaign/`. Revised scope includes
 all four scales requested by the user: small, medium, large, and XL. Target window:
 October 10–31, 2026, America/Los_Angeles. Dates are estimates; dependent stages
 advance only after their completion checks pass. GPU availability and measured
@@ -114,9 +118,13 @@ time, resource use, blockers, and the updated forecast in the run directory.
 Resume by validating existing complete bundles and job records; never infer
 completion from a bare checkpoint or combine partial evaluation logs.
 
-This document specifies work and supervision cadence. It does not register a
-background supervisor or recurring automation; that execution setup belongs
-to the campaign implementation stage.
+The campaign supervisor is `scripts/encoder_decoder_campaign.py`; the
+[root README](../../README.md#configure-each-stage-with-arguments) owns its
+start/resume/status commands. A persistent session runs the supervisor after
+source freeze and preflight. It polls idle hardware every 30 seconds, keeps
+durable job records, and dispatches pilot and full circuit gates only after
+their checkpoint dependencies are verified. Four-hour human/agent reviews
+and final paired analysis remain part of the work schedule.
 
 ## Source isolation and verification
 

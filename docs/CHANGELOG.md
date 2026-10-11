@@ -15,6 +15,17 @@ Detailed chronology and superseded prose remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### Experimental encoder decoder comparison (2026-10-10) — no promotion
+
+Added an opt-in LEVEL=76 encoder–decoder architecture with four capacities
+matched to the causal Transformer's total trainable parameters within 1%.
+Configuration sidecars select the architecture; existing bundles retain their
+previous loading path. The isolated 40-candidate/40-control campaign preserves
+canonical data and existing circuit gates. Initial contract and training
+smoke checks are implementation evidence; full training and circuit scoring
+are pending. Scope and parameter budgets: [schedule](plans/2026-10-10-encoder-decoder-transformer.md).
+The package release remains V7.7.7.
+
 ### V7.7.7 accuracy cycle (2026-10-01 to 2026-10-05) — no promotion
 
 Matched single-seed screens (DirectNet medium, TSMC5/12 × NMOS/PMOS, seed 42)

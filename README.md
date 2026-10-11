@@ -269,6 +269,14 @@ must be new paths; this experiment does not change the default data recipe.
 Training settings use the standalone `train` names below, or the same names
 prefixed with `train-` on `flow`:
 
+LEVEL=76 also supports the experimental encoder–decoder architecture. Select
+`--transformer-architecture encoder-decoder` (or its `--train-` form). Each
+small/medium/large/XL preset matches the existing decoder-only model's total
+trainable parameter count within 1%, including encoder and cross-attention
+weights. Architecture and layer depths are saved in the configuration sidecar;
+existing checkpoints retain their decoder-only interpretation. Use separate
+checkpoint directories for the two architectures because both use `tff` stems.
+
 | Configuration | Arguments |
 |---|---|
 | Explicit input and split | `--data`, `--max-rows`, `--split-mode combo\|random`, `--exclude-techs` |
@@ -278,6 +286,7 @@ prefixed with `train-` on `flow`:
 | Experimental drain transform | `--id-asinh-scale` sets a positive constant in amperes, refits only the training-partition drain mean/std, and requires training from scratch |
 | Schedule and snapshots | `--cosine-epochs` separates the cosine horizon from the run budget (horizon ≥ budget); `--save-epoch-snapshots` retains checksum-indexed per-epoch snapshots |
 | Technology embeddings | `--num-tech-codes`, `--p-unknown` |
+| Transformer architecture | `--transformer-architecture decoder-only\|encoder-decoder` (default: decoder-only) |
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
 | Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
 | Subthreshold auxiliary loss | `--subthresh`, `--lam-subthresh`, `--subthresh-s2`, `--subthresh-upper`, `--subthresh-floor`, `--subthresh-off-floor`, `--subthresh-ceiling-k`, `--subthresh-ceiling-w` |
@@ -368,6 +377,24 @@ python main.py train --run-dir results/strategy_compare \
 Recipe bundles use `{tech}_{tag}_{recipe}_{size}_{device}`; `clean` keeps the
 original `{tech}_{tag}_{size}_{device}` stem. Match `--recipe` when evaluating.
 Keep differently configured runs in distinct directories.
+
+For the isolated 80-job encoder–decoder comparison, run from its committed
+implementation checkout with preserved canonical data at `results/data`:
+
+```bash
+python scripts/encoder_decoder_campaign.py --preflight-only
+python scripts/encoder_decoder_campaign.py --gpus 0 2 3 4 --parallel 4
+python scripts/encoder_decoder_campaign.py --status
+```
+
+Use `--run-dir` and `--data-dir` to override those defaults. Run the supervisor
+in a persistent terminal session for a multi-day campaign. It waits for idle
+GPUs, preserves logs, validates completed bundles on resume, and stops on
+infrastructure or training failures. Pilot and full template gates follow
+verified checkpoint dependencies; scientific failures remain in complete
+reports. Older datasets retain their provenance through the existing distinct
+evaluation-arm mechanism. The [campaign schedule](docs/plans/2026-10-10-encoder-decoder-transformer.md)
+owns scope and milestones; smoke checks do not establish accuracy.
 
 Standalone training accepts explicit versioned datasets, universal scope,
 custom experiment names, and prepared corridor datasets. `--data` requires

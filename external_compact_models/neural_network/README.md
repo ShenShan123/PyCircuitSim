@@ -6,7 +6,7 @@ and evaluation code for PyCircuitSim's two full-terminal compact-model families.
 | tag | LEVEL | architecture | output contract |
 |---|---:|---|---|
 | `dnf` | 75 | DirectNet MLP | full-terminal six-surface |
-| `tff` | 76 | BSIM-AR Transformer | full-terminal six-surface |
+| `tff` | 76 | BSIM-AR causal Transformer or experimental encoder–decoder | full-terminal six-surface |
 
 The repository [README](../../README.md) owns environment setup, dataset
 generation, training commands, checkpoint selection, and the five-stage
@@ -64,6 +64,16 @@ current and charge are reconstructed analytically to preserve closure. The
 canonical dataset and normalization order is
 `i_d,i_g,i_b,qd,qg,qb`; BSIM-AR emits the same surfaces in its declared
 autoregressive order and records that order in the configuration sidecar.
+
+`models/encoder_decoder.py` reuses the BSIM-AR context tokenizers and heads
+with a bidirectional context encoder and a causal cross-attention decoder.
+Its four capacities match the existing causal model's total parameter budgets.
+The sidecar records architecture, encoder/decoder depths, actual parameter
+count, and the matching budget. Missing architecture fields retain the
+existing decoder-only interpretation; unknown architecture names fail.
+Training and deployment keep the shared terminal order and full input
+derivatives. The [root training guide](../../README.md#configure-each-stage-with-arguments)
+owns selection and campaign commands.
 
 Every campaign-ready full-terminal bundle is checksum bound to its clean-source
 dataset:
