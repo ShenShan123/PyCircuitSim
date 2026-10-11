@@ -94,8 +94,8 @@ separately, since matching parameters does not match compute cost.
 | Oct 10, Day 1 | Read models, normalization, data loading, losses, trainer, runtime loader, parser, and template harness. Validate data/reference tools and record available resources. | Architecture/interface specification, assumptions, base commit, source inventory, per-scale decoder-only parameter targets, and frozen candidate/control/evaluation matrix recorded. |
 | Oct 11, Day 2 | Implement encoder–decoder module and connect training, CLI selection, checkpoint configuration, and LEVEL=76 loading. | Real train/save/load/infer spine runs. All four scales match baseline total trainable parameters within 1% for each local vocabulary. Focused tests cover causality, rollout, input gradients, current/charge closure, sidecar validation, and old-checkpoint loading. |
 | Oct 12, Day 3 | Train both TSMC5 small candidates and matched decoder-only controls. Run device and short circuit-template checks. | Four complete bundles; NMOS/PMOS device checks, inverter DC/transient, and derivative-sensitive AC produce explicit results. Record epoch time, inference/Jacobian cost, and updated finish forecast. |
-| Oct 13–17, Days 4–8 | Run the five-technology small/medium candidate/control queue, retaining the valid pilot bundles. Start completed-pair device screens and circuit jobs as dependencies permit. | Forty complete small/medium bundles, autoregressive test metrics, sidecar validation, and per-job provenance. Failed jobs remain visible and block their dependent evaluations. |
-| Oct 18–24, Days 9–15 | Complete large/XL training across all technologies and both polarities. Continue evaluations of completed pairs. | Forty additional large/XL bundles; all 80 training jobs complete. Record per-scale training, inference, and Jacobian costs. |
+| Oct 13–17, Days 4–8 | Run the five-technology small/medium candidate/control queue, retaining the valid pilot bundles. Record deployed-rollout device test metrics from each training job. | Forty complete small/medium bundles, autoregressive test metrics, sidecar validation, and per-job provenance. Training failures stop further dispatch and block full circuit evaluation pending diagnosis. |
+| Oct 18–24, Days 9–15 | Complete large/XL training across all technologies and both polarities. | Forty additional large/XL bundles; all 80 training jobs complete. Full circuit pools start only after the complete matrix is validated. Record per-scale training, inference, and Jacobian costs. |
 | Oct 25–29, Days 16–20 | Finish clean/canary and nominal simple-v2 evaluations at all four scales for candidates and controls. | Complete frozen inventory against NGSPICE, topology parity, raw traces, convergence flags, qualification verdicts, and diagnostic metrics. Include at least one L4 transient without `uic` per technology/scale/arm. |
 | Oct 30, Day 21 | Analyze matched results and reproduce material failures. Separate model error, support rejection, convergence failure, missing physical events, and infrastructure errors. | Per-technology and per-scale MRE, R², NRMSE, maximum voltage error, convergence counts, and runtime comparison. Corrections receive new evidence rather than being mixed into the original pass. |
 | Oct 31, Day 22 | Review implementation assumptions, run final regression checks, complete documentation, and retain reproducible commands and evidence. | All four scales and their reports are reviewable; skipped/unavailable checks and remaining limitations are explicit. Defaults change only after the required gates support promotion. |
@@ -125,6 +125,14 @@ source freeze and preflight. It polls idle hardware every 30 seconds, keeps
 durable job records, and dispatches pilot and full circuit gates only after
 their checkpoint dependencies are verified. Four-hour human/agent reviews
 and final paired analysis remain part of the work schedule.
+
+The four pilot jobs must succeed before the pilot device/inverter/AC gates run.
+Scientific pilot failures are retained as evidence and do not shrink the main
+matrix. The remaining 76 jobs then finish before full pool dispatch. Any
+training or infrastructure failure stops new dispatch; already running workers
+finish and preserve their records. Resume requires diagnosis of failed jobs.
+This global barrier preserves a complete campaign rather than promising
+evaluations of each independently completed pair.
 
 ## Source isolation and verification
 

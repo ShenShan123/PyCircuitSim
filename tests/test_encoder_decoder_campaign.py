@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
+import sys
 
 import pytest
 
@@ -51,3 +53,23 @@ def test_full_gate_inventory_keeps_every_scale_and_thread_probe() -> None:
         assert all(parts[4] == "1" for parts in selected) if pool != "clean" else (
             {parts[4] for parts in selected} == {"1", "2", "4"}
         )
+
+
+def test_dispatch_removes_inherited_knobs_and_resumes_across_terminals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(campaign.jobs, "STATE", tmp_path)
+    monkeypatch.setattr(campaign.jobs, "assert_source", lambda commit: None)
+    monkeypatch.setenv("PYCIRCUITSIM_NN_AR_CACHE", "1")
+    monkeypatch.setenv("TERM", "terminal-one")
+    command = [sys.executable, "-c", (
+        "import os; print(os.environ.get('PYCIRCUITSIM_NN_AR_CACHE', 'unset'))"
+    )]
+    campaign.run_job("flags-off", command, campaign.campaign_environment(), "a" * 40)
+    record_path = tmp_path / "jobs/flags-off.json"
+    record = json.loads(record_path.read_text())
+    assert Path(record["log"]).read_text().strip() == "unset"
+    assert "TERM" not in record["environment"]
+    monkeypatch.setenv("TERM", "terminal-two")
+    campaign.run_job("flags-off", command, campaign.campaign_environment(), "a" * 40)
+    assert json.loads(record_path.read_text()) == record

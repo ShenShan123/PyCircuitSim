@@ -108,12 +108,16 @@ def validate_bundle(stem: str, commit: str) -> None:
 def run_job(
     name: str, command: list[str], env: dict[str, str], commit: str,
     validate: Callable[[], None] | None = None, *, resume: bool = True,
+    inherit_environment: bool = True,
+    environment_identity: dict[str, str] | None = None,
 ) -> None:
     """Keep failed attempts and reject live orphan workers before resuming."""
     assert_source(commit)
     record_path = STATE / "jobs" / f"{name}.json"
     identity = {"command": command, "source_commit": commit,
-                "environment": {key: value for key, value in env.items()
+                "environment": {key: value for key, value in (
+                    env if environment_identity is None else environment_identity
+                ).items()
                                 if key != "CUDA_VISIBLE_DEVICES"}}
     if record_path.exists():
         previous = json.loads(record_path.read_text())
@@ -137,7 +141,8 @@ def run_job(
     print(f"{timestamp()} START {name}", flush=True)
     try:
         with log.open("w") as output:
-            child = subprocess.Popen(command, cwd=ROOT, env={**os.environ, **env},
+            child_env = {**os.environ, **env} if inherit_environment else env
+            child = subprocess.Popen(command, cwd=ROOT, env=child_env,
                                      stdout=output, stderr=subprocess.STDOUT)
             record["pid"] = child.pid
             write_json(record_path, record)

@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import numpy as np
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -37,6 +38,31 @@ PILOT_CASES = (
     "nn_multi_tech_dc", "nn_multi_tech_tran", "nn_ac",
     "terminal_integrity", "nn_lifted_source_dc", "inverter_energy",
 )
+
+
+def campaign_environment() -> dict[str, str]:
+    """Keep host setup while removing inherited numerical experiment knobs."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("PYCIRCUITSIM_", "BSIMAR_", "V710_", "NN_"))}
+    env.update(jobs.base_environment())
+    env["MPLBACKEND"] = "Agg"
+    return env
+
+
+def run_job(
+    name: str, command: list[str], env: dict[str, str], commit: str,
+    validate: Callable[[], None] | None = None,
+) -> None:
+    """Pass the sanitized child environment unchanged and record stable knobs."""
+    identity = {key: value for key, value in env.items()
+                if key.startswith(("BSIMAR_", "V710_", "PYCIRCUITSIM_"))
+                or key in (
+                    "PYTHONPATH", "NGSPICE_BIN", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+                    "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", "OMP_WAIT_POLICY",
+                    "KMP_BLOCKTIME", "PYTHONUNBUFFERED", "MPLBACKEND",
+                )}
+    jobs.run_job(name, command, env, commit, validate,
+                 inherit_environment=False, environment_identity=identity)
 
 
 @dataclass(frozen=True)
@@ -159,7 +185,7 @@ def train_wave(
                 if not idle_gpu(uuid):
                     pending.put(job)
                     continue
-                jobs.run_job(
+                run_job(
                     job.name, training_command(job, python, data),
                     {**env, "CUDA_VISIBLE_DEVICES": uuid,
                      "BSIMAR_CHECKPOINT_DIR": str(directory)}, commit,
@@ -199,7 +225,7 @@ def evaluate(
     if pilot:
         command += ["--size", "small", "--tech", "TSMC5", "--omp", "1",
                     "--case", *PILOT_CASES]
-    jobs.run_job(f"inventory-{phase}", command, env, commit)
+    run_job(f"inventory-{phase}", command, env, commit)
     for arm in ARMS:
         verdict = 0
         for pool in ("clean", "canary", "simple_v2"):
@@ -212,15 +238,16 @@ def evaluate(
                 "V710_MANIFEST": str(output / "campaign_manifest.json"),
                 "V710_DATASET_SOURCE_COMMIT": dataset_commit,
                 "V710_EVALUATION_RUNTIME_COMMIT": commit,
+                "V710_TRAINING_SOURCE_COMMIT": commit,
             }
             jobs.write_json(run / "state.json", {
                 "stage": f"evaluation_{phase}", "status": "running",
                 "arm": arm, "pool": pool, "source_commit": commit,
                 "supervisor_pid": os.getpid(), "updated_at": jobs.timestamp(),
             })
-            jobs.run_job(f"evaluate-{phase}-{arm}-{pool}",
+            run_job(f"evaluate-{phase}-{arm}-{pool}",
                          ["bash", "scripts/v710_regate.sh"], gate_env, commit)
-            jobs.run_job(f"collect-{phase}-{arm}-{pool}", [python,
+            run_job(f"collect-{phase}-{arm}-{pool}", [python,
                 "scripts/v710_regate_collect.py", "--root", str(output),
                 "--require-manifest"], env, commit)
             verdict = max(verdict, evaluation_verdict(output, lists / f"jobs_{pool}.txt"))
@@ -287,15 +314,13 @@ def main() -> int:
     jobs.assert_source(commit)
     run.mkdir(parents=True, exist_ok=True)
     jobs.STATE, jobs.DATA = run / "jobs_state", data
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PYCIRCUITSIM_", "BSIMAR_", "V710_", "NN_"))}
-    env.update(jobs.base_environment())
+    env = campaign_environment()
     env["BSIMAR_DATA_DIR"] = str(data)
     with (run / "supervisor.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             dataset_commit = preflight(run, data, commit, sys.executable)
-            jobs.run_job("geometry-preflight", [sys.executable,
+            run_job("geometry-preflight", [sys.executable,
                 "tests/single_devices/verify_data_geometry_coverage.py",
                 "--data-dir", str(data)], env, commit)
             if args.preflight_only:
