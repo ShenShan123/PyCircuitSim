@@ -1,189 +1,177 @@
 # Improving NN compact model accuracy
 
-Status: **revision 15 (2026-10-05)**. Every screened arm is rejected or
-incomplete, including K2, so the release stays **V7.7.7** and the shipped
-V7.7.6-scored models are unchanged. The code of all rejected arms was purged
-after K2; `4388793` is the last commit that contains it. The next step is
-veto calibration (proposal 1): K2 and several earlier arms may have been
-rejected on guards that sit at retraining-noise level.
+Status: **revision 26 (2026-10-13), closed.** The retry gave every arm a
+verdict and none was accepted, so the release stays **V7.7.7** and the
+shipped V7.7.6-scored models are unchanged.
 
-Targets: DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76. Measurements live
-in the linked `docs/accuracy/` reports and artifacts in `results/`. Phase
-procedures, launch registrations and review findings through revision 10 are
-in git history (`git show 28e62a3:docs/plans/2026-10-01-nn-accuracy-improvement.md`).
+- Targets: DirectNet-Full (LEVEL=75) and BSIM-AR-Full (LEVEL=76).
+- Measurements: the [retry report](../accuracy/2026-10-05-rejected-proposal-retry.md).
+- Artifacts and registrations: `results/nn_accuracy_retry_20261005/` and its `EXPERIMENT_TRACKER.md`.
+- Rejected-arm code was purged after K2 (`4388793` is the last commit on
+  `main` that contains it); the retry's arm code is archived at tag
+  `archive/accuracy-retry-20261005` (`1707e0f`). Only W_bounded is kept on
+  `main`, opt-in and BSIM-AR only.
+- History: revision 10 procedures are in
+  `git show 28e62a3:docs/plans/2026-10-01-nn-accuracy-improvement.md`;
+  later detail is in `git log -p` on this file.
+
+## Scope
+
+- **2026-10-05:** re-try O, N, R, S, W, B, J, SB, K and K2, then the
+  proposals, on **both families** with family-specific matched controls and
+  verdicts. DirectNet uses medium models at 200 epochs. BSIM-AR uses a medium
+  50-epoch/cosine-50 pilot (full data, matched update budget); promising arms
+  get full-budget confirmation. R keeps its declared large model.
+- **2026-10-08 (BSIM-AR only):** finish R, S, J, resolved secants and W; add
+  a full-budget O/C pair; port E1–E7 (DirectNet keeps its 2026-10-04
+  verdicts); give W a pre-registered stability fix (W_bounded).
+
+## Retry ledger
+
+Final, seed 42 unless noted. Any lost convergence, new qualification failure
+or new negative origin gds rejects an arm. "Lost" counts converged pilot rows
+(of 358) lost against the matched control; "preserved" is the shipped model.
+
+| Arm / proposal | DirectNet-Full (L75) | BSIM-AR-Full (L76) |
+|---|---|---|
+| C seeds 7/17/123 (proposal 1) | All 12 fail the old raw screen (392–684 new negative gds): retrain noise, so the envelope is descriptive only | All 12 fail (288–1,063); same conclusion |
+| O drain-origin data | 15 lost | 50 epochs: 0 lost / 31 gained vs C, but 5 lost and a TSMC5 NMOS +125 °C qualification failure vs preserved. 150 epochs: 14 lost vs C_full, 12 vs preserved. C_full matches preserved (0 lost / 3 gained), so the 50-epoch gain was a weak short-budget control |
+| N `s_id`=1e-7 A | 1 new negative origin gds | 14 lost vs O; 19 lost and a qualification failure vs preserved |
+| R large model | 4 new negative origin gds | 12 lost / 6 gained vs R_control (TSMC5 ideal diff pair ×4 and LDO ×4, TSMC12 cascode stack ×3 and NAND2) |
+| S snapshot selection | Selects R's tensors | Selects different tensors, but convergence is identical to R, so R's 12 losses remain |
+| W worst-group loss | 1 new negative origin gds | ERROR: non-finite gradient; replaced by W_bounded |
+| W_bounded | — | Closest arm: 2 lost / 25 gained vs C, no new failures; 10 lost / 7 gained vs preserved |
+| B NFIN coverage | 9 lost | 9 new negative origin gds |
+| SB source basis | 4 lost | 6 new negative origin gds |
+| K KCL four-current | 42 new negative origin gds | 19 new negative origin gds |
+| K2 corrected (proposal 2) | 4/4 seeds lose 2–4 rows (a beta-multiplier sweep every seed) despite 121–122/122 qualification | 4/4 seeds fail origin (30–48 new negative gds) |
+| J physical Jacobian (J_small) | 16 lost / 6 gained vs O_J control despite 122/122 qualification | 32 lost and 3 new qualification failures vs O_J control |
+| 4 Signed drain warp | 15 lost vs N | 4 new negative origin gds |
+| 5 PDK-bin identity | 14 lost vs C | 7 new negative origin gds |
+| 6 Resolved secants | 4 lost / 15 gained vs O despite 122/122 and both Miller PASS | 11 lost and a new TSMC5 opamp AC failure vs O; 12 lost / 7 gained vs preserved |
+| 7 Current/charge split | Trigger absent | Trigger absent |
+| E1, E1b, E4 | [2026-10-04 re-try](#earlier-families-priors-not-qualification-evidence) | **Withdrawn** (user, 2026-10-10) for cost: E1 ~1.9 h/epoch, ~96 GPU-hours per bundle. No verdict |
+| E2, E3 | Same | 34 and 32 new negative origin gds, although the cold/nominal off-current median improves (1.1–2.0 → 0.25–0.96 decades) |
+| E5 | Same | 8 lost and 2 new failures (opamp AC open loop) vs O_E; 8 lost / 8 gained vs preserved |
+| E6 | Same | 30 lost and 6 new failures vs O_E; 32 lost / 9 gained vs preserved |
+| E7 | Same | 38 lost and 15 new failures (inverter VTCs) vs C_E; 49 lost vs preserved |
+
+Every arm that passed origin lost at least 8 rows against the preserved model.
+Losses recur in the beta multiplier, diff pairs, LDO, SRAM write margin and
+opamp open-loop AC. Zero-drain + secant stays conditional on a surviving
+leakage–slope conflict, which no arm produced.
+
+### Execution notes
+
+- Supervisors `resume_20261006.py <train|remaining|secants|fullbudget|earlier>`
+  ran under `setsid` in tmux `bsimar_retry`; all exited by 2026-10-13. Two
+  interruptions (2026-10-08, 2026-10-09) forced reruns from scratch and
+  affected no result.
+- Training used the A100s 0, 2, 3, 4 only; same-seed A100 retraining is
+  bit-identical and Blackwell (GPU1) diverges. C_E/O_E reproduced the
+  `afeda63` C/O bit-for-bit.
+- Code-snapshot worktrees were removed on 2026-10-13; their `results/` trees
+  stay in place, and the tracker maps each directory to its commit.
+- Circuit pilots ran single-thread on CPU; the TSMC5 beta multiplier made
+  large-model pilots last more than a day.
+- W diagnosis: after one Adam step the TSMC5 PMOS gate-current output leaves
+  its label range (inner ~111 vs ±22.7) and W's `s·sinh(inner)` gradient
+  (~1e36) overflows. W_bounded (`d8ea94d`, `8793241`) evaluates W only inside
+  the training-label range.
+- E1–E7 ports: `27cf3bd` (reviewed), rollout finite-difference parity
+  `4112807`, family-aware screens `1707e0f`.
+- S has no preserved pairing: its large-model pilot job list differs from the
+  medium preserved pilot, and the comparison refuses it.
 
 ## Baseline
 
 The [V7.7.6 campaign](../accuracy/v776-evaluation.md) (limiter off) scores
 the V7.7.2 bundles; the [accuracy index](../accuracy/README.md) is authoritative.
 
-- [DirectNet medium](../accuracy/DirectNet-L75-clean.md): simple-v1 20/20,
-  device DC 129/129, device AC 10/10, inverter 100/100, **Miller AC 0/5**
-  (Miller DC gain 5/5).
-- [BSIM-AR large](../accuracy/BSIM-AR-L76-clean.md): Miller AC 4/5; TSMC5 is a
-  converged FAIL.
-- TSMC5 is weakest in both families: Miller AC, SRAM SNM 6–7%, hot NMOS
-  surface error 19–22%.
-- 76/360 `ERROR` rows are beta multiplier and 52 SRAM modes; the limiter
-  changes none of them.
-- Cold/nominal off-current exceeds the reference by 0.53–1.20 decades median
-  on the raw-reference screen ([next cycle](../accuracy/2026-10-03-next-cycle-model-experiments.md#value-guards-and-leakage)).
+- [DirectNet medium](../accuracy/DirectNet-L75-clean.md): **Miller AC 0/5**;
+  other device and inverter gates pass.
+- [BSIM-AR large](../accuracy/BSIM-AR-L76-clean.md): Miller AC 4/5; TSMC5 is
+  a converged FAIL.
+- TSMC5 is weakest in both families: SRAM SNM 6–7%, hot NMOS surface error
+  19–22%.
+- `ERROR` rows: 76/360 come from the beta multiplier and 52 from SRAM modes.
+- Cold/nominal off-current exceeds the reference by a median of 0.53–1.20
+  decades.
 
 ## What has been tried
 
 ### Earlier families (priors, not qualification evidence)
 
-Re-evaluated 2026-10-04 against the original records (`git show
-4e46191:docs/CHANGELOG.md`, V6.4.7 S10/S11/S17c; `17ef3cf`, V6.5.1–V6.5.3;
-the [V7.6.4 closure plan](2026-08-29-v764-complex-circuit-closure-loop.md)).
-All ran on the retired LEVEL=73/74 stack and pre-V7.7.7 harness.
+These families originally ran on the retired LEVEL=73/74 stack: V6.4.7
+S10/S11/S17c, V6.5.1–V6.5.3 and the
+[V7.6.4 closure loop](2026-08-29-v764-complex-circuit-closure-loop.md).
+They were re-run on DirectNet on 2026-10-04 as arms E1–E7
+([report](../accuracy/2026-10-04-earlier-family-retry.md),
+[registrations](2026-10-04-earlier-family-retry.md)), with controls
+reproducing the preserved models bit-for-bit. **No arm survived**; the
+BSIM-AR ports are in the ledger.
 
-**Re-try (2026-10-04).** Each family was then re-run as arm E1–E7 under this
-plan's protocol and vetoes ([report](../accuracy/2026-10-04-earlier-family-retry.md),
-[registrations](2026-10-04-earlier-family-retry.md); merged from
-`retry/earlier-families` at `cd4b4b8`). Artifacts are in the
-`PyCircuitSim-retry` worktree's `results/retry/`. The 16 retrained C/O
-controls reproduce the preserved controls bit-for-bit. No arm survives; the
-Verdict column gives the re-try result.
+| Arm | Change | DirectNet re-try verdict |
+|---|---|---|
+| E1/E1b | id-Sobolev (S10) | ERROR 3/4, REJECTED 1/4: the label is mapped through the predicted current, so inflating it lowers the loss |
+| E2 | Subthreshold asinh scale (S11) | REJECTED 4/4: off-current target met (0.09–0.42 decades), but 651–1,354 new negative gds |
+| E3 | Subthreshold µA band | REJECTED 4/4 |
+| E4 | Charge-Sobolev on FD-checked OSDI charge Jacobians | REJECTED 4/4: cuts held-out ∂q/∂V p95 2.9–4.7×, but fails the derivative and sign vetoes |
+| E5 | Anchoring | REJECTED 4/4 |
+| E6 | Hermite current-J (`hypot`) | ERROR 3/4 (forward overflow), REJECTED 1/4 |
+| E7 | Density-normalized LDS | REJECTED 4/4 |
 
-| Change | Original outcome | Re-evaluation | Verdict |
-|---|---|---|---|
-| id-Sobolev loss (V6.4.7 S10): autograd gm/gds/gmb in asinh-normalized space | PMOS gds 55.8% → 1.7% (λ=0.3); DC-transfer opamp gain collapsed 0/4 seeds | The gate was the large-signal DC transfer slope, not Miller AC. Control was healthy on only 2/4 of the same seeds (Fisher p ≈ 0.43), and collapse persisted at λ=0.005 with val-MAE equal to control, so the term was not shown to cause it. Its "derivative fidelity anti-correlates with gain" conflicts with the newer forced-OP Miller attribution and the external review. Trained stably on 4 seeds × 5 λ, unlike J **Re-try E1/E1b: ERROR 3/4, REJECTED 1/4.** The S10 label is mapped through the *predicted* current, so a row lowers its loss by inflating it (captured inner 773, past float64 `sinh`). In the completed bundle the drain-gds p95 median ratio is 0.49 (0.68 without \|Vds\| ≤ 5 mV rows), but 34/36 derivative groups breach |
-| Subthreshold loss (V6.4.7 S11): second asinh scale (1e-9 A) for sub-µA `i_d` plus OFF hinge | Weak-band \|id\| error 3.5–5× lower, other gates neutral-to-positive; SRAM `force_ic` collapsed in 6/7 cells | S17c found `force_ic` was a wordline-ON read-disturb harness bug (LEVEL=72 also failed 0/8) and retracted S11's premise. Never re-run on the retention test. It resolves leakage without moving the global `s_id`, the trade-off that rejected N. The CLI allows it only for BSIM-AR **Re-try E2 (λ=0.002): REJECTED 4/4.** Leakage target met: cold/nominal off-current median 0.53–1.20 → 0.09–0.42 decades. But 35–36/36 derivative groups breach and 651–1,354 gds turn negative |
-| Charge-Sobolev, µA-band retune (V6.5.1–2) | Did not move the TSMC5 switch-cap over-charge | V6.5.3 traced that over-charge to a clock-rail render bug, so the kill reason is void. Autograd caps still matched OSDI (0.3–2.5%; ∂qd/∂Vd ~0.1%), device AC is 10/10, and Miller attribution points to OP and gds **Re-try E3 (µA band) and E4 (charge-Sobolev on FD-checked OSDI charge Jacobians): REJECTED 4/4 each.** E3 off-current → 0.14–0.55 decades. E4 cuts held-out ∂q/∂V p95 2.9–4.7×. Both fail derivative and sign vetoes |
-| V7.6.4 closure loop: anchoring, Hermite, pass-current, LDO-curve loss, Newton cap, distillation, local adapters | AnalogGym/LDO basin entry never reached | Only the two adapter cycles failed on a 1.02× tail (1.0232×, 1.0229×). Hermite current-J supervision improved held-out J by 1.2% vs 25% required; the circuit arms solved LDO 0/28. The question was basin entry on the retired AnalogGym bench **Re-try E5 (anchoring): REJECTED 4/4. E6 (Hermite = J + `hypot`): ERROR 3/4 (forward overflow, epochs 50–60), REJECTED 1/4.** The LDO-, trace- and adapter-bound cycles need removed infrastructure; the 0.1 V cap is already default |
-| LDS weighting | `clip(1/count, 0.01, 100)` saturates for every bin ≥ 100 rows | Confirmed in `compute_lds_weights_per_target`. A working LDS on asinh targets would pack sub-µA rows into the central bins and down-weight them (inferred, not measured) **Re-try E7 (density-normalized LDS): REJECTED 4/4** (34–36/36 derivative groups, 751–941 new negative gds) |
+### Diagnostics (V7.7.7 rounds, Phase 1)
 
-### Diagnostics and harness repairs (V7.7.7 review rounds and Phase 1)
+- **Leakage floor:** a single `s_id` trades sub-µA leakage against on-state
+  origin slope. The 0–8 mV region is also a sampling gap.
+- **References:** labels and NGSPICE are quantized near 0.11 pA, so sub-pA
+  values are not usable targets.
+- **Repaired harness defects:** NFIN bin selection and inverter-energy
+  integration ([Phase 1](../accuracy/2026-10-03-v777-phase1-attribution.md)).
+- **Miller:** forcing the NGSPICE operating point cuts the TSMC5 gain error
+  from 11.86 to 3.91 dB, so both the operating point and the slope matter.
+- **Review census:** deriving the drain current, rather than the source
+  current, avoids KCL cancellation amplification κ > 1e6
+  ([review](../../results/research_review_20261004/RESEARCH_REVIEW.md)).
 
-- **Leakage floor.** With the asinh scale near 7 µA, sub-µA currents sit in
-  the linear band; sign is random below ~1–10 nA. Lowering `s_id` to 1e-10 or
-  1e-12 A fixed sampled leakage but gave ~zero on-state origin gds (−99%
-  current at 1 mV, hot) and 1.6× on-state error. One scalar trades leakage
-  against origin slope; the 0–8 mV region is also a sampling gap.
-- **References.** Stored labels and NGSPICE are quantized near 0.11 pA, so
-  sub-pA columns are not targets. Hot gate current is a whole-surface regime
-  (TSMC5 NMOS: 89% of 398 K rows above 1 µA).
-- **Repaired harness defects:** actual-NFIN bin selection in circuit and
-  LEVEL=72 card builders (the NN had been scored against the wrong bin);
-  inverter-energy integration (the LEVEL=72 control reproduced the apparent
-  NN error). See the [Phase 1 report](../accuracy/2026-10-03-v777-phase1-attribution.md).
-- **Reproducibility.** Same-seed A100 retraining is bit-identical; the
-  Blackwell GPU caused divergence (one bundle pair: Miller 15.9 dB FAIL vs
-  2.7 dB PASS). TSMC6 duplicates TSMC7. No seed spread exists.
-- **Miller attribution.** No Miller device entry lies below 30 nA or within
-  8 mV of Vds=0; at the forced NGSPICE operating point the TSMC5 gain error
-  falls from 11.86 to 3.91 dB, so both operating point and slope matter.
+### Pre-retry screens (DirectNet medium, seed 42)
 
-### Screened model arms
-
-Each arm changed one mechanism against a same-commit, same-GPU control
-(DirectNet medium, TSMC5/12 × NMOS/PMOS, seed 42).
-
-| Arm | Change | Outcome | Verdict |
-|---|---|---|---|
-| O | Signed drain-origin coverage grid | TSMC12 Miller AC → PASS; 15 converged rows lost | Rejected |
-| N | Fixed `s_id = 1e-7 A` on O data | 130/130 qualification rows; 5 solves lost, hot TSMC5 leakage p95 worse, −5.4 mS gds at a hot interpolated point (+2.7 mS ref) | Rejected |
-| R | Large model, annealed matched budget | TSMC5 Miller → PASS; TSMC12 NFIN=10 → FAIL, 10 solves lost, 4 new negative gds | Rejected |
-| S | Guarded validation-only snapshot selection | Only R's ordinary epoch eligible | No gain |
-| W | Capped worst-group loss | Drain MRE improved in all bundles, but all 36 derivative-p95 groups fail, 230–356 newly negative gds per bundle, −3.0 mS origin point | Rejected |
-| B | Within-bin NFIN coverage | Held-out value/derivative vetoes fail in 4/4 (TSMC12 PMOS drain R² 0.9957 → 0.9385); origin screen passes | Rejected |
-| J | Physical-unit Jacobian loss, from scratch | 3 training ERRORs + 1 stopped: predicted currents reached 7e194 A and overflowed `sqrt(s²+I²)`; `hypot` repair replays the captured steps | Incomplete; stability unproven |
-| SB | Source-current basis: learn `i_s`, derive `i_d` by KCL | Registered target met in 4/4: 398 K source p99 at 0.3–10% of control, and every cold/nominal off-current median falls (e.g. 0.98 → 0.38 decades). But the derived drain row carries the summed head error: hot drain p95 1.2–2.8×, gds p95 1.2–2.4×, 382–668 new negative gds per bundle | Rejected |
-| K | Four learned currents, KCL residual removed by weights `σ_k²(s_k²+I_k²)` | Target met in 4/4 (398 K source p99 at 0.6–12% of C); every cold/nominal off-current median falls; hot drain p95 0.65–1.57× C. But K's *raw* drain head fails at hot \|Vds\| ≤ 5 mV (gds p99 73–625 mS vs C 4–17 mS; 730–978 new negative gds); 143/144 derivative groups breach | Rejected; cause unproven |
-| K-diag | K with source loss active vs masked, seeds 42/7, TSMC5 NMOS | Masked matches C (hot-region gds p99 8.3/12.0 mS vs C 12); active 2,154/515 mS. No snapshot rescues it; K reproduced bit-for-bit | Source-task interference confirmed |
-| K2 | K with `i_s` from a separate MLP fed a detached embedding (+26% parameters, ~2× CPU Jacobian) | Primary met 4/4: cold/nominal off-current median 0.53–1.20 → 0.11–0.70 decades. Drain slope restored (pooled gds ≈ C; TSMC5 NMOS hot-region p99 9.8 vs C 12.1 mS). But 33–36/36 derivative groups, 329–452 new negative gds and value tails at every temperature breach, the worst often charges trained with C's objective | Rejected; vetoes may be noise-level |
-
-Evidence: [V7.7.7 comparison](../accuracy/2026-10-03-v777-model-experiments.md),
+O, N, R, S, W, B, J, SB, K, K-diag and K2 were all rejected or incomplete
+before this retry: [V7.7.7 comparison](../accuracy/2026-10-03-v777-model-experiments.md),
 [next-cycle report](../accuracy/2026-10-03-next-cycle-model-experiments.md),
 [source-basis screen](../accuracy/2026-10-04-source-basis-screen.md),
-[KCL-closure screen](../accuracy/2026-10-04-kcl-closure-screen.md) (K, K-diag, K2).
-The SB, K and K2 runs' C retrains reproduced the preserved C bit-for-bit
-(`dd34387`, `cd68101`, `4388793`).
+[KCL-closure screen](../accuracy/2026-10-04-kcl-closure-screen.md).
 
-### External review and census (2026-10-04)
+### Kept infrastructure and open prerequisites
 
-A two-round Codex review (`gpt-6-sol`; [summary](../../results/research_review_20261004/RESEARCH_REVIEW.md))
-found the W/B rejections justified. Its lesson: a value-only fit leaves voltage
-derivatives underdetermined, so value metrics cannot select models for Newton
-or AC use. It ranked four new mechanisms (below).
-
-- **Opvar check** ([script](../../results/research_review_20261004/branch_basis_check.py)):
-  648 PyCMG points, TSMC5/12, both polarities, three temperatures. BSIM-CMG
-  opvars reconstruct terminal currents within 1.3e-13 A (`ig = −IGTOT`,
-  `id ≈ −IDEFF`, `is ≈ −ISEFF`). At hot TSMC5 NMOS off-state the source
-  current is the 0.635 nA channel current while drain and gate carry ~2.07 mA.
-- **Closure-cancellation census** ([script](../../results/research_review_20261004/closure_cancellation_census.py),
-  [counts](../../results/research_review_20261004/closure_cancellation_census.json)),
-  all C rows. Deriving the source by KCL (today's basis) amplifies head error
-  by κ > 1e6 in up to 83,037 hot rows per bundle. Deriving the drain instead
-  gives κ > 1e6 in zero rows of any bundle, temperature or Vds sign
-  (max 9.4e5; reverse-mode max 661).
-
-## Proposals to try
-
-In priority order. Model arms change one mechanism on DirectNet medium,
-TSMC5/12 × NMOS/PMOS, seed 42, about 8 shared-A100 job-hours, and stop at
-the first rejection: `scripts/screen_matched_candidate.py` → 648-point origin
-screen → matched-bias Miller → 92-job/366-row circuit pilot.
-
-1. **Calibrate the vetoes from seed spread (next; about 9 A100 job-hours plus
-   CPU).** Retrain C at seeds 7/17/123 for all four bundles and screen each
-   against seed 42 with `--allow-differ seed`. A guard that any C seed
-   breaches measures retraining noise, not a mechanism. Then re-score the
-   stored screen arrays of K2, SB, K, E2 and E3 against the measured spread;
-   no retraining is needed. E5 (a near-null change) and K2's charge tails
-   both point to noise-level guards. Promotion thresholds stay frozen; this
-   only sets what an exploratory breach means.
-2. **Revive K2 if it clears calibrated vetoes.** Restore it from `4388793`,
-   replicate seeds 42/7/17/123, then run the origin, Miller and circuit
-   stages. If the 2× CPU cost matters, test a stop-gradient source head on
-   detached main-trunk features instead.
-3. **Leakage arm plus separation (after 1).** If E2's subthreshold scale or
-   E3's µA band survives calibrated vetoes, combine it with K2's isolation.
-   Only individually passing mechanisms are combined.
-4. **Signed input warp** `asinh(Vds/1 mV)` with `s_id = 1e-7 A` on O data,
-   against an identical N control (`--id-asinh-scale` and
-   `scripts/v777_prepare_origin_data.py` are kept for it). Any new resolved
-   negative origin gds kills it.
-5. **PDK-bin identity feature** on unchanged C data and update budget, to test
-   the piecewise-parameter discontinuity that B's added data could not fix.
-6. **Pairwise resolved secants**, from scratch, only after a matched-bias
-   Miller diagnostic shows a small MNA KCL residual and better forced-bias AC
-   gain. Like any J successor, it must not map labels through the predicted
-   current (E1/E6 diverged that way).
-7. **Conditional:** separate current/charge networks (only if gradient
-   conflict is measured) and a zero-drain-plus-secant drain surface (only if
-   the leakage–slope conflict survives).
-
-Kept infrastructure: derivative-label sidecars
-(`scripts/prepare_current_jacobian_data.py`), the matched screen, the origin
-screen, epoch snapshots, frozen splits and the trained-temperature
-restriction. Rejected-arm code (J/W/B losses and preparation, `--current-basis
-source|kcl|kcl_split`, `--mask-target-loss`, E1–E7 ports, the S selector) is
-recoverable from `4388793`.
-
-Prerequisites still open: LEVEL=72 control failures in LDO and SRAM-mode
-rows; remaining Phase 1 attribution (high-NFIN DC, polarity swaps).
+- Kept: derivative-label sidecars, the matched and origin screens, epoch
+  snapshots and frozen splits, the trained-temperature restriction.
+- Guards, in order: matched screen → 648-point origin → matched-bias Miller →
+  84-job/358-row circuit pilot. The pilot does not replace the
+  92-job/366-row qualification pass.
+- Open: LEVEL=72 control failures in LDO and SRAM-mode rows, and the remaining
+  Phase 1 attribution (high-NFIN DC, polarity swaps).
 
 ## Acceptance
 
-A screen arm is rejected for any lost convergence against its control or the
-preserved baseline, new qualification failure, broken closure, new resolved
-wrong-sign slope, or a per-temperature/terminal p95/p99 tail beyond 1.02×
-control plus the frozen floor. Single-seed survivors need four-seed
-replication, untouched confirmation geometries/temperatures, BSIM-AR
-transfer and five-technology qualification before promotion. Exploratory
-reports also give paired per-group deltas and gained/lost convergence.
+A screen arm is rejected for any of the following against its control or the
+preserved baseline:
+- lost convergence or a new qualification failure;
+- broken closure or a new resolved wrong-sign slope;
+- a per-temperature/terminal p95/p99 tail beyond 1.02× the control plus the
+  frozen floor.
+
+Before promotion, a single-seed survivor needs four-seed replication,
+untouched confirmation geometries and temperatures, BSIM-AR transfer and
+five-technology qualification. Exploratory reports also give paired
+per-group deltas and gained/lost convergence.
 
 ## Decisions (2026-10-04)
 
-1. **BSIM-AR replication** uses `medium`, with the size named in every
-   report; `large` is not funded for replication.
-2. **Temperature support** is restricted to the three trained temperatures.
-   LEVEL=75/76 now raise at any other temperature, even inside the
-   normalization box (`TRAINED_TEMPERATURES_K`).
-3. **Hot (+125 °C) scope** is deferred. No separate hot bundle, hot-card
-   audit or hot-specific target for now. Hot rows stay in the existing gates
-   and denominators. The running K diagnostic was registered before this
-   decision and finishes as registered.
+1. BSIM-AR replication uses `medium` and names the size in every report. R's
+   registered large-model test is the only exception.
+2. LEVEL=75/76 raise at any temperature other than the three trained ones
+   (`TRAINED_TEMPERATURES_K`).
+3. Hot (+125 °C) scope is deferred; hot rows stay in the existing gates and
+   denominators.

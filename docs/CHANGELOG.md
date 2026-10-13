@@ -21,6 +21,16 @@ Matched single-seed screens (DirectNet medium, TSMC5/12 × NMOS/PMOS, seed 42)
 against a same-commit control C. No arm was promoted; the release stays
 V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
 
+- **Both-family retry (2026-10-05 to 10-13), closed.** Every arm on
+  DirectNet-Full and BSIM-AR-Full was rejected; E1/E1b/E4 on BSIM-AR were
+  withdrawn for cost. The K2 claim of matched GPU random draws is withdrawn
+  (its CPU-only RNG fork still reset CUDA). Only **W_bounded** returns to
+  `main`, opt-in and BSIM-AR only: it was the closest arm (vs C 2 lost / 25
+  gained; vs preserved 10 lost / 7 gained, no new qualification failure).
+  Unbounded W is not kept. Archived arm code: tag `archive/accuracy-retry-20261005`.
+  The [retry report](accuracy/2026-10-05-rejected-proposal-retry.md) owns the
+  measurements. Defaults are unchanged.
+
 - **Plan review round 2.** [Diagnostics](accuracy/2026-10-01-nn-plan-review-round2.md)
   retracted the claim that smaller current-normalization scales fix the
   drain-origin region (dead band, wrong conductance); found reference-bin

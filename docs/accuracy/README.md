@@ -27,6 +27,9 @@ records the last revision that holds them.
 
 ## Experimental screens
 
+- [Rejected-proposal retry](2026-10-05-rejected-proposal-retry.md): closed
+  both-family exploration, seed calibration, the K2 CUDA random-state
+  confound and the BSIM-AR continuation; every arm rejected, no model promoted.
 - [V7.7.7 model experiments](2026-10-03-v777-model-experiments.md): complete
   pilot comparisons; all changed candidates rejected.
 - [Next-cycle experiments](2026-10-03-next-cycle-model-experiments.md):
