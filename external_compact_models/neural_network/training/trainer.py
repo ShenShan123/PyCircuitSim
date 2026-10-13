@@ -16,6 +16,7 @@ Both differences are gated on a single ``is_transformer`` flag inside
 
 from __future__ import annotations
 
+import copy
 import os
 import time
 import hashlib
@@ -229,6 +230,8 @@ def _epoch_train(
     amp: bool = False,
     clip_grad: bool = False,
     autoregressive_training: bool = False,
+    worst_group_loss: Optional[nn.Module] = None,
+    worst_group_coefficient: float = 0.0,
 ) -> Tuple[float, float]:
     """Run one epoch and return mean total and auxiliary loss."""
     model.train()
@@ -238,7 +241,8 @@ def _epoch_train(
     total = torch.zeros((), device=device)
     total_aux = torch.zeros((), device=device)
     n = 0
-    for x, y, tc, w in loader:
+    for batch in loader:
+        x, y, tc, w = batch[:4]
         x, y, tc, w = (x.to(device), y.to(device),
                        tc.to(device), w.to(device))
         optimizer.zero_grad()
@@ -261,7 +265,20 @@ def _epoch_train(
                 asinh_scale=aux_norm["asinh_scale"])
             loss = loss + sub
             total_aux += sub.detach()
+        if worst_group_loss is not None:
+            raw, groups = (value.to(device) for value in batch[4:])
+            auxiliary = worst_group_coefficient * worst_group_loss(pred, raw, groups)
+            loss = loss + auxiliary
+            total_aux += auxiliary.detach()
+            if not torch.isfinite(loss):
+                raise FloatingPointError("non-finite training objective")
         loss.backward()
+        if worst_group_loss is not None:
+            gradients = [parameter.grad.detach().reshape(-1) for parameter in model.parameters()
+                         if parameter.grad is not None]
+            if gradients and not torch.isfinite(torch.cat(gradients)).all():
+                raise FloatingPointError(
+                    "non-finite W objective gradient before optimizer update")
         if is_transformer or clip_grad:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
@@ -383,6 +400,9 @@ def _train_loop(
     run_metadata: Optional[Dict[str, object]] = None,
     cosine_epochs: Optional[int] = None,
     save_epoch_snapshots: bool = False,
+    worst_group_loss: Optional[nn.Module] = None,
+    worst_group_ids: Optional[np.ndarray] = None,
+    worst_group_coefficient: float = 0.0,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     horizon = epochs if cosine_epochs is None else cosine_epochs
     if epochs < 1 or horizon < epochs or horizon < 1:
@@ -496,10 +516,14 @@ def _train_loop(
         print(f"  LDS x class-weight product renormalized; post-product "
               f"per-target mean = {np.round(lds.mean(axis=0), 6).tolist()}")
 
+    train_tensors = (train_ds.inputs, train_ds.outputs, train_ds.tech_codes,
+                     torch.tensor(lds, dtype=torch.float32))
+    if worst_group_loss is not None:
+        # Raw labels stay canonical float64; group IDs are row-aligned.
+        train_tensors += (torch.as_tensor(train_ds.raw_outputs, dtype=torch.float64),
+                          torch.as_tensor(worst_group_ids, dtype=torch.long))
     train_loader = _pick_loader(
-        (train_ds.inputs, train_ds.outputs, train_ds.tech_codes,
-         torch.tensor(lds, dtype=torch.float32)),
-        batch_size, True, device, "train")
+        train_tensors, batch_size, True, device, "train")
     val_loader = _pick_loader(
         (val_ds.inputs, val_ds.outputs, val_ds.tech_codes),
         batch_size, False, device, "val")
@@ -616,7 +640,9 @@ def _train_loop(
             ema_model=avg_model if swa_mode == "ema" else None,
             subthresh_loss=subthresh_loss, aux_norm=aux_norm,
             amp=amp, clip_grad=clip_grad,
-            autoregressive_training=autoregressive_training)
+            autoregressive_training=autoregressive_training,
+            worst_group_loss=worst_group_loss,
+            worst_group_coefficient=worst_group_coefficient)
         if swa_mode == "swa" and epoch >= swa_start:
             avg_model.update_parameters(model)
             if epoch == swa_start:
@@ -655,7 +681,7 @@ def _train_loop(
         if epoch <= 5 or epoch % 10 == 0 or marker:
             extra = (
                 f" aux={train_aux:.5f}"
-                if subthresh_loss is not None else ""
+                if subthresh_loss is not None or worst_group_loss is not None else ""
             )
             print(f"  {epoch:4d} | train={train_loss:.5f}{extra} "
                   f"val={val_loss:.5f} lr={lr_now:.2e}{marker}")
@@ -870,12 +896,34 @@ def train_transformer(
     id_asinh_scale: Optional[float] = None,
     cosine_epochs: Optional[int] = None,
     save_epoch_snapshots: bool = False,
+    lam_worst_group: float = 0.0,
+    worst_group_floors: Optional[Sequence[float]] = None,
+    worst_group_min_count: int = 64,
+    worst_group_weight_cap: float = 4.0,
+    worst_group_bound_labels: bool = False,
 ) -> Tuple[nn.Module, _NormalizerBase]:
-    """Train a six-surface BSIM-AR-Full checkpoint bundle."""
+    """Train a six-surface BSIM-AR-Full checkpoint bundle.
+
+    ``lam_worst_group`` > 0 adds the opt-in W_bounded objective: capped
+    worst-group physical error evaluated only inside each surface's
+    training-label range. Unbounded W overflowed its gradient on BSIM-AR and
+    was rejected, so the label bound is required.
+    """
     from neural_network.models.transformer import TransformerEncoderModel
 
     if id_asinh_scale is not None and init_from is not None:
         raise ValueError("a changed current transform must train from scratch")
+    if not np.isfinite(lam_worst_group) or lam_worst_group < 0:
+        raise ValueError("the W coefficient must be finite and nonnegative")
+    if worst_group_bound_labels and not lam_worst_group:
+        raise ValueError("worst-group label bounds only modify an active W objective")
+    if lam_worst_group:
+        if not worst_group_bound_labels:
+            raise ValueError("W requires training-label bounds (W_bounded); unbounded W was rejected")
+        if worst_group_floors is None:
+            raise ValueError("W requires explicitly registered six-surface objective floors")
+        if init_from is not None or amp or split_mode != "combo":
+            raise ValueError("W requires from-scratch, AMP-off training with frozen combo splits")
 
     epochs = epochs if epochs is not None else config.max_epochs
     batch_size = batch_size if batch_size is not None else config.batch_size
@@ -974,6 +1022,28 @@ def train_transformer(
                     "id_asinh_scale": id_asinh_scale,
                     "normalization_rule": ("asinh-fixed-id-v1" if id_asinh_scale is not None
                                            else "asinh-geomean-v1")}
+    worst_loss, worst_ids = None, None
+    if lam_worst_group:
+        from neural_network.data.worst_group import prepare_worst_group
+        from neural_network.losses.worst_group import WorstGroupLoss
+        specification, worst_ids = prepare_worst_group(
+            data_path, train_ds.row_ids, device_type,
+            floors=np.asarray(worst_group_floors), min_count=worst_group_min_count,
+            label_bounds=True)
+        # Predictions arrive in BSIM-AR target order; raw labels stay canonical.
+        stats = copy.deepcopy(normalizer.stats)
+        columns = list(stats.output_columns or FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
+        order = [columns.index(name) for name in target_columns]
+        stats.output_columns = list(target_columns)
+        for field in ("output_mean", "output_std", "asinh_scale"):
+            values = getattr(stats, field)
+            if values is not None:
+                setattr(stats, field, values[order])
+        worst_loss = WorstGroupLoss(stats, specification,
+                                    weight_cap=worst_group_weight_cap).to(device)
+        run_metadata["worst_group"] = {
+            "coefficient": lam_worst_group, "weight_cap": worst_group_weight_cap,
+            "specification": specification.to_dict()}
     trained = _train_loop(
         model=model, is_transformer=True,
         train_ds=train_ds, val_ds=val_ds, test_ds=test_ds,
@@ -997,6 +1067,8 @@ def train_transformer(
         run_metadata=run_metadata,
         cosine_epochs=cosine_epochs,
         save_epoch_snapshots=save_epoch_snapshots,
+        worst_group_loss=worst_loss, worst_group_ids=worst_ids,
+        worst_group_coefficient=lam_worst_group,
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"

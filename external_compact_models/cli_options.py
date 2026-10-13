@@ -229,6 +229,14 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
                         help="Cosine horizon; must cover the requested epoch budget")
     parser.add_argument("--save-epoch-snapshots", action="store_true",
                         help="Retain EMA/model snapshots for validation-only selection experiments")
+    parser.add_argument("--lam-worst-group", type=float, default=0.0,
+                        help="Experimental W_bounded coefficient (BSIM-AR only); needs --worst-group-bound-labels")
+    parser.add_argument("--worst-group-floors", type=str,
+                        help="Six registered objective floors: Id,Ig,Ib (A),Qd,Qg,Qb (C)")
+    parser.add_argument("--worst-group-min-count", type=int, default=64)
+    parser.add_argument("--worst-group-weight-cap", type=float, default=4.0)
+    parser.add_argument("--worst-group-bound-labels", action="store_true",
+                        help="Evaluate W only inside each surface's training-label range")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

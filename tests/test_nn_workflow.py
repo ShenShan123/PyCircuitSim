@@ -77,6 +77,8 @@ _BACKEND_SAMPLES = {
         "subthresh": True, "lam_subthresh": "0.2", "subthresh_s2": "2e-9",
         "subthresh_upper": "2e-6", "subthresh_floor": "2e-12", "subthresh_off_floor": "2e-10",
         "subthresh_ceiling_k": "2.0", "subthresh_ceiling_w": "3.0",
+        "lam_worst_group": "0.01", "worst_group_floors": "1e-12,1e-12,1e-12,1e-20,1e-20,1e-20",
+        "worst_group_min_count": "64", "worst_group_weight_cap": "4", "worst_group_bound_labels": True,
     },
 }
 

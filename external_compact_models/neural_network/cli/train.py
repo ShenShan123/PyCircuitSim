@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 from pathlib import Path
 
@@ -108,6 +109,18 @@ def _make_save_prefix(args: argparse.Namespace) -> str:
 
 
 def _run(args: argparse.Namespace) -> None:
+    if args.lam_worst_group and args.model != "transformer":
+        raise SystemExit("--lam-worst-group (W_bounded) is supported only by the BSIM-AR-Full trainer")
+    if args.worst_group_bound_labels and not args.lam_worst_group:
+        raise SystemExit("--worst-group-bound-labels only modifies an active W objective")
+    floors = None
+    if args.worst_group_floors is not None:
+        try:
+            floors = [float(value) for value in args.worst_group_floors.split(",")]
+        except ValueError as exc:
+            raise SystemExit("--worst-group-floors requires six positive numbers") from exc
+        if len(floors) != 6 or any(not math.isfinite(value) or value <= 0 for value in floors):
+            raise SystemExit("--worst-group-floors requires six finite positive numbers")
     data_path = _resolve_data_path(args)
     if not data_path.exists():
         raise SystemExit(f"Dataset not found: {data_path}")
@@ -207,6 +220,11 @@ def _run(args: argparse.Namespace) -> None:
         subthresh_off_floor=args.subthresh_off_floor,
         subthresh_ceiling_k=args.subthresh_ceiling_k,
         subthresh_ceiling_w=args.subthresh_ceiling_w,
+        lam_worst_group=args.lam_worst_group,
+        worst_group_floors=floors,
+        worst_group_min_count=args.worst_group_min_count,
+        worst_group_weight_cap=args.worst_group_weight_cap,
+        worst_group_bound_labels=args.worst_group_bound_labels,
         **common,
     )
 

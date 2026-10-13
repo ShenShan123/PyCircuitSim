@@ -281,14 +281,16 @@ prefixed with `train-` on `flow`:
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
 | Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
 | Subthreshold auxiliary loss | `--subthresh`, `--lam-subthresh`, `--subthresh-s2`, `--subthresh-upper`, `--subthresh-floor`, `--subthresh-off-floor`, `--subthresh-ceiling-k`, `--subthresh-ceiling-w` |
+| Experimental W_bounded loss (BSIM-AR) | `--lam-worst-group` with `--worst-group-bound-labels`, `--worst-group-floors`, `--worst-group-min-count`, `--worst-group-weight-cap`; calibrate the coefficient with `scripts/calibrate_worst_group_coefficient.py --family transformer --bound-labels` |
 | Output naming and replacement | `--exp-name`, `--overwrite` |
 
 The existing base loss is class-weighted BNI-MAE; BSIM-AR additionally supports
-the subthreshold auxiliary term. These flags select the implemented losses
+the subthreshold auxiliary term and the opt-in W_bounded term, which was not
+promoted. These flags select the implemented losses
 and strategies. They do not introduce a new numerical loss implementation.
 
-Rejected accuracy arms (J, W, B, SB, K, K2 and the E1–E7 re-tries) were
-removed after screening; the [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
+Rejected accuracy arms (J, unbounded W, B, SB, K, K2, R/S, N, warp, PDK-bin,
+secants and the E1–E7 re-tries) were removed after screening; the [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
 records their outcomes and the commits that hold their code.
 
 Derivative labels for screening come from a frozen origin dataset; prepare
