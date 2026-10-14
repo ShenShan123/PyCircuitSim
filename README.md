@@ -442,7 +442,7 @@ existing artifacts. An older dataset source requires
 `--dataset-source-commit FULL_SHA` and must pass the existing exact source
 inventory comparison. This command does not promote models or overwrite the
 published accuracy reports. The release-specific V7.7.2 supervisor below
-continues to own its ongoing campaign.
+owns the closed V7.7.2 campaign.
 
 ## 1. Generate full-terminal datasets
 
@@ -466,10 +466,10 @@ A canonical dataset has a checksum-bound `.npz.complete` marker and label
 sidecars. Training rejects missing, stale, dirty-source, diagnostic, or
 incomplete artifacts. NFIN=1 is outside the training domain.
 
-The V7.7.2 regeneration/retraining campaign is scheduled in
+The closed V7.7.2 regeneration/retraining campaign is recorded in
 [`docs/plans/2026-09-05-v772-full-retraining.md`](docs/plans/2026-09-05-v772-full-retraining.md).
 V7.7.1 and V7.7.2 now share one training queue, released as V7.7.2. From the
-clean V7.7.2 worktree, start or resume its training-to-evaluation supervisor:
+clean V7.7.2 worktree, its training-to-evaluation supervisor was run as:
 
 ```bash
 conda run --no-capture-output -n pycircuitsim python -u \
@@ -482,9 +482,8 @@ cat results/v772_campaign/state.json results/v772_campaign/training_progress.jso
 
 The supervisor writes state under `results/v772_campaign/`. The frozen
 training worktree retains its regenerated data in `results/v771_r2_data/`
-and bundles in `results/v771_r2_checkpoints/`; these are the consolidated
-campaign's active artifacts. Duplicate generation remains an abandoned
-attempt. Running training jobs continue without restart.
+and bundles in `results/v771_r2_checkpoints/`; these remain the shipped
+V7.7.2 artifacts.
 
 After all 80 training jobs exit successfully, the supervisor validates their
 bundles and starts the 600 clean and 1,200 simple-v2 evaluation jobs. Scoring

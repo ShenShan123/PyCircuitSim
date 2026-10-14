@@ -31,7 +31,7 @@ and retrained C produce the same row verdicts in this pass.
 | B |120/122|21|9|6|Rejected: convergence loss|
 | SB |121/122|9|4|12|Rejected: convergence loss|
 | Historical K2 |122/122|3|0|13|Promising pilot; attribution confounded|
-| Corrected K2 |122/122|5|2|13|Fails strict no-loss rule; both-family exploration continues|
+| Corrected K2 |122/122|5|2|13|Rejected: fails strict no-loss rule (4/4 seeds lose 2–4 rows)|
 
 Characterizability and solver convergence are separate. Relative to C,
 O recovers 12 and loses 15 characterizable rows; B recovers 8 and loses 10;
@@ -88,7 +88,8 @@ supply sweeps at 0.005 V (ramp) and 0.025 V (down-sweep). Its Miller gain errors
 are 1.0637 dB (TSMC5) and 0.2955 dB (TSMC12), both PASS. The fresh origin sign
 screen passes; tight raw value/Jacobian screens remain REJECTED. This does
 not satisfy the strict no-convergence-loss rule and is not a promoted result.
-Circuit seed variability and the BSIM-AR trial remain to be assessed.
+Seed replication (all 4 seeds lose 2–4 rows) and BSIM-AR (all 4 seeds fail
+origin) both reject K2.
 
 ## Calibration and both-family work
 
@@ -188,8 +189,8 @@ production objective. It does not establish that conflicts never occur.
 The registered conditional split-network proposal is rejected for this cycle
 because its trigger is absent; no split-network implementation was added.
 Evidence: `results/nn_accuracy_retry_20261005/gradient_conflict/summary.json`.
-The separate zero-drain-plus-secant conditional proposal remains pending its
-leakage–slope prerequisite.
+The separate zero-drain-plus-secant conditional proposal was never
+triggered: no arm produced its leakage–slope prerequisite.
 
 ## BSIM-AR matched-bias diagnostic
 
@@ -218,7 +219,8 @@ finds the same 48 new negative points, with the identical per-bundle counts.
 Candidate current, conductance and capacitance arrays are bit-identical across
 the two comparisons. Thus the guard failure also holds within the matched
 50-epoch recipe; it is not explained solely by comparing training budgets.
-The registered seed replication continues.
+The registered seed replication confirms it: all 4 seeds fail origin (30–48
+new negative gds).
 
 The first attempt was an infrastructure ERROR: the preserved V7.7.1 markers
 carry dataset provenance but predate `training.tech_scope`. The repaired
@@ -253,7 +255,8 @@ Losses vs N concentrate in TSMC5 (LDO 4, unity-gain buffer 2, diff-pair 2,
 SRAM write margin 2, NOR2, 12-T buffer) and TSMC12 (SRAM write margin 2,
 NAND2). Evidence: `proposal_source/results/proposal_evaluation_v2/state.json`
 and `comparisons/pilot_proposal_direct_{N_control_s42,preserved}_vs_proposal_direct_Warp_s42.json`
-under the run directory. The BSIM-AR Warp trial is still queued.
+under the run directory. BSIM-AR Warp is also rejected: 4 new negative
+origin gds.
 
 ## PDK-bin identity (proposal 5), DirectNet seed 42
 
@@ -272,7 +275,7 @@ verdicts exactly. **Rejected: lost convergence.**
 Losses: TSMC5 LDO (4 rows), beta multiplier (3), cascode stack (3), NAND2;
 TSMC12 12-T buffer (2), diode load. Evidence: `proposal_evaluation_v2/state.json`
 and `comparisons/pilot_proposal_direct_C_control_s42_vs_proposal_direct_PDK_s42.json`.
-The BSIM-AR PDK trial is queued.
+BSIM-AR PDK is also rejected: 7 new negative origin gds.
 
 ## Physical Jacobian (J_small), DirectNet seed 42
 
@@ -313,7 +316,8 @@ those vetoes measure retraining noise for this recipe.
 The envelope is descriptive (coordinatewise max of seed deltas), not a
 confidence bound; qualification thresholds are unchanged. K2's separate
 origin rejection (48 new negative on-state gds, re-confirmed under evaluator
-`afeda63`) stands. SB/K/W/B readouts follow once their BSIM-AR screens finish.
+`afeda63`) stands. BSIM-AR SB, K and B fail origin (6, 19 and 9 new negative
+gds); W stopped on a non-finite gradient and was replaced by W_bounded.
 Evidence: `dual/transformer_calibrated_readout.json`.
 
 ## Corrected K2 replication, DirectNet
