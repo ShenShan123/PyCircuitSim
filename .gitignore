@@ -79,3 +79,6 @@ logs/
 external_compact_models/bsim_cmg/build/
 PDKs/TSMC*/
 PDKs/modelcards.tar.gz*
+
+# Paper drafting workspace (LaTeX, figures, plans)
+paper/
