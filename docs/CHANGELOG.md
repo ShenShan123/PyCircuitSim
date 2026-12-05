@@ -21,6 +21,23 @@ Matched single-seed screens (DirectNet medium, TSMC5/12 × NMOS/PMOS, seed 42)
 against a same-commit control C. No arm was promoted; the release stays
 V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
 
+- **Band gds loss G (2026-12-05), rejected at calibration.** A bounded
+  relative gds loss on saturated band rows (0.05–10 µA/fin, all geometries),
+  mapped through the label current. Calibrated as paired 40-epoch DN-medium
+  fine-tunes on seed 42.
+  - Every λ (0.001–0.3) brings band gds error to 0.3–3.1 % median and 1–17 %
+    p90; the control is at 4.8–13.2 % and 22–63 %. Every λ also fails the
+    registered value guards, because band Id/gm error grows with λ.
+  - λ = 0.001 missed on TSMC12 PMOS only (gm 1.506×, limit 1.5×). The user
+    approved the low-λ extension after the registered grid failed; no third
+    round.
+  - Dead end: λ search on gds alone. A successor needs explicit band Id/gm
+    terms.
+  - Shipped with it: `prepare_current_jacobian_data.py --selection band
+    --modelcard-binding parent-currents` and `scripts/replay_amplifier_ac.py`
+    (forced-OP replay of eight amplifier AC cells).
+  [Calibration](accuracy/2026-12-05-band-gds-calibration.md).
+
 - **Amplifier AC attribution (2026-12-04), diagnostic.** No simulator or
   interface defect was found.
   - The PyCircuitSim LEVEL=72 control matches NGSPICE to ≤ 0.017% on 94/95

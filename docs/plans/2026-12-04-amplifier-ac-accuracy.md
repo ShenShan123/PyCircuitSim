@@ -1,6 +1,6 @@
 # Improving NN accuracy on amplifier AC
 
-Status: **Phase 2 F in progress (2026-12-05).** The release stays
+Status: **G closed at calibration (2026-12-05); Phase 0 complete.** The release stays
 **V7.7.7**. The [attribution report](../accuracy/2026-12-04-amplifier-ac-attribution.md)
 owns the diagnosis; earlier arms are in the
 [accuracy plan](2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
@@ -97,6 +97,8 @@ controls). Guard ladder: 0.1 screen → 648-point origin → matched-bias Miller
   rate for a short budget. Shared starting weights cancel most seed variance,
   and each run takes hours, not days.
 - **Full retrain with G** only if F clears the 0.1 target.
+  - **Outcome:** G was rejected at λ calibration, so F pairs and the retrain
+    were not run ([calibration](../accuracy/2026-12-05-band-gds-calibration.md)).
 
 ### F registration (2026-12-05, before any G training)
 
@@ -245,3 +247,12 @@ Not this plan's metric.
     −0.29 dB (TSMC12); predicted Miller offset −89 → −15 µV and −423 →
     −45 µV. TSMC5 LDO PSRR overshoots (+22.4 → −15.8 dB). λ ≥ 0.1 worsens
     the Miller rows again.
+- 2026-12-05, extension (λ 0.001, 0.003; 8 runs, all exit 0): **neither
+  qualifies, so G is closed.** λ = 0.001 meets the band target (median
+  1.6–3.1 %, p90 4.8–17.3 %) and passes every guard except on TSMC12 PMOS
+  (gm 1.506×, test i_d 1.11×). λ = 0.003 fails Id in three bundles.
+  - Replay, λ = 0.001 vs control: Miller forced-OP −3.41 → −0.48 dB
+    (TSMC5) and −3.09 → −0.70 dB (TSMC12); predicted offset −89 → −17 µV
+    and −423 → −72 µV.
+  - Next, if pursued: a new registration that constrains band Id/gm
+    explicitly (a band value term next to G), not a further λ search.

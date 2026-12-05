@@ -27,6 +27,8 @@ records the last revision that holds them.
 
 ## Experimental screens
 
+- [Band gds loss calibration](2026-12-05-band-gds-calibration.md): G
+  rejected; it fixes band gds about 10× but degrades band Id and gm at every λ.
 - [Amplifier AC attribution](2026-12-04-amplifier-ac-attribution.md): no
   simulator or interface defect found;
   open-loop AC error is NN saturation-gds error at sub-µA bias, inside a
