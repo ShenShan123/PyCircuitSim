@@ -225,3 +225,17 @@ Not this plan's metric.
   - C seed 42 at TSMC5: the LDO PSRR is 23.8 dB off even at the forced
     reference operating point, so that error is small-signal, not an
     operating-point miss.
+- 2026-12-05, λ calibration (seed 42, 20 runs, all exit 0): **no λ
+  qualifies under the registered rule, so G as registered is rejected at
+  calibration.**
+  - G fixes the band gds error by an order of magnitude at every λ: median
+    0.3–1.3 %, p90 1.0–4.2 % (paired control 4.8–13.2 % / 22–63 %). Band
+    pair offset falls from 35–48 µV to 1–9 µV median.
+  - It moves band Id and gm. At λ = 0.01, band Id median error is
+    1.1–2.0 % (1.6–5.3× control) and gm 0.45–1.9 % (0.9–3.6×). TSMC12 PMOS
+    test i_d NRMSE is 1.56×. Damage grows with λ (λ = 0.3: Id 3.5–18 %).
+  - Replay at the NGSPICE OP (diagnostic, seed 42, λ = 0.01 vs control):
+    Miller forced-OP gain error −3.41 → −0.49 dB (TSMC5) and −3.09 →
+    −0.29 dB (TSMC12); predicted Miller offset −89 → −15 µV and −423 →
+    −45 µV. TSMC5 LDO PSRR overshoots (+22.4 → −15.8 dB). λ ≥ 0.1 worsens
+    the Miller rows again.
