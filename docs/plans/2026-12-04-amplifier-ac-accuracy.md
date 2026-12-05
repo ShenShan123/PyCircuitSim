@@ -200,3 +200,28 @@ Not this plan's metric.
   BSIM-AR float32/float64 topology pairs stopped at a 4 h cap and are not
   compared. Git: Phase 0 on a branch, G in a separate worktree (user
   decision).
+
+- 2026-12-05, Phase 2 G built (`5928e8b`, `a234aed`): band sidecar mode,
+  the G loss (runtime-stamp parity test, NMOS and PMOS), `--checkpoint-rule
+  final` and `--require-init-normalization`. The four C seeds share dataset,
+  split, normalization and commit, so their warm starts are compatible.
+- 2026-12-05, band sidecars over the C dataset: 829k–908k labels per bundle,
+  840–900 strata, every NGSPICE check passed. The first attempt failed on the
+  card hashes (F registration, card binding); with `parent-currents` every
+  label reproduced its parent row. 65–72 % of the training labels are
+  saturated (gm/gds ≥ 5) and enter G.
+- 2026-12-05, λ calibration launched on seed 42 (20 runs). G costs ~7× a
+  value step (49 s/epoch alone) because its finiteness checks sync every
+  step; a calibration stage takes ~2 h on four A100s.
+- 2026-12-05, Phase 0.2: `scripts/replay_amplifier_ac.py` replays the Miller
+  open loop, `opamp_rejection`, the LDO AC rows and `diffpair_active_load` at
+  the NGSPICE operating point: forced-OP AC (NN vs LEVEL=72) and a one-step
+  Newton prediction of the NN operating-point move, flagged invalid beyond
+  the supply. `tests/test_amplifier_replay.py` (3 pass) checks it on linear
+  circuits.
+  - It reproduces the triage Miller replay on TSMC12 (−3.16 dB forced-OP
+    gain, −196 mV predicted shift, 419 µV offset). LEVEL=72 control shifts
+    are ≤ 0.012 mV.
+  - C seed 42 at TSMC5: the LDO PSRR is 23.8 dB off even at the forced
+    reference operating point, so that error is small-signal, not an
+    operating-point miss.
