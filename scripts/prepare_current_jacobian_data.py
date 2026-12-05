@@ -23,7 +23,8 @@ for directory in (ROOT / "external_compact_models/bsim_cmg", ROOT / "external_co
 
 from neural_network.config import CODE_TO_TECH_VARIANT
 from neural_network.data.current_jacobian import (
-    BAND_DENSITY_A_PER_FIN, BAND_MIN_FORWARD_VDS_V, CURRENT_JACOBIAN_CONTRACT, TERMINALS,
+    BAND_DENSITY_A_PER_FIN, BAND_MIN_FORWARD_VDS_V, CURRENT_JACOBIAN_CONTRACT,
+    PARENT_CURRENT_ATOL, PARENT_CURRENT_RTOL, TERMINALS,
     band_candidates, bias_regimes, load_current_jacobian,
     dc_quantization_floor, resolved_dc_entries, validate_jacobians,
 )
@@ -193,23 +194,25 @@ def evaluate_group(job: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("current evaluator process fingerprint differs from parent")
     card = Path(config.resolve_modelcard(device, variant, length, nfin)).resolve()
     digest = _sha256(card)
-    if digest not in job["parent_card_hashes"]:
+    if job["modelcard_binding"] == "sha256" and digest not in job["parent_card_hashes"]:
         raise ValueError("current evaluator modelcard differs from frozen parent")
     baked = evidence / f"group_{job['group_index']}.lib"
     model = config.get_model_name(device, variant)
     bake_inst_params(card, baked, model, dict(L=length, NFIN=nfin, TFIN=config.tfin,
                                             DEVTYPE=int(device == "nmos")))
-    labels, validation = [], []
+    labels, reevaluated, validation = [], [], []
     for index, (voltages, expected_current, row_id) in enumerate(zip(
             job["inputs"], job["currents"], job["row_ids"])):
         currents, matrix = strict_current_jacobian(instance, voltages,
             evidence / f"row_{int(row_id)}" / "rejected_label.npz", job["conductance_floor"])
-        if np.any(np.abs(currents[[0, 1, 3]]-expected_current) > 1e-15 + 1e-7*np.abs(expected_current)):
+        if np.any(np.abs(currents[[0, 1, 3]]-expected_current)
+                  > PARENT_CURRENT_ATOL + PARENT_CURRENT_RTOL*np.abs(expected_current)):
             np.savez_compressed(evidence / f"row_{int(row_id)}_parent_mismatch.npz",
                                 voltages=voltages, parent_current=expected_current,
                                 current=currents, jacobian=matrix)
             raise ValueError(f"re-evaluated current differs from immutable parent row {job['parent_indices'][index]}")
         labels.append(matrix)
+        reevaluated.append(currents[[0, 1, 3]])
         validation_position = int(job["validation_positions"][index])
         if validation_position >= 0:
             reference, dc, floor = validate_reference(
@@ -217,6 +220,7 @@ def evaluate_group(job: dict[str, Any]) -> dict[str, Any]:
                 job["conductance_floor"], job["reference_rtol"], job["dc_steps"])
             validation.append((validation_position, reference, dc, floor))
     return dict(label_positions=job["label_positions"], labels=np.asarray(labels, dtype=np.float64),
+                reevaluated=np.asarray(reevaluated, dtype=np.float64),
                 validation=validation, card=str(card), card_sha256=digest)
 
 
@@ -271,6 +275,7 @@ def prepare(args: argparse.Namespace) -> None:
         validation = validation[np.isin(validation, selected)]
     validation_positions = {int(row): index for index, row in enumerate(validation)}
     labels = np.empty((len(selected), 4, 4), dtype=np.float64)
+    reevaluated = np.empty((len(selected), 3), dtype=np.float64)
     reference = np.empty((len(validation), 4, 4), dtype=np.float64)
     dc = np.empty((len(validation), 2, 4, 4), dtype=np.float64)
     dc_floor = np.empty_like(dc)
@@ -296,9 +301,10 @@ def prepare(args: argparse.Namespace) -> None:
             validation_positions=np.asarray([validation_positions.get(int(row), -1) for row in parent_indices]),
             parent_card_hashes=frozenset(parent_hashes.values()), evidence=str(evidence),
             conductance_floor=args.conductance_floor, reference_rtol=args.reference_rtol,
-            dc_steps=tuple(args.dc_steps)))
+            dc_steps=tuple(args.dc_steps), modelcard_binding=args.modelcard_binding))
     for group_index, result in enumerate(evaluate_groups(jobs, args.workers)):
         labels[result["label_positions"]] = result["labels"]
+        reevaluated[result["label_positions"]] = result["reevaluated"]
         for position, ref, diff, floor in result["validation"]:
             reference[position], dc[position], dc_floor[position] = ref, diff, floor
         previous = cards.setdefault(result["card"], result["card_sha256"])
@@ -327,7 +333,7 @@ def prepare(args: argparse.Namespace) -> None:
                     diagnostic=args.diagnostic, source_sha256=source_hashes,
                     osdi_sha256=osdi_digest, modelcard_sha256=cards,
                     ngspice_sha256=ngspice_digest, per_stratum=args.per_stratum, workers=args.workers,
-                    selection=args.selection,
+                    selection=args.selection, modelcard_binding=args.modelcard_binding,
                     band_density_a_per_fin=(list(BAND_DENSITY_A_PER_FIN) if candidates is not None else None),
                     band_min_forward_vds_v=(BAND_MIN_FORWARD_VDS_V if candidates is not None else None),
                     seed=args.seed, conductance_floor=args.conductance_floor, reference_rtol=args.reference_rtol,
@@ -340,7 +346,7 @@ def prepare(args: argparse.Namespace) -> None:
     np.savez_compressed(temporary, row_ids=arrays["row_ids"][selected], partition=partition,
                         jacobian=labels, scales=scales, validation_row_ids=arrays["row_ids"][validation],
                         reference_ac=reference, reference_dc=dc, reference_dc_floor=dc_floor,
-                        reference_dc_resolved=dc_resolved,
+                        reference_dc_resolved=dc_resolved, reevaluated_currents=reevaluated,
                         metadata_json=np.array(json.dumps(metadata, sort_keys=True)))
     os.replace(temporary, output)
     if not args.diagnostic:
@@ -361,6 +367,10 @@ def main() -> None:
     parser.add_argument("--tech", choices=("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16"), required=True)
     parser.add_argument("--device", choices=("nmos", "pmos"), required=True)
     parser.add_argument("--per-stratum", type=int, default=8)
+    parser.add_argument("--modelcard-binding", choices=("sha256", "parent-currents"), default="sha256",
+                        help="sha256: evaluator cards must hash like the parent's; parent-currents: "
+                             "every label's re-evaluated currents must reproduce its parent row "
+                             "(for parents whose card files were regenerated since)")
     parser.add_argument("--selection", choices=("stratified", "band"), default="stratified",
                         help="stratified: every bias regime of frozen O data; band: amplifier "
                              "band rows (forward bias, 0.05-10 uA/fin) of any frozen parent")

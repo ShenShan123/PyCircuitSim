@@ -160,6 +160,33 @@ def test_loader_rejects_unsafe_supervision(files: tuple[Path, Path, dict[str, An
         load_current_jacobian(path, parent)
 
 
+@pytest.mark.parametrize("mutation,match", [
+    (None, None), ("perturbed", "differ from the frozen parent"),
+    ("missing", "re-evaluated currents"), ("unknown", "unknown modelcard binding"),
+])
+def test_parent_current_binding_replaces_card_hashes_only_with_reproduced_rows(
+        files: tuple[Path, Path, dict[str, Any]], mutation: str | None, match: str | None) -> None:
+    """A regenerated card file is acceptable only if every label reproduces its parent row."""
+    parent, path, arrays = files
+    metadata = json.loads(str(arrays["metadata_json"]))
+    metadata["modelcard_sha256"] = {"regenerated.lib": "9"*64}  # not a parent card hash
+    metadata["modelcard_binding"] = "unknown" if mutation == "unknown" else "parent-currents"
+    with np.load(parent) as source:
+        rows = list(source["row_ids"])
+        currents = source["outputs"][[rows.index(r) for r in arrays["row_ids"]], :3].copy()
+    if mutation == "perturbed":
+        currents[1, 0] += 1e-9
+    if mutation != "missing":
+        arrays["reevaluated_currents"] = currents
+    arrays["metadata_json"] = np.array(json.dumps(metadata))
+    _write_npz(path, arrays)
+    if match is None:
+        assert len(load_current_jacobian(path, parent).row_ids) == 3
+    else:
+        with pytest.raises(ValueError, match=match):
+            load_current_jacobian(path, parent)
+
+
 def test_loader_binds_completion_checksum(files: tuple[Path, Path, dict[str, Any]]) -> None:
     parent, path, _ = files
     with path.open("ab") as handle:
@@ -277,7 +304,7 @@ def test_geometry_worker_preserves_warm_start_order_and_global_positions(tmp_pat
         currents=np.tile([1e-4, 0, 0], (3, 1)), row_ids=np.array([90, 20, 70]),
         parent_indices=np.array([9, 2, 7]), label_positions=np.array([4, 1, 8]),
         validation_positions=np.array([-1, 2, 0]), conductance_floor=1e-12,
-        reference_rtol=.01, dc_steps=(1e-5, 5e-6))
+        reference_rtol=.01, dc_steps=(1e-5, 5e-6), modelcard_binding="sha256")
     first, second = list(generator.evaluate_groups([job, job], 1))
     assert instances[0] is not instances[1]
     np.testing.assert_array_equal(first["labels"], second["labels"])

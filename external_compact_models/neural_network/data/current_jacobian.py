@@ -68,6 +68,19 @@ def bias_regimes(inputs: np.ndarray, outputs: np.ndarray, device: str) -> np.nda
     return regime.astype(np.int8)
 
 
+#: Evaluator currents must reproduce the frozen parent row to this tolerance.
+PARENT_CURRENT_ATOL, PARENT_CURRENT_RTOL = 1e-15, 1e-7
+
+
+def check_parent_currents(reevaluated: np.ndarray | None, parent: np.ndarray) -> None:
+    """Require re-evaluated (i_d, i_g, i_b) to reproduce every parent row."""
+    if (reevaluated is None or reevaluated.shape != parent.shape
+            or reevaluated.dtype != np.float64 or not np.isfinite(reevaluated).all()):
+        raise ValueError("parent-current binding needs finite float64 re-evaluated currents")
+    if np.any(np.abs(reevaluated - parent) > PARENT_CURRENT_ATOL + PARENT_CURRENT_RTOL * np.abs(parent)):
+        raise ValueError("re-evaluated currents differ from the frozen parent rows")
+
+
 def validate_jacobians(values: np.ndarray, resolution_floor: float = 1e-16) -> None:
     """Reject nonphysical matrices before any source row/column reconstruction."""
     if values.ndim != 3 or values.shape[1:] != (4, 4) or not len(values):
@@ -132,6 +145,8 @@ def load_current_jacobian(path: str | Path, dataset_path: str | Path) -> Current
         reference_dc = source["reference_dc"]
         dc_floor = source["reference_dc_floor"]
         dc_resolved = source["reference_dc_resolved"]
+        reevaluated = (source["reevaluated_currents"]
+                       if "reevaluated_currents" in source.files else None)
     if (metadata.get("contract") != CURRENT_JACOBIAN_CONTRACT
             or metadata.get("terminal_order") != list(TERMINALS)
             or metadata.get("current_convention") != "positive-leaving"
@@ -198,8 +213,19 @@ def load_current_jacobian(path: str | Path, dataset_path: str | Path) -> Current
             raise ValueError("current Jacobians use a different parent OSDI binary")
         parent_cards = json.loads(str(source["meta_modelcard_sha256_json"]))
         cards = metadata.get("modelcard_sha256", {})
-        if not cards or any(value not in parent_cards.values() for value in cards.values()):
+        binding = metadata.get("modelcard_binding", "sha256")
+        if not cards:
             raise ValueError("current Jacobians use different parent modelcards")
+        if binding == "sha256":
+            if any(value not in parent_cards.values() for value in cards.values()):
+                raise ValueError("current Jacobians use different parent modelcards")
+        elif binding == "parent-currents":
+            # The parent's card files were regenerated since it was built, so
+            # bind the evaluator to the parent rows themselves: every label's
+            # re-evaluated currents must reproduce the stored parent currents.
+            check_parent_currents(reevaluated, source["outputs"][selected_positions, :3])
+        else:
+            raise ValueError(f"unknown modelcard binding {binding!r}")
     training = jacobian[partition == 0]
     if not len(training) or not np.array_equal(scales, np.maximum(np.quantile(np.abs(training), 0.9, axis=0), floor)):
         raise ValueError("current-Jacobian scales do not match train-only calibration")

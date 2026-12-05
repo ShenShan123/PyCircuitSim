@@ -110,6 +110,13 @@ result.
   rows whose label gm/gds ≥ 5. Generator: `--selection band --per-stratum
   1024 --seed 42 --conductance-floor 1e-12`, one NGSPICE AC + two-step DC
   check per stratum.
+- **Card binding.** The C dataset's card table names
+  `results/v771_build/modelcards`, since deleted; today's cache cards differ
+  in bytes (not only the timestamp). `--modelcard-binding parent-currents`
+  replaces the hash check: every label's re-evaluated Id/Ig/Ib must
+  reproduce its parent row to 1e-15 A + 1e-7 relative, and the loader
+  rechecks the stored currents. A single failing row stops G on the C data;
+  the tolerance is not widened.
 - **Loss.** Smooth cap `3e/(3+e)` on the relative error e; 512 G rows per
   step, cycled in a fixed order in eval mode, so G consumes no RNG and the
   control sees the same shuffles and dropout.
