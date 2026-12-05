@@ -132,6 +132,12 @@ result.
 - **Pass to the next rung.** The seed-7/17/123 mean meets the registered band
   target (every bundle median ≤ 8 %, p90 ≤ 27 %, mean median ≤ 5 %) and beats
   the paired controls' range.
+- **Extension (user-approved 2026-12-05, declared after seeing seed 42).**
+  The registered grid failed the value guards at every λ while overshooting
+  the gds target by about a decade, so λ ∈ {0.001, 0.003} is added on seed 42
+  against the same `control_s42`. Guards, selection rule, target, recipe and
+  trainer code are unchanged; seed 42 stays out of the acceptance mean. If
+  neither λ qualifies, G is closed with no third round.
 
 ## Acceptance
 
