@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Prepare independently checked current derivatives on frozen O-dataset rows."""
+"""Prepare independently checked current derivatives on frozen parent rows.
+
+``--selection stratified`` labels every bias regime of frozen O data (J);
+``--selection band`` labels amplifier-band rows of any frozen parent (G).
+"""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +23,8 @@ for directory in (ROOT / "external_compact_models/bsim_cmg", ROOT / "external_co
 
 from neural_network.config import CODE_TO_TECH_VARIANT
 from neural_network.data.current_jacobian import (
-    CURRENT_JACOBIAN_CONTRACT, TERMINALS, bias_regimes, load_current_jacobian,
+    BAND_DENSITY_A_PER_FIN, BAND_MIN_FORWARD_VDS_V, CURRENT_JACOBIAN_CONTRACT, TERMINALS,
+    band_candidates, bias_regimes, load_current_jacobian,
     dc_quantization_floor, resolved_dc_entries, validate_jacobians,
 )
 from neural_network.data.dataset import _sha256, validate_canonical_dataset
@@ -80,8 +85,13 @@ def strict_current_jacobian(instance: Any, voltages: np.ndarray,
 
 
 def select_rows(arrays: dict[str, np.ndarray], codes: np.ndarray, device: str,
-                per_stratum: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """Select only existing rows; validate membership before stratified sampling."""
+                per_stratum: int, seed: int,
+                candidates: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Select only existing rows; validate membership before stratified sampling.
+
+    ``candidates`` (a row mask) restricts sampling to a bias band; strata and
+    their one-validation-row rule are unchanged.
+    """
     if per_stratum < 1:
         raise ValueError("per-stratum label count must be positive")
     groups = np.column_stack([codes, arrays["geometry"][:, :3]])
@@ -90,9 +100,13 @@ def select_rows(arrays: dict[str, np.ndarray], codes: np.ndarray, device: str,
     if rows.dtype.kind not in "iu" or rows.shape != (len(codes),) or len(np.unique(rows)) != len(rows):
         raise ValueError("parent must have unique immutable row identities")
     strata = np.column_stack([groups, bias_regimes(arrays["inputs"], arrays["outputs"], device)])
+    eligible = np.arange(len(codes)) if candidates is None else np.flatnonzero(candidates)
+    if not len(eligible):
+        raise ValueError("no parent rows are eligible for derivative labels")
     rng = np.random.default_rng(seed)
     selected, validated = [], []
-    for indices in _groups(strata):
+    for positions in _groups(strata[eligible]):
+        indices = eligible[positions]
         picked = rng.permutation(indices)[:per_stratum]
         selected.extend(picked.tolist())
         validated.append(int(picked[0]))
@@ -237,7 +251,7 @@ def prepare(args: argparse.Namespace) -> None:
     source_hashes = {str(path.relative_to(ROOT)): _sha256(path) for path in source_files}
     with np.load(parent, allow_pickle=False) as source:
         arrays = {key: source[key] for key in source.files}
-    if "meta_origin_rows" not in arrays:
+    if args.selection == "stratified" and "meta_origin_rows" not in arrays:
         raise ValueError("J requires frozen O data, including its origin overlay")
     if osdi_digest != str(arrays["meta_osdi_sha256"]):
         raise ValueError("current evaluator OSDI differs from frozen parent")
@@ -246,7 +260,11 @@ def prepare(args: argparse.Namespace) -> None:
     variant_digest = _sha256(variant_path)
     if any(CODE_TO_TECH_VARIANT[int(code)][0] != args.tech for code in np.unique(codes)):
         raise ValueError("parent technology differs from the requested technology")
-    selected, validation = select_rows(arrays, codes, args.device, args.per_stratum, args.seed)
+    candidates = None
+    if args.selection == "band":
+        candidates = band_candidates(arrays["inputs"], arrays["outputs"], arrays["geometry"], args.device)
+    selected, validation = select_rows(arrays, codes, args.device, args.per_stratum, args.seed,
+                                       candidates)
     if args.diagnostic_groups:
         group_ids = _groups(np.column_stack([codes[selected], arrays["geometry"][selected, :3]]))
         selected = selected[np.concatenate(group_ids[:args.diagnostic_groups])]
@@ -309,6 +327,9 @@ def prepare(args: argparse.Namespace) -> None:
                     diagnostic=args.diagnostic, source_sha256=source_hashes,
                     osdi_sha256=osdi_digest, modelcard_sha256=cards,
                     ngspice_sha256=ngspice_digest, per_stratum=args.per_stratum, workers=args.workers,
+                    selection=args.selection,
+                    band_density_a_per_fin=(list(BAND_DENSITY_A_PER_FIN) if candidates is not None else None),
+                    band_min_forward_vds_v=(BAND_MIN_FORWARD_VDS_V if candidates is not None else None),
                     seed=args.seed, conductance_floor=args.conductance_floor, reference_rtol=args.reference_rtol,
                     dc_steps=args.dc_steps, dc_percent_quanta=200,
                     dc_resolved_entries=int(dc_resolved.sum()), dc_unresolved_entries=int((~dc_resolved).sum()),
@@ -340,6 +361,9 @@ def main() -> None:
     parser.add_argument("--tech", choices=("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16"), required=True)
     parser.add_argument("--device", choices=("nmos", "pmos"), required=True)
     parser.add_argument("--per-stratum", type=int, default=8)
+    parser.add_argument("--selection", choices=("stratified", "band"), default="stratified",
+                        help="stratified: every bias regime of frozen O data; band: amplifier "
+                             "band rows (forward bias, 0.05-10 uA/fin) of any frozen parent")
     parser.add_argument("--workers", type=int, default=1, help="independent geometry-group processes; default preserves serial execution")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--conductance-floor", type=float, required=True,

@@ -237,6 +237,18 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
     parser.add_argument("--worst-group-weight-cap", type=float, default=4.0)
     parser.add_argument("--worst-group-bound-labels", action="store_true",
                         help="Evaluate W only inside each surface's training-label range")
+    parser.add_argument("--band-gds", type=str,
+                        help="Checked amplifier-band derivative sidecar for G (DirectNet only)")
+    parser.add_argument("--lam-band-gds", type=float, default=0.0,
+                        help="Experimental G coefficient: bounded relative band gds loss (DirectNet only)")
+    parser.add_argument("--band-gds-batch-size", type=int, default=512)
+    parser.add_argument("--band-gds-cap", type=float, default=3.0,
+                        help="Smooth cap on the relative gds error per row")
+    parser.add_argument("--checkpoint-rule", choices=["best-validation", "final"],
+                        default="best-validation",
+                        help="final keeps the last epoch (DirectNet only); use it for paired arms")
+    parser.add_argument("--require-init-normalization", action="store_true",
+                        help="Fail a warm start whose refit normalization differs from init_from's")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)

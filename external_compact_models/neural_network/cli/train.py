@@ -113,6 +113,11 @@ def _run(args: argparse.Namespace) -> None:
         raise SystemExit("--lam-worst-group (W_bounded) is supported only by the BSIM-AR-Full trainer")
     if args.worst_group_bound_labels and not args.lam_worst_group:
         raise SystemExit("--worst-group-bound-labels only modifies an active W objective")
+    if args.model != "direct" and (
+            args.band_gds or args.lam_band_gds or args.checkpoint_rule != "best-validation"
+            or args.require_init_normalization):
+        raise SystemExit("--band-gds/--lam-band-gds/--checkpoint-rule/--require-init-normalization "
+                         "are supported only by the DirectNet-Full trainer")
     floors = None
     if args.worst_group_floors is not None:
         try:
@@ -204,7 +209,12 @@ def _run(args: argparse.Namespace) -> None:
     )
     if args.model == "direct":
         train_directnet(
-            str(data_path), config=DirectNetConfig(**preset), **common,
+            str(data_path), config=DirectNetConfig(**preset),
+            band_gds=args.band_gds, lam_band_gds=args.lam_band_gds,
+            band_gds_batch_size=args.band_gds_batch_size, band_gds_cap=args.band_gds_cap,
+            checkpoint_rule=args.checkpoint_rule,
+            require_init_normalization=args.require_init_normalization,
+            **common,
         )
         return
     train_transformer(

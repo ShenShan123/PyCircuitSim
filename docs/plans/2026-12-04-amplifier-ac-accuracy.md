@@ -1,6 +1,6 @@
 # Improving NN accuracy on amplifier AC
 
-Status: **Phase 0 in progress (2026-12-04).** The release stays
+Status: **Phase 2 F in progress (2026-12-05).** The release stays
 **V7.7.7**. The [attribution report](../accuracy/2026-12-04-amplifier-ac-attribution.md)
 owns the diagnosis; earlier arms are in the
 [accuracy plan](2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
@@ -97,6 +97,34 @@ controls). Guard ladder: 0.1 screen → 648-point origin → matched-bias Miller
   rate for a short budget. Shared starting weights cancel most seed variance,
   and each run takes hours, not days.
 - **Full retrain with G** only if F clears the 0.1 target.
+
+### F registration (2026-12-05, before any G training)
+
+Fixed before launch so that neither λ nor the checkpoint can be picked on the
+result.
+
+- **Rows.** Band sidecars over the C dataset
+  (`results/nn_accuracy_20261001/pilot/data/control`), all geometries and all
+  three temperatures (user decision: the bench-only reading has no TSMC5 NMOS
+  rows). Band = forward |Vds| > 5 mV and |Id|/NFIN in 0.05–10 µA; G keeps the
+  rows whose label gm/gds ≥ 5. Generator: `--selection band --per-stratum
+  1024 --seed 42 --conductance-floor 1e-12`, one NGSPICE AC + two-step DC
+  check per stratum.
+- **Loss.** Smooth cap `3e/(3+e)` on the relative error e; 512 G rows per
+  step, cycled in a fixed order in eval mode, so G consumes no RNG and the
+  control sees the same shuffles and dropout.
+- **Fine-tune.** From each C seed, with that seed: 40 epochs, lr 2e-4, cosine
+  over 40, EMA 0.999, batch 2048, `--checkpoint-rule final`,
+  `--require-init-normalization`. The control is the same run without G.
+- **λ.** Calibrate on seed 42 only, λ ∈ {0.01, 0.03, 0.1, 0.3}, against its
+  paired control. Pick the λ with the lowest mean band p90 gds error over the
+  four bundles among those that, in every bundle, keep band Id and gm median
+  errors ≤ 1.5× and test-set i_d NRMSE ≤ 1.1× the paired control. If none
+  qualifies, G is rejected at calibration. Seed 42 is then excluded from the
+  acceptance mean; seeds 7/17/123 decide.
+- **Pass to the next rung.** The seed-7/17/123 mean meets the registered band
+  target (every bundle median ≤ 8 %, p90 ≤ 27 %, mean median ≤ 5 %) and beats
+  the paired controls' range.
 
 ## Acceptance
 

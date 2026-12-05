@@ -79,6 +79,8 @@ _BACKEND_SAMPLES = {
         "subthresh_ceiling_k": "2.0", "subthresh_ceiling_w": "3.0",
         "lam_worst_group": "0.01", "worst_group_floors": "1e-12,1e-12,1e-12,1e-20,1e-20,1e-20",
         "worst_group_min_count": "64", "worst_group_weight_cap": "4", "worst_group_bound_labels": True,
+        "band_gds": "/tmp/band.npz", "lam_band_gds": "0.01", "band_gds_batch_size": "512",
+        "band_gds_cap": "3", "checkpoint_rule": "final", "require_init_normalization": True,
     },
 }
 
