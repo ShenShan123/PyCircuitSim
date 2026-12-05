@@ -21,6 +21,22 @@ Matched single-seed screens (DirectNet medium, TSMC5/12 × NMOS/PMOS, seed 42)
 against a same-commit control C. No arm was promoted; the release stays
 V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
 
+- **Amplifier AC attribution (2026-12-04), diagnostic.** No simulator or
+  interface defect was found.
+  - The PyCircuitSim LEVEL=72 control matches NGSPICE to ≤ 0.017% on 94/95
+    AC rows.
+  - NN Jacobians match their own finite differences. Stored labels equal the
+    runtime reference.
+  - Open-loop AC misses come from NN saturation-gds error at 0.2–4 µA, which
+    leaves 0.03–1 mV of uncancelled pair offset.
+  - One recipe's 4-seed envelope spans 0.08–11.86 dB.
+  - float64 inference is not a fix: it flips convergence both ways.
+  - Same-recipe seeds lose 3–33 pilot rows against each other. The user
+    approved a seed-distribution acceptance rule for the amplifier plan.
+  - New diagnostic: `scripts/screen_amplifier_band.py`.
+  [Report](accuracy/2026-12-04-amplifier-ac-attribution.md),
+  [plan](plans/2026-12-04-amplifier-ac-accuracy.md).
+
 - **Both-family retry (2026-10-05 to 10-13), closed.** Every arm on
   DirectNet-Full and BSIM-AR-Full was rejected; E1/E1b/E4 on BSIM-AR were
   withdrawn for cost. The K2 claim of matched GPU random draws is withdrawn

@@ -1,0 +1,167 @@
+# Improving NN accuracy on amplifier AC
+
+Status: **Phase 0 in progress (2026-12-04).** The release stays
+**V7.7.7**. The [attribution report](../accuracy/2026-12-04-amplifier-ac-attribution.md)
+owns the diagnosis; earlier arms are in the
+[accuracy plan](2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
+
+## Goal
+
+Pass the Miller open-loop AC gate and improve open-loop and rejection AC
+(`opamp_rejection`, LDO PSRR and output impedance) without losing
+convergence or any qualification row.
+
+## What the fix must deliver
+
+No simulator or interface defect was found. The error is the NN fit of
+saturation gds at 0.2–4 µA per side (NFIN=2, L = 16/20 nm).
+
+- A ≤ 3 dB Miller error needs about ≤ 50–100 µV of input offset. That means
+  pair-matched gds within roughly 10–25% at the bench biases. DirectNet
+  medium is at 10–100%.
+- BSIM-AR shows gds matters more than Id or gm. AR-medium misses Id by up to
+  28% and gm by up to 19%, yet passes 4/5 with small, matched pair gds
+  errors.
+- Retrain noise moves the gate between 0.08 and 11.86 dB on one recipe. A
+  per-cell offset cannot resolve an arm at 3–4 seeds (sd 139–383 µV).
+  - Screening therefore uses a **per-device gds error over a bias band**,
+    averaged over many points and both polarities.
+  - Circuit gates confirm; they do not select.
+
+## Decisions (user, 2026-12-04)
+
+1. **Family order:** DirectNet first, then BSIM-AR.
+2. **Budget:** approved. A screen is ≥ 3 seeds × 4 bundles × (arms +
+   control), on GPUs 0, 2, 3, 4.
+3. **Ensembles:** none this round, so Phase 1 is dropped.
+
+## Phase 0 — instruments (CPU, no training)
+
+0.1 **Bias-band gds screen** (primary metric).
+- For every bundle, compare NN gm, gds and Id with the labels on a dense
+  grid: saturation, |Id| = 0.05–10 µA per fin, bench L and NFIN, 300 K.
+- Report median and p90 relative gds error, and pair-matched error (gds
+  error difference over a 20–50 mV Vds step).
+- Deterministic; seconds per bundle.
+
+0.2 **Circuit replay** (secondary).
+- Promote `miller_replay.py` into a tracked diagnostic with a contract test,
+  covering the Miller opamp, `opamp_rejection`, LDO and
+  `diffpair_active_load`.
+- Add a validity guard: mark the result invalid when the predicted |ΔVout|
+  exceeds the supply.
+
+0.3 **Calibration without circularity.**
+- Fit the screen's pass thresholds on DN cells only, then test them on
+  BSIM-AR cells and the C seed cells.
+- Run the noise envelope for 0.1 on C seeds 42/7/17/123 and pre-register the
+  thresholds.
+- Compute the seed count needed to detect a 2× gds improvement at 80% power.
+
+0.4 **Coverage audit.**
+- Count training and held-out rows in the 0.1 band per (L, NFIN, T) bin,
+  and the held-out gds error there.
+- Grid spacing is 30 points per axis (~25 mV), coarse next to the 23–50 mV
+  pair Vds differences.
+- Flag geometries with no trained bin, e.g. TSMC5/6/7 NMOS at 16 nm, where
+  the next trained point (20 nm) is in another PDK L-bin.
+- Decide whether runtime should warn on per-variant L gaps.
+
+## Phase 1 — output ensemble (dropped this round)
+
+Not pursued (decision 3). The ensemble replay stays recorded in the report.
+
+## Phase 2 — training arms
+
+DirectNet medium first (TSMC5/12 × NMOS/PMOS, ≥ 3 seeds, A100, matched
+controls). Guard ladder: 0.1 screen → 648-point origin → matched-bias Miller
+→ 84-job pilot → 92-job qualification.
+
+- **A — amplifier-region data (demoted by 0.4).** The band is already
+  ~20% of every dataset, with 2.7k–8.3k rows at each bench geometry at
+  sub-mV Vds spacing. Value data is not the gap. Revisit only if G shows
+  coverage-limited behavior.
+- **G — bounded, band-restricted relative gds loss.**
+  - Labels are exact OSDI Jacobians on training rows in the 0.1 band, from
+    the existing sidecar generator plus a band selection mode.
+  - The loss is a clipped relative error |(gds_pred − gds_label) / gds_label|
+    with gds_pred = ∂u/∂v_ds · √(s² + I_label²) / σ_vds. It maps through the
+    label current, never the predicted one, so it cannot overflow like J and
+    cannot be gamed like E1. It is a clipped ratio, not a log-ratio, because
+    a non-positive predicted slope breaks the log.
+  - A parity test must show the loss's gds equals the runtime stamp's gds
+    when the value is exact.
+  - A non-finite gradient is an `ERROR`.
+- **F — paired fine-tune (run first).** Fine-tune each existing DN-medium
+  seed checkpoint (42/7/17/123) twice, with and without G, at low learning
+  rate for a short budget. Shared starting weights cancel most seed variance,
+  and each run takes hours, not days.
+- **Full retrain with G** only if F clears the 0.1 target.
+
+## Acceptance
+
+- Convergence and qualification: the approved seed-distribution rule (step
+  log). No new negative origin gds.
+- The primary 0.1 metric (median and p90 band gds error) reaches the
+  BSIM-AR-derived target on the mean of ≥ 3 seeds and beats the control
+  seed range.
+- Miller and `opamp_rejection`/LDO rows do not worsen in median over seeds.
+- Promotion needs one complete campaign pass per AGENTS.md.
+
+## Separate track — high-gain convergence
+
+Not this plan's metric.
+- LDO line regulation fails on the PyCircuitSim LEVEL=72 control in four
+  techs while NGSPICE converges: a pure solver item.
+- float32 and float64 flip NN convergence in both directions.
+- Start from the LEVEL=72 control.
+
+## Step log
+
+- 2026-12-04, Phase 0.1: `scripts/screen_amplifier_band.py` plus
+  `tests/test_amplifier_band_screen.py` (11 pass).
+  - The screen runs on 2,000 saturated points per device in ~6 s (DN).
+  - DN-medium TSMC5/12: gds |error| median 5–14%, p90 24–74%; pair offset
+    median 39–53 µV, p90 95–268 µV.
+- 2026-12-04, Phase 0.3 (DN fit, n = 16 unique cells): band scores track
+  the gate across model quality. p90 gds error gives ρ = 0.81, p = 1.5e-4;
+  median gds error gives ρ = 0.77.
+  - Within one recipe (C seeds, median gds error 9–20%) the gate swings
+    0.08–6 dB, which is placement luck.
+  - The band metric is quiet: TSMC12 median gds error 9.2–11.9% over 4 seeds.
+  - Correction: the DN cells at median ≤ 5.5% / p90 ≤ 30% score 0.35–3.10 dB
+    (DN-large TSMC12 fails at 3.10), so that level sits on the threshold.
+  - The 40 µV pair-offset median does not bind: failing DN-medium is already
+    at 39–53 µV.
+  - **Registered target:** BSIM-AR XL quality. On the DN screen bundles
+    (TSMC5/12 × NMOS/PMOS, mean of ≥ 3 seeds), every bundle must reach
+    median band gds |error| ≤ 8% and p90 ≤ 27% (the AR-XL maxima), with the
+    mean of the four medians ≤ 5%. Shipped DN-medium: 11.4% / 46.7% mean.
+  - Held-out check (BSIM-AR plus seeds, n = 19): ρ = 0.45, p = 0.055.
+- 2026-12-04, existing arm checkpoints, band screen, DN-medium TSMC5/12:
+  - J_small (global physical-unit Jacobian loss) matches its control: median
+    gds error 7.6–11.3% vs 4.8–13.4%. A physical-unit loss is dominated by
+    large-current rows; sub-µA gds (~1e-7 S) contributes almost nothing,
+    which is the stated reason for G's relative, band-restricted form.
+  - Secants are mixed. N_control is best (4.2–12.2%). None reaches ≤ 5%
+    everywhere.
+  - TSMC12 PMOS is worst in every model.
+- 2026-12-04, retrain-noise envelope of the pilot veto: four DN-medium C
+  seeds (42/7/17/123, same recipe) were run as K2 controls.
+  - Converged rows range 313–341 of 358.
+  - Pairwise, one seed loses 3–33 converged rows against another and gains
+    0–2 new qualification failures.
+  - **The rule "any lost convergence or new qualification failure vs one
+    control rejects" fails a null retrain.** Earlier rejections for ≥ 8 lost
+    rows are inside this envelope.
+  - **Rule (approved by the user, 2026-12-04):** candidate seeds are judged
+    against the control-seed distribution. Mean converged rows must be ≥ the control
+    mean; qualification failures ≤ the control maximum; no row may fail in
+    every candidate seed while passing in every control seed.
+- 2026-12-04, Phase 0.4: coverage is adequate, so the error is a fitting
+  objective problem, not a data gap. G becomes the primary arm.
+
+- 2026-12-04: attribution complete. BSIM-AR stamps are cleared. The
+  BSIM-AR float32/float64 topology pairs stopped at a 4 h cap and are not
+  compared. Git: Phase 0 on a branch, G in a separate worktree (user
+  decision).

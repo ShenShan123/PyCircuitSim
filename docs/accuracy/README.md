@@ -27,6 +27,10 @@ records the last revision that holds them.
 
 ## Experimental screens
 
+- [Amplifier AC attribution](2026-12-04-amplifier-ac-attribution.md): no
+  simulator or interface defect found;
+  open-loop AC error is NN saturation-gds error at sub-µA bias, inside a
+  large retrain-noise envelope.
 - [Rejected-proposal retry](2026-10-05-rejected-proposal-retry.md): closed
   both-family exploration, seed calibration, the K2 CUDA random-state
   confound and the BSIM-AR continuation; every arm rejected, no model promoted.
