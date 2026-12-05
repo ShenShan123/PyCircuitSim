@@ -1,6 +1,7 @@
 # Improving NN accuracy on amplifier AC
 
-Status: **G closed at calibration (2026-12-05); Phase 0 complete.** The release stays
+Status: **G closed at calibration (2026-12-05).** Open: the 0.4 per-variant
+L-gap warning decision and the high-gain convergence track. The release stays
 **V7.7.7**. The [attribution report](../accuracy/2026-12-04-amplifier-ac-attribution.md)
 owns the diagnosis; earlier arms are in the
 [accuracy plan](2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
@@ -226,10 +227,12 @@ Not this plan's metric.
   the NGSPICE operating point: forced-OP AC (NN vs LEVEL=72) and a one-step
   Newton prediction of the NN operating-point move, flagged invalid beyond
   the supply. `tests/test_amplifier_replay.py` (3 pass) checks it on linear
-  circuits.
+  circuits. It drops the triage script's per-device adjoint attribution and
+  Jacobian-swap test.
   - It reproduces the triage Miller replay on TSMC12 (−3.16 dB forced-OP
-    gain, −196 mV predicted shift, 419 µV offset). LEVEL=72 control shifts
-    are ≤ 0.012 mV.
+    gain, −196 mV predicted shift, 419 µV offset), and for BSIM-AR medium
+    (−0.655 dB, 99.4 vs 100.0 mV in float64). LEVEL=72 control shifts are
+    ≤ 0.012 mV.
   - C seed 42 at TSMC5: the LDO PSRR is 23.8 dB off even at the forced
     reference operating point, so that error is small-signal, not an
     operating-point miss.
@@ -256,3 +259,7 @@ Not this plan's metric.
     and −423 → −72 µV.
   - Next, if pursued: a new registration that constrains band Id/gm
     explicitly (a band value term next to G), not a further λ search.
+- 2026-12-05, Phase 0.3 power: on the four C-seed screens, the seed spread of
+  log band gds error gives 3 seeds per arm (median) or 2 (p90) to detect a
+  2× improvement in the four-bundle mean at 80 % power (two-sample t,
+  α = 0.05). Per bundle: 2–6. The spread comes from only four seeds.

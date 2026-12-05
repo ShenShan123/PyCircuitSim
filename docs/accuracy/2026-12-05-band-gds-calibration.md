@@ -11,6 +11,8 @@ gate evidence. The release stays V7.7.7.
 Runtime: branch `experiment/amplifier-gds-loss` (training commits `a234aed`
 and `843bb27`, identical trainer code), A100, EMA 0.999, lr 2e-4 cosine.
 Artifacts are in the worktree's gitignored `results/amplifier_gds_20261204/`.
+All 28 bundles are clean warm starts selected at epoch 40 (`final`), and
+each refit normalization matches its seed's.
 
 ## λ rule outcome
 
@@ -30,10 +32,10 @@ user-approved extension, declared after the registered grid failed.
 | 0.1 | 0.3–0.7 | 1.3–2.2 | 3.01–17.72 | 2.08–14.57 | 0.96–1.81 | no |
 | 0.3 | 0.3–1.0 | 1.0–4.2 | 8.42–52.92 | 6.42–60.35 | 1.04–2.39 | no |
 
-- Every λ meets the registered band gds target (median ≤ 8 %, p90 ≤ 27 %).
-  The control does not.
-- Band Id and gm error grow monotonically with λ. G buys gds accuracy with
-  value and transconductance accuracy.
+- On seed 42, every λ meets the band gds target (median ≤ 8 %, p90 ≤ 27 %),
+  which is registered on a mean of at least three seeds. The control does not.
+- Band Id error grows monotonically with λ in every bundle, and gm error
+  grows overall. G buys gds accuracy with value and transconductance accuracy.
 - λ = 0.001 fails only on TSMC12 PMOS: gm 1.506× and test i_d 1.11×; the
   NRMSE log has three decimals. Its 1.15 % band gm is above the C-seed range
   of 0.30–0.84 %.
