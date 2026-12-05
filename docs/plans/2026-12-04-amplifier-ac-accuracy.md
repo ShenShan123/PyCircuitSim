@@ -208,7 +208,7 @@ Not this plan's metric.
 - 2026-12-05, band sidecars over the C dataset: 829k–908k labels per bundle,
   840–900 strata, every NGSPICE check passed. The first attempt failed on the
   card hashes (F registration, card binding); with `parent-currents` every
-  label reproduced its parent row. 65–72 % of the training labels are
+  label reproduced its parent row. 65–77 % of the training labels are
   saturated (gm/gds ≥ 5) and enter G.
 - 2026-12-05, λ calibration launched on seed 42 (20 runs). G costs ~7× a
   value step (49 s/epoch alone) because its finiteness checks sync every
