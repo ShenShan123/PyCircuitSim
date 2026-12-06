@@ -12,8 +12,70 @@ Detailed chronology and superseded prose remain in Git history.
 - AnalogGym denominators changed as decks were measured, quarantined or
   pruned. Compare totals only over an identical basket.
 - Generated reports, not this ledger, own detailed score tables.
+- V7.7.8 cut simple-v2 from 30 to 23 cases (1,200 → 920 cells for 40
+  checkpoint groups). The clean pool and the simple-v1 `/20` are unchanged.
 
 ## V7.7 — full-terminal-only NN stack
+
+### V7.7.8 — trimmed evaluation inventory and tutorial scripts
+
+2026-12-05. No checkpoint promoted; published scores remain V7.7.6.
+
+- **Seven simple-v2 cases deleted.** The catalog drops from 34 to 27 cases:
+  `ring_osc_supply`, `switchcap_multicycle`, `inverter_chain`,
+  `transmission_gate_hold`, `bias_tree_fanout_{3t,5t,9t}`. A full evaluation
+  is now 35 jobs per model/size/technology instead of 42 at OMP=1.
+- **Evidence** (V7.7.6 `off` arm, 40 groups per case):
+  - None of the seven produced a FAIL or ERROR row.
+  - Together they cost 584 of 2,097 cell-hours (28%), including the longest
+    cell (57 h, BSIM-AR XL `ring_osc_supply`).
+  - `ring_osc_supply`'s period error was within 0.41 pp of `ring_osc` in
+    every group.
+  - The 3T/5T/9T bias-node errors equal 17T's within 1.3 µV.
+  - The `transmission_gate_hold` trace is flat (NRMSE about 1e-13 %).
+  - `inverter_chain` NRMSE spans at most 0.24 pp across the eight models of
+    any one technology.
+- **Coverage given up:**
+  - the dynamic supply current of a free-running ring (only
+    `ring_osc_supply` reported it);
+  - ten-cycle switched-capacitor drift (V7.7.6 median 0.70 mV, maximum
+    8.0 mV);
+  - FO4 chain delay;
+  - transmission-gate hold droop and feedthrough;
+  - the fanout device-count ladder.
+- **`beta_multiplier` kept** despite 12.8% of cell-hours. 76 of its 120
+  rows were ERROR, and deleting it would lose two failure classes seen
+  nowhere else: DirectNet large TSMC16 nonconvergence, and BSIM-AR medium
+  TSMC7 support rejection.
+- **Cleanup that went with the cases.**
+  - Five templates and four orphaned metric profiles (`inverter_chain`,
+    `hold_droop`, `switchcap_multicycle`, `ring_supply`) were removed with
+    their oracles.
+  - The frozen simple-v2 renders changed by deletions only.
+  - `campaign_case_matrix.py` keeps the removed suites' tiers. Its re-render
+    of the V7.7.6 pools is byte-identical to `v776-case-matrix-off.md`.
+- **Tutorial scripts.** The README is now a stage-by-stage tutorial built on
+  four root scripts: `simulate_reference.py`, `generate_data.py`,
+  `train_models.py` and `evaluate_models.py`.
+  - Stages 2–4 are thin front ends to `main.py` with a reduced option set and
+    a shared `results/tutorial` default.
+  - Stage 1 calls the new public harness entry
+    `run_reference_analysis`, the reference half of every circuit gate. A
+    collected test pins its decks to the frozen render hashes.
+  - On TSMC5, stage 1 ran 73/73 analyses in 29 s.
+- **Surfaced, not fixed.**
+  - The scored `opamp` gate rounds its bias and sweep voltages to 1 mV on
+    TSMC5/6/7; the catalog renders them at full precision. Both are frozen
+    by hash, so changing either changes a published deck.
+  - The preserved V7.7.2 bundles (data source `6be8334`) fail the
+    identical-source check at HEAD; they failed it before this release too.
+    `evaluate_models.py` and `main.py evaluate` therefore cannot score them.
+    The README documents the distinct-runtime-arm dispatcher command instead.
+  - Planners that read the catalog now count 23 simple-v2 cases; for
+    example, `v772_evaluate.py --plan` reports 920 simple-v2 jobs. Resume a
+    closed campaign only from its frozen worktree.
+- **[Inference-speed proposal](plans/2026-12-05-nn-inference-speed.md).**
+  Measured per-eval costs and ranked levers; nothing implemented.
 
 ### V7.7.7 accuracy cycle (2026-10-01 to 2026-12-05) — no promotion
 

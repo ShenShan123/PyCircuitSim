@@ -1,0 +1,276 @@
+# Faster NN compact-model inference
+
+Status: proposal, 2026-12-05 (V7.7.8). Nothing here is implemented, and it
+makes no accuracy claim. Under the AGENTS.md performance rules, any lever that
+changes float32 summation order is **perturbing**: it ships disabled and is
+enabled only after a full accuracy re-gate. A bit-identical lever may ship
+after its focused gates pass.
+
+## Why
+
+- **Cost.** In the V7.7.6 campaign BSIM-AR-Full used 2,067 cell-hours and
+  DirectNet-Full used 31 (67×). Wall time is bounded by single BSIM-AR cells
+  of up to 57 h. After the V7.7.8 trim, one BSIM-AR size still costs 23–124
+  cell-hours per technology ([README](../../README.md#4-evaluate-the-models-on-the-same-test-circuits)).
+- **What the cost buys.** The V7.7.6
+  [qualification table](../accuracy/v776-evaluation.md#qualification-gates-off)
+  shows the families close. BSIM-AR leads on Miller open-loop AC (1–4/5
+  against 0–2/5 per size). DirectNet has lower device-level median NRMSE at
+  small to large sizes. The families also finish nearly the same number of
+  cells without a FAIL or ERROR row: 803 against 799 of 920. That count
+  measures completed characterization, not accuracy.
+
+## Where the time goes
+
+**Setup.** TSMC5 NMOS bundles from `results/v771_r2_checkpoints`; CPU, one
+OpenMP/MKL/Torch thread (the scored contract); torch 2.10. The host was
+shared (load average 50–140), so absolute times are approximate and ratios
+are more reliable. Scripts and raw JSON are in `results/v778_work/speed/`
+(not in Git): `bench.py` (levers, `off.json` and `on.json`),
+`bench_shipped.py` (shipped-path split) and `profile.sh` (real cells).
+
+### Per evaluation
+
+A shipped evaluation is one batch-1 forward pass. DC/OP then runs one
+`torch.autograd.grad` per current, 3 in total; transient and AC run 6,
+adding the charges. Each yields d/d(Vd, Vg, Vb). Medians are in
+milliseconds.
+
+The columns come from two scripts:
+- `bench.py`: the eval totals and the value-only (`inference_mode`) forward.
+- `bench_shipped.py`: the grad-enabled forward and the backward share. It
+  times the forward pass and each `autograd.grad` inside the shipped
+  `_eval`; instrumentation adds about 1%.
+
+
+
+| Model | Params | DC eval | Transient eval | Forward with grad | Backward share (DC) | Value-only forward |
+|---|---:|---:|---:|---:|---:|---:|
+| DirectNet small | 56 k | 1.17 | 1.86 | 0.19 | 55% | 0.12 |
+| DirectNet xl | 2.1 M | 2.73 | 4.63 | 0.67 | 65% | 0.48 |
+| BSIM-AR small | 0.67 M | 44.6 | 67.4 | 12.0 | 68% | 7.1 |
+| BSIM-AR medium | 1.9 M | 61.2 | 102 | 17.9 | 71% | 10.8 |
+| BSIM-AR large | 5.0 M | 119 | 204 | 37.3 | 76% | 22.1 |
+| BSIM-AR xl | 14.8 M | 281 | 475 | 85.9 | 72% | 70.3 |
+
+Three things follow:
+
+1. **The Jacobian costs more than the value.** Backward passes take 55–76%
+   of a DC evaluation and up to 83% of a transient one. A value-only forward
+   costs 10–25% of a DC evaluation.
+2. **BSIM-AR is about 25× DirectNet at equal parameter count** (small,
+   0.67 M, 44.6 ms; DirectNet large, 0.90 M, 1.85 ms). The six-step AR loop
+   re-encodes the growing prefix and repeats the encoder six times. Every
+   backward pass then traverses all six encoder passes.
+3. **Python glue is 30% of a DirectNet DC evaluation** (0.37 of 1.22 ms):
+   per-element denormalization and NumPy/PyTorch conversions. For BSIM-AR it
+   is under 3%.
+
+### Per real cell
+
+`inverter_energy` on TSMC5 runs a 131-point DC VTC and a 2,000-step
+transient (2 ps, `uic`) with one NMOS and one PMOS. Profiled with cProfile
+under the scored contract:
+
+| | DirectNet small | BSIM-AR small |
+|---|---:|---:|
+| Wall time | 19 s | 395 s |
+| Time inside `_eval` | 59% | 97% |
+| … of which autograd backward | 32% | 73% |
+| `_eval` calls / network forwards | 24,836 / 5,628 | 24,810 / 5,620 |
+| Transient forwards (2,000 steps × 2 devices) | 4,718 | 4,718 |
+
+What the counts show:
+- **Per-evaluation cost decides the BSIM-AR cell, not the number of
+  evaluations.** Both families make the same solver calls. Solver Python
+  overhead is visible only for DirectNet.
+- **The voltage cache already removes 77% of `_eval` calls.**
+- **Each accepted transient step costs one full evaluation per device.**
+  The post-acceptance `get_charges` commit runs the forward pass and all six
+  backward passes at the new solution. That cached Jacobian then serves the
+  first Newton iteration of the next step. Only 718 further evaluations, 0.18
+  per device-step, came from extra iterations.
+
+## Measured levers
+
+Each lever was prototyped outside the runtime on the same bundles. Deviations
+are maximum absolute differences against the shipped algorithm, in normalized
+output space.
+
+| Lever | BSIM-AR small | BSIM-AR xl | DirectNet small | Values | Jacobian |
+|---|---:|---:|---:|---|---|
+| Shipped DC / transient eval | 44.6 / 67.4 ms | 281 / 475 ms | 1.17 / 1.86 ms | — | — |
+| Batched VJP: 3 or 6 grads in one call (`is_grads_batched`) | 34.2 / 40.3 ms | 181 / 220 ms | 0.62 / 0.66 ms | bit-identical | ≤ 8e-7 |
+| AR KV cache (`PYCIRCUITSIM_NN_AR_CACHE=1`), shipped path | 28.1 / 48.5 ms | 167 / 310 ms | n/a | ≤ 5.3e-6 (V7.0.4) | ≤ 1.6e-6 |
+| AR cache + batched VJP (transient, 6 grads) | 21.1 ms (3.2×) | 131 ms (3.6×) | n/a | as cache | as cache |
+| Batch 4 same-checkpoint devices, forward + 3 grads, per device | 15.6 ms | 102 ms | 0.20 ms | ≤ 7e-7 | ≤ 1.1e-6 |
+| Batch 4 + AR cache, per device | 7.3 ms | 65 ms | n/a | as cache | as cache |
+| Batch 16 + AR cache, per device | 2.6 ms | 26 ms | n/a | as cache | as cache |
+| Value-only forward (`inference_mode`) | 7.1 ms | 70 ms | 0.12 ms | — | none |
+| Forward-mode Jacobian (`torch.func` vmap over jvp) | 119 ms | 497 ms | 2.4 ms | ≤ 2e-7 | ≤ 1e-6 |
+
+The batch-1 baseline for the batch rows is the normalized-space forward plus
+3 grads: 43.4 ms for BSIM-AR small, 268 ms for xl, and 0.72 ms for DirectNet
+small. On CPU, forward-mode AD for BSIM-AR runs only on the math attention
+kernel; the flash kernel has no forward-AD rule.
+
+Most catalog circuits have 1–5 devices per checkpoint, which is the batch
+that matters. `bias_tree_fanout_17t` (17) and `multistage_buffer_12t` (7 + 5)
+are the outliers. NMOS and PMOS use different checkpoints and batch
+separately.
+
+## Proposals, ranked
+
+### P1 — remove DirectNet Python glue (bit-identical)
+
+Precompute the per-column normalization constants and denormalize the six
+values and 3×3/6×3 derivatives as NumPy vectors, in the same floating-point
+operation order. Build the input tensor without a Python list round trip.
+This is the V7.0.1 "I3" pattern applied to the full-terminal runtime.
+
+- **Expected gain:** up to about 1.3× on DirectNet evaluations, if most of
+  the 0.37 ms glue goes; negligible on BSIM-AR.
+- **Gate:** DC, transient and AC CSVs sha256-identical to the current runtime
+  on the inverter and opamp decks, plus the collected suite. No campaign.
+
+### P2 — batched VJP for the Jacobian (perturbing, Jacobian only)
+
+Replace the 3 or 6 sequential `autograd.grad` calls in
+`_FullTerminalNNBase._eval` with one
+`torch.autograd.grad(output, x, grad_outputs=eye, is_grads_batched=True)`.
+
+- **Expected gain** (same-algorithm comparisons in normalized space):
+  - BSIM-AR: 1.65–2.07× on transient/AC evaluations and 1.15–1.5× on DC.
+  - DirectNet: 2.2–2.4× on transient and 1.4–1.5× on DC.
+- **Risk.** Values stay bit-identical, so every converged operating point
+  satisfies the same KCL residual. Only the Newton path can move, so the
+  risk is basin selection and transient step acceptance, not accuracy at a
+  fixed point.
+- **Not the rejected replica-batch trick.** That trick replicated the
+  forward input and took one backward pass. V7.0 rejected it as slower than
+  the alternatives (1.53×) and not bit-identical. P2 leaves the forward pass
+  untouched, so the values stay bit-identical.
+
+### P3 — promote the AR KV cache (perturbing)
+
+The cache exists (V7.0.4), gives 1.45–1.73× per BSIM-AR evaluation, and is
+covered by `tests/perf/verify_ar_cache.py`. It has never had the full re-gate
+its opt-in status requires.
+
+- **Recommendation:** run P2 and P3 together as one re-gate arm. Combined,
+  they make a BSIM-AR evaluation about 2.5× cheaper in DC and 3.2–3.7× in
+  transient, so the arm itself costs roughly a third of a default arm.
+
+### P4 — batch same-checkpoint devices per Newton iteration (perturbing)
+
+Evaluate in two phases each iteration: collect every NN instance's limited
+bias, run one forward pass and Jacobian per checkpoint group, then stamp.
+
+- **Expected gain:** at batch 4, per-device cost falls 2.8× for BSIM-AR
+  small, or 5.9× combined with the cache, and 3.6× for DirectNet small.
+- **History:** V6.4 and V7.2 shipped batched evaluation for the retired
+  LEVEL=73/74 families. It was not carried into the full-terminal runtime.
+- **Engineering:** `_stamp_mosfet` in `solver.py` stamps one device at a
+  time. The batch path must keep per-device limiting, retreat, the voltage
+  cache and `_check_support`. Device models must stay free of matrix
+  assembly, so the solver owns the grouping.
+
+### P5 — fewer Jacobians per Newton solve (perturbing, solver)
+
+A value-only forward costs 15% of a BSIM-AR DC evaluation. Two standard SPICE
+techniques exploit this:
+
+- **Chord / Jacobian reuse.** Within a time point, keep the last device
+  Jacobian and re-evaluate only currents and charges.
+- **Device bypass.** In transient, skip a device whose terminal voltages all
+  moved less than a tolerance since its last evaluation, and reuse its
+  companion model.
+
+Both converge to the same residual but change the iteration path. Chord
+iteration can declare convergence on a small step that a stale Jacobian
+produced. It needs a KCL-residual acceptance test, the analogue of the
+existing "a limited iteration is not converged" rule.
+
+The profile points to the specific form. A transient step averages 1.18
+evaluations per device, and its commit evaluation pays for six backward
+passes to feed the next step's first Jacobian. With a **value-only commit
+plus a lagged Jacobian** (reuse the last Newton Jacobian for the next step's
+first iteration), most BSIM-AR steps would cost one forward pass and no
+backward.
+
+That forward must be the grad-enabled one, so its charges match the stamp
+path bit for bit and the charge history stays consistent:
+- it costs 12.0 ms for BSIM-AR small (5.9 ms with the AR cache) instead of
+  67 ms;
+- the `inference_mode` forward (7.1 ms) takes a different fused encoder path
+  (V7.0.4 notes), so it is not interchangeable.
+
+The upper bound on the transient part of this cell is therefore about 5.6×
+without the cache. The extra iterations caused by the lagged Jacobian are
+the unknown to measure first. Device bypass adds to this in ring and SRAM
+transients, where most devices are idle at most steps.
+
+### P6 — model-level changes (new checkpoints and a campaign)
+
+- **Fewer AR steps.** The `ar3` recipe already trains a three-step charge
+  chain with a parallel current tail, and the runtime accepts it. It halves
+  the sequential encoder passes, so expect about 1.6–2×. Its accuracy at full
+  scale is unmeasured.
+- **Instance-constant prefix.** Order the tokens as geometry, technology,
+  voltage, so the first two have K/V that is constant per instance and
+  cacheable across all Newton iterations. This is exact in real arithmetic
+  but needs retraining.
+- **Use, or distill into, DirectNet where the V7.7.6 tables show no
+  BSIM-AR advantage.** BSIM-AR costs 25–100× per evaluation, so the largest
+  saving is not running it where DirectNet already matches it. Which gates
+  those are is an accuracy question for the clean reports, not settled
+  here. A distilled non-autoregressive student is the research version of
+  the same idea.
+
+### Not proposed
+
+- **Forward-mode AD at batch 1.** Measured 2–3× slower than reverse mode for
+  both families.
+- **TF32, bf16 and `torch.compile` for DirectNet.** V7.0 measured all three
+  slower.
+- **The replica-batch gradient trick.** V7.0 rejected it.
+- **More than one thread.** Thread count is gate policy (V7.0 "I5"), not an
+  infrastructure change.
+- **TorchScript or ONNX Runtime for batch-1 inference.** Unmeasured. It could
+  cut DirectNet dispatcher overhead, where the value-only forward is about
+  90% overhead, but P1 and P2 come first.
+
+## Verification for any perturbing lever
+
+1. Add the knob to the latch-basin march parametrization in
+   `tests/test_solver_numerics_contracts.py`, so both stored states of the
+   bistable cell must survive it.
+2. Add a focused equivalence gate like `tests/perf/verify_ar_cache.py`:
+   - bit-identical with the flag off;
+   - within a declared tolerance with it on;
+   - faster on the shipped configuration.
+3. Run a full campaign arm on the V7.7.8 inventory against an unchanged
+   control arm from the same commit, as V7.7.6 did for the limiter. Report:
+   - convergence changes separately from numeric changes;
+   - row-level flips in both directions;
+   - the cell-hour saving.
+
+## Suggested order
+
+1. P1.
+2. One P2 + P3 re-gate arm. That alone cuts the BSIM-AR `inverter_energy`
+   cell about 3× (transient evaluations 67 → 21 ms).
+3. In parallel, prototype the value-only commit with a lagged Jacobian (P5)
+   on the transient-heavy cells, since it has the largest upper bound.
+4. Then P4.
+5. P6 belongs to the next training cycle.
+
+## Reproduction
+
+```bash
+cd results/v778_work/speed
+./run_all.sh     # bench.py with the AR cache off and on -> off.json, on.json
+./profile.sh     # cProfile of inverter_energy, DirectNet and BSIM-AR small
+```
+
+Both scripts pin CPU and one thread, and read `results/v771_r2_checkpoints`.

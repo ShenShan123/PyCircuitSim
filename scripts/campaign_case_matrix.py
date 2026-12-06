@@ -48,6 +48,15 @@ SUITE_TIER = {
     "verify_nn_ac": "L1", "verify_nn_multi_tech_tran": "L2",
     "verify_circuit_opamp_ac": "L3", "verify_nn_subckt": "hier",
 }
+# Catalog cases removed in V7.7.8, kept so V7.7.6 and older pools still render.
+SUITE_TIER.update({
+    f"verify_circuit_topologies__{case_id}": tier for case_id, tier in (
+        ("inverter_chain", "L2"), ("transmission_gate_hold", "L3"),
+        ("bias_tree_fanout_3t", "L3"), ("bias_tree_fanout_5t", "L3"),
+        ("bias_tree_fanout_9t", "L3"), ("switchcap_multicycle", "L3"),
+        ("ring_osc_supply", "L3"),
+    )
+})
 LEVELS = (
     ("L0", "devices: one device biased from ideal sources"),
     ("L1", "primitives: a device with a passive load"),

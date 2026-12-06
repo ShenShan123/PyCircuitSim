@@ -78,10 +78,12 @@ Placeholders use uppercase angle-bracket tokens such as `<VDD>` and `<NFN>`.
 Rendering is strict: a missing value or a supplied value unused by the template
 is an error. Keep the topology, element names, sources, loads, and analysis
 slot in the template; keep sweep selection and pass/fail policy in `tests/`.
-Different device counts are different topologies: the bias-fanout scale ladder
-therefore owns explicit 3T, 5T, 9T, and 17T files instead of injecting devices
-from harness code. The ring stage-count sweep likewise owns explicit 3-, 5-,
-7-, and 9-stage templates.
+Different device counts are different topologies: the bias fanout owns an
+explicit 17T file instead of injecting devices from harness code, and the
+ring stage-count sweep owns explicit 3-, 5-, 7-, and 9-stage templates.
+V7.7.8 removed the 3T, 5T, and 9T fanouts, whose bias-node errors matched
+17T within 1.3 µV in every V7.7.6 cell; see the
+[changelog](../docs/CHANGELOG.md#v778--trimmed-evaluation-inventory-and-tutorial-scripts).
 
 The common parameter groups are:
 

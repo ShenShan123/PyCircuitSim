@@ -67,6 +67,12 @@ change the historical simple-v1 `/20` denominator. Numerical mismatches
 remain diagnostic; an uncharacterizable requested cell is an explicit
 `ERROR`.
 
+V7.7.8 trimmed the inventory from 30 to 23 cases (920 instead of 1,200
+cells for the 40 checkpoint groups). Compare simple-v2 totals only within
+one inventory; the
+[changelog](../CHANGELOG.md#v778--trimmed-evaluation-inventory-and-tutorial-scripts)
+lists the removed cases and the coverage they took with them.
+
 - **Derived metrics.** CMRR and PSRR come from a pair of AC experiments, so a
   case naming `derived_metrics` emits one extra `analysis="derived"` row. If
   an input sweep errored, the derived row is itself an `ERROR`.

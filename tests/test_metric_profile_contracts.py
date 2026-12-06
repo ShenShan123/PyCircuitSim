@@ -151,7 +151,7 @@ def _tran_signals(
 ) -> dict[str, np.ndarray]:
     profile = analysis.metric_profile
     names = analysis.signals
-    if profile in {"ring_osc", "ring_supply"}:
+    if profile == "ring_osc":
         voltage = VDD / 2.0 + 0.35 * VDD * np.sin(2.0 * np.pi * time / 2e-9)
         result = {names[0]: voltage}
         for name in names[1:]:
@@ -163,7 +163,7 @@ def _tran_signals(
             names[1]: _transition(time, 2.5e-9, falling=True),
             names[2]: -(1e-7 + 5e-6 * np.exp(-((time - 2.3e-9) / 0.4e-9) ** 2)),
         }
-    if profile in {"inverter_chain", "logic_tran"}:
+    if profile == "logic_tran":
         result = {
             names[0]: _transition(time, 2.0e-9),
             names[1]: _transition(time, 2.5e-9, falling=True),
@@ -171,7 +171,7 @@ def _tran_signals(
         for name in names[2:]:
             result[name] = _transition(time, 3.0e-9)
         return result
-    if profile in {"hold_droop", "switchcap", "switchcap_multicycle"}:
+    if profile == "switchcap":
         result = {names[0]: 0.55 + 0.03 * time / time[-1]}
         if len(names) > 1:
             result[names[1]] = _clock(time)
@@ -224,20 +224,20 @@ def _mutated_trace(analysis: AnalysisSpec, reference: Trace) -> Trace:
         signals[names[0]] = _lowpass(axis, corner_hz=3e6)
     elif profile == "common_source_floating_ac":
         signals[names[1]] = 2.0 * signals[names[1]]
-    elif profile in {"ring_osc", "ring_supply"}:
+    elif profile == "ring_osc":
         signals[names[0]] = (
             VDD / 2.0
             + 0.35 * VDD * np.sin(2.0 * np.pi * axis / 1.6e-9)
         )
     elif profile == "inverter_energy":
         signals[names[2]] *= 1.2
-    elif profile in {"inverter_chain", "logic_tran"}:
+    elif profile == "logic_tran":
         signals[names[1]] = _transition(axis, 3.0e-9, falling=True)
     elif profile in {"inverter_vtc", "logic_vtc", "sram_write_margin"}:
         signals[names[0]] = np.clip(signals[names[0]] + 0.05, 0.0, VDD)
     elif profile == "transmission_gate":
         signals[names[0]] = 0.85 * axis
-    elif profile in {"hold_droop", "switchcap", "switchcap_multicycle"}:
+    elif profile == "switchcap":
         signals[names[0]] = 0.55 + 0.06 * axis / axis[-1]
     elif profile == "self_bias_cell":
         current = next(name for name in names if name.lower().startswith("i("))
@@ -418,14 +418,12 @@ _EXACT_HEADLINES: dict[str, tuple[object, float]] = {
     "sram_write_margin": (0.05, 1e-9),      # trip point shifted by 50 mV
     "inverter_vtc": (0.05, 1e-9),
     "logic_vtc": (0.05, 1e-9),
-    "inverter_chain": (100.0, 1e-5),        # 1.0 ns delay vs 0.5 ns
-    "logic_tran": (100.0, 1e-5),
+    "logic_tran": (100.0, 1e-5),            # 1.0 ns delay vs 0.5 ns
     "current_mirror": (20.0, 1e-9),         # 1.2x output current
     "mirror_iref": (20.0, 1e-6),            # 1.2x output current (1 nA floor)
     "cascode": (100.0 / 6.0, 1e-9),         # 1.2x slope -> Rout 1/1.2
     "self_bias_cascode": (100.0 / 6.0, 1e-9),
     "ring_osc": (20.0, 1e-3),               # period 1.6 ns vs 2.0 ns
-    "ring_supply": (20.0, 1e-3),
     "common_source_ac": (200.0, 1e-2),      # corner 3 MHz vs 1 MHz, log grid
     "active_load_ac": (200.0, 1e-2),
     "closed_loop_ac": (200.0, 1e-2),

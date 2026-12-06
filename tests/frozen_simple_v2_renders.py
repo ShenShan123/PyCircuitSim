@@ -87,66 +87,6 @@ SIMPLE_V2_RENDER_SHA256: dict[str, str] = {
         "7371187aecbf8e89c48b152d137ade7a2745fed3da39b79f5168586f6a82d997",
     "bias_tree_fanout_17t/TSMC7/operating_point/reference":
         "c409844601f7a9ecdd77698741a3401233157da4d2f95e011c804261b261e8fa",
-    "bias_tree_fanout_3t/TSMC12/operating_point/candidate":
-        "32e69e8ece1eb6db3b7f25f933b924400f2b8af0c8f57a68c31894b1d72649e2",
-    "bias_tree_fanout_3t/TSMC12/operating_point/reference":
-        "9c9f911cce98907d03ce47a2d9eb56fb9e3a91feb9751da595a58cd81ab806c3",
-    "bias_tree_fanout_3t/TSMC16/operating_point/candidate":
-        "dfe42c92eb97342de8ff680a10721f06325830eb56990e0df6e7571bf12c7df1",
-    "bias_tree_fanout_3t/TSMC16/operating_point/reference":
-        "8ecc540f479b48fcbe83d28a87747eda94c0bf3d8eb64416f12560048877a0c0",
-    "bias_tree_fanout_3t/TSMC5/operating_point/candidate":
-        "b080111627c6db83834032bc0377dd07d6a5b5e235b9750a7756f639e5193f22",
-    "bias_tree_fanout_3t/TSMC5/operating_point/reference":
-        "f4ff14853887f2d99ec2346277a378b7f132ea4ddcfeffb4c5b55265d2b14ead",
-    "bias_tree_fanout_3t/TSMC6/operating_point/candidate":
-        "cdeb966bea76857b7624d842faad06ecc553a744d0e608efecd3ce677c4276eb",
-    "bias_tree_fanout_3t/TSMC6/operating_point/reference":
-        "a8e0f72446dba384d00963a76830e19769259e8c7be4369dfe9627ed9ffaec88",
-    "bias_tree_fanout_3t/TSMC7/operating_point/candidate":
-        "7b9bcff15c6f9a1e731b285bbabaf81b6ad698df6ab77ce81114303906eefb28",
-    "bias_tree_fanout_3t/TSMC7/operating_point/reference":
-        "b526c78b293ca95c82f346c451d43b3791ef6fb2b74e6bdf073e0a67c71c928b",
-    "bias_tree_fanout_5t/TSMC12/operating_point/candidate":
-        "0ca979b30a1cf9ad6a7c4d07ca4cb1a7094924170e6ae8fdef33a1c2d95f8787",
-    "bias_tree_fanout_5t/TSMC12/operating_point/reference":
-        "35bbe9476081211c34528fcde654db1d9fb07bb989ce0fac801033d19efbf2f4",
-    "bias_tree_fanout_5t/TSMC16/operating_point/candidate":
-        "f3a2a5fb7b0b4763b0923977e761246a52d3d4736bf2667432e0b15e515cfb86",
-    "bias_tree_fanout_5t/TSMC16/operating_point/reference":
-        "dfab0ef6c87818d707f4790f4fed8ed603a46f842305681d666b1dbf211ec3b6",
-    "bias_tree_fanout_5t/TSMC5/operating_point/candidate":
-        "4cbcee7b6c874bb1cca37edf28deac04917312e1b5fa50f8aa9736da04e31eaf",
-    "bias_tree_fanout_5t/TSMC5/operating_point/reference":
-        "3d27f1b86e920bf9537761d1c96e6cac08414c25bb612dd0497c31fcdb0c491b",
-    "bias_tree_fanout_5t/TSMC6/operating_point/candidate":
-        "d00162013bf30875e56d1c0797284b70db1bda5a77670fdc33167fd88bcf390f",
-    "bias_tree_fanout_5t/TSMC6/operating_point/reference":
-        "5f4be44b12dcf0e8f9babdcb2b69c7656f1a8e3b757b2352396326434bf88d14",
-    "bias_tree_fanout_5t/TSMC7/operating_point/candidate":
-        "2ccfa6240dede7d709ffb91fa971c7234915a66e30bb532aa5450fa18fff55a5",
-    "bias_tree_fanout_5t/TSMC7/operating_point/reference":
-        "406d161d2ba2758f2e8c9f369c6d508ccc0654ed574316fb9dfb05438971c988",
-    "bias_tree_fanout_9t/TSMC12/operating_point/candidate":
-        "ac906fb08cf981c6a40f9ee1adde4b55e523e971bcc8d593e190515df010bb1c",
-    "bias_tree_fanout_9t/TSMC12/operating_point/reference":
-        "1eaf580423f51772baf4519defd68ceaaac57b228cef0cf14fd23e20432e08e0",
-    "bias_tree_fanout_9t/TSMC16/operating_point/candidate":
-        "e91cd16170ad08dc1f2057282875f13e88f246243e13fd2a6731db3bb09dc19e",
-    "bias_tree_fanout_9t/TSMC16/operating_point/reference":
-        "a1362deb727980741120989535390b0cc4ec5cbcb5c10290bc8ecd0287e4e744",
-    "bias_tree_fanout_9t/TSMC5/operating_point/candidate":
-        "aa970f0bc8d35b40a3e8e2d40be921d3abdcfec41fa7ce218f5cf12a60f4f752",
-    "bias_tree_fanout_9t/TSMC5/operating_point/reference":
-        "8333e8620b45808e3ee8d5f9bad4c350148b3461f3344f91b462bd5cd04933e1",
-    "bias_tree_fanout_9t/TSMC6/operating_point/candidate":
-        "62055472e79a8afa547efaead8d3d44e095edcff1e675ee397bd011268d238a1",
-    "bias_tree_fanout_9t/TSMC6/operating_point/reference":
-        "796b673ceec64b2c6b7c9fc29c8cc372620e96f8fc082e2b8e1334e961579ad7",
-    "bias_tree_fanout_9t/TSMC7/operating_point/candidate":
-        "e8812d1521bc2611a7ba98970ce968266c849a2ead933b8cbd98e694d7d75ead",
-    "bias_tree_fanout_9t/TSMC7/operating_point/reference":
-        "ce57a097057182ce026cf36612619d515fe0842736f0951a60c6a6c4ec5b3fb8",
     "cascode_stack/TSMC12/gain/candidate":
         "f31043d96c206c64eab19d7956b28b7c3941d8196d18f82ef80a14ac4dd3f77a",
     "cascode_stack/TSMC12/gain/reference":
@@ -707,26 +647,6 @@ SIMPLE_V2_RENDER_SHA256: dict[str, str] = {
         "e5e043aa424fba0da5bdfd458e5d8725bf5ea1a845d066d39afb54e41511a2de",
     "diode_load/TSMC7/supply_ramp/reference":
         "90a61fa16a3fea74c1c54f06a237740a513c47aea5185404157da26ecc8a88a7",
-    "inverter_chain/TSMC12/fo4/candidate":
-        "06039bc0a542b95e2c33384bf92ba00f64ab8d8f5267e7e9e9f950692142a8bb",
-    "inverter_chain/TSMC12/fo4/reference":
-        "32f873e749211eb16f63de1027a3cf54611cae818d16669fc3a72b5911cd5aa4",
-    "inverter_chain/TSMC16/fo4/candidate":
-        "dbe98edf37a8b6d489a8820bb90780dffe9d9f8af1c9977ae7943a5feaf97e39",
-    "inverter_chain/TSMC16/fo4/reference":
-        "e69153f2ae41e1d1e5425cbfe53a1def18047f2fcb028274d38c789edde7e0e1",
-    "inverter_chain/TSMC5/fo4/candidate":
-        "e39bd8c3a737e4ec70d61d113aa2718e4d7f480528de3dd6ebdde3542e3d6045",
-    "inverter_chain/TSMC5/fo4/reference":
-        "e79b9dec58bdf371bb329ffafa4a048f88adfefcfe6348b0d7f37ac6544640de",
-    "inverter_chain/TSMC6/fo4/candidate":
-        "c39b4b79725c76b140728b18267c2931ddd3a4a121bab771401b653bc976b765",
-    "inverter_chain/TSMC6/fo4/reference":
-        "15502c57422e24aebcfb927b737d536e1d23076cbda61c6f76d42e8f0a6c0edf",
-    "inverter_chain/TSMC7/fo4/candidate":
-        "bf9313d4715fe9109f955dfca58aade478e4393c7d2e503c06c00a08e70b82b6",
-    "inverter_chain/TSMC7/fo4/reference":
-        "544e4bddfa1ee6f3cf57f817e46b5a009246a5c3529ad62bd0a105ba62c3842c",
     "inverter_energy/TSMC12/switching/candidate":
         "7d618efd5cf83afa484d538429bfa5a9698f0f3797e206b9652bcbae33e12b2f",
     "inverter_energy/TSMC12/switching/reference":
@@ -1127,26 +1047,6 @@ SIMPLE_V2_RENDER_SHA256: dict[str, str] = {
         "dcb79061c8206f780ed5ece93f2a95938850fbacd578494f100f146a6f92c24f",
     "ota_5t_buffer/TSMC7/transfer/reference":
         "29d1ffa8628ba292b492ccc66ac1843f5c793fa7ae26b5457084f452d9a384c7",
-    "ring_osc_supply/TSMC12/oscillation/candidate":
-        "9516a770ceaab1f2cb9b13b44e9c1a9f56fed50d572a03768c3ee5db8123d238",
-    "ring_osc_supply/TSMC12/oscillation/reference":
-        "5aee490637000e72646c6cb604c391d586e95b8d2fb94241030751fc30ba8298",
-    "ring_osc_supply/TSMC16/oscillation/candidate":
-        "d942723bb3a6f5bf5ba094fe7d551ca0120754de8eb408f698946c0a0f69c121",
-    "ring_osc_supply/TSMC16/oscillation/reference":
-        "42723c573b4392e1f450b6f9c32b4a3a3e33e2213fde2df6977cf83c21ed1706",
-    "ring_osc_supply/TSMC5/oscillation/candidate":
-        "fe4d287bfd26f2b4cccc9ac8ec50debe6fb54e2e679469ef1c8b31650100be41",
-    "ring_osc_supply/TSMC5/oscillation/reference":
-        "da6e10f2d1595eacf5fed709761057143d676c3dbe5ddae54af04b80ea9720d5",
-    "ring_osc_supply/TSMC6/oscillation/candidate":
-        "79063fdc91e76d7e7957d2418fb1d970e280fe0fe95df2b05717c80398a6c202",
-    "ring_osc_supply/TSMC6/oscillation/reference":
-        "7ead6db6f53c18345bf1c40e79290cf9f26431a295c9eff47e7388af1ebf087f",
-    "ring_osc_supply/TSMC7/oscillation/candidate":
-        "f875f45788d43667db891bd4ff695dde17d0d32732076f9acec91b351d982b5c",
-    "ring_osc_supply/TSMC7/oscillation/reference":
-        "cb460189e28b273b4fd74c2e867ea21d0431458225c80ea475b654188ac40862",
     "self_biased_cascode/TSMC12/nmos_compliance/candidate":
         "a0032b51139896eebcceb6e307be81c294e915a65d026f1837fa2524d0113c07",
     "self_biased_cascode/TSMC12/nmos_compliance/reference":
@@ -1387,26 +1287,6 @@ SIMPLE_V2_RENDER_SHA256: dict[str, str] = {
         "86d2ce1945ac42ca14e4754916b0cc0b4e6b7155d88734782ec3d872ff52bccc",
     "sram6t_modes/TSMC7/write_state0/reference":
         "2f48247ccb06c85b50f39f1cc58fcea4b29b92c88be4bcf18cbda1c5e4f41f67",
-    "switchcap_multicycle/TSMC12/accumulate/candidate":
-        "dbfaa55e36a961202b8869b0e0df1fd3b3d9681a8c2e48857f23dbe09874aa30",
-    "switchcap_multicycle/TSMC12/accumulate/reference":
-        "33cf30dca3e3472edeed9a10e1762422fe4550f90d92a83fa391fe863deee86a",
-    "switchcap_multicycle/TSMC16/accumulate/candidate":
-        "8300443fe98e0d259791aa645f5292a8b45dc24c2a0345b44d6d9b1d46374627",
-    "switchcap_multicycle/TSMC16/accumulate/reference":
-        "fe5db7d06db2f08a193155d7edc24e30c9322b33ceabe3b923c38a76280b707b",
-    "switchcap_multicycle/TSMC5/accumulate/candidate":
-        "502c58fdbc9d71f8f236f23d4b2f733636310d8f331e7d0601077b8bbc3ed3f8",
-    "switchcap_multicycle/TSMC5/accumulate/reference":
-        "c114c2b6363f44355aef77e5f0f076f16a1fbba1f2135875008127f6c470cbe8",
-    "switchcap_multicycle/TSMC6/accumulate/candidate":
-        "860265e968c630b56a32e2927d8ddced038bc78f67d7f5351063135f94f3cf94",
-    "switchcap_multicycle/TSMC6/accumulate/reference":
-        "c915b52daf0a7ae23f112a0cf39a413a63933ecc3247c9c2c43e2a1f0759d730",
-    "switchcap_multicycle/TSMC7/accumulate/candidate":
-        "66c375720c72e71d55410313fe6ff4b5669a497109152242e18d722288fa04df",
-    "switchcap_multicycle/TSMC7/accumulate/reference":
-        "b06c4815da0ef0ccf7388256b8762d1deacf74886bd303836714bc5569d89f81",
     "transmission_gate_dc/TSMC12/forward/candidate":
         "6a4b9e823485c1f1ac34d85dfbf30078e7c6fc977f18ce53f56b2f7f51792cd5",
     "transmission_gate_dc/TSMC12/forward/reference":
@@ -1447,26 +1327,6 @@ SIMPLE_V2_RENDER_SHA256: dict[str, str] = {
         "bbae6f688153b76e4d8d55fe87820b04aebdd8c534c916fc016c1fb0f15d433b",
     "transmission_gate_dc/TSMC7/reverse/reference":
         "5efc9196fc66db25555dd85f0140f4a643d489be84be3fc99771b77875432e66",
-    "transmission_gate_hold/TSMC12/hold/candidate":
-        "496507e833c217b92890967df3b710020136eb74016b121d1fc2913e2a5f5a66",
-    "transmission_gate_hold/TSMC12/hold/reference":
-        "ba9e1f0fb631e18ae947cd77a56aa5bf30dd6384d81b16e625af32c7a77d9a77",
-    "transmission_gate_hold/TSMC16/hold/candidate":
-        "438e0e6b06951ce880a14b514ef8b992e3f239978d8ea9755499db670286f12b",
-    "transmission_gate_hold/TSMC16/hold/reference":
-        "7bb061140886df2b342f3bec4228774b864810bf0665106f94653037ea21cad4",
-    "transmission_gate_hold/TSMC5/hold/candidate":
-        "2b2eadef8f275b10600010ddcd06d1aa9dbe99f66e7bf7acef61651fa4ee5963",
-    "transmission_gate_hold/TSMC5/hold/reference":
-        "8dc5b4d593f084210877f80d2d84a8c3bff0b24862ad4a30d6a02ca829ef593b",
-    "transmission_gate_hold/TSMC6/hold/candidate":
-        "b326d31321217f2ea5707ccc888b82b6b81805d8455df59edda10d60393edb4e",
-    "transmission_gate_hold/TSMC6/hold/reference":
-        "da5586a10931c537002a36c64563bd93f4fc7a437bdbb498e549bcbe3a1b4737",
-    "transmission_gate_hold/TSMC7/hold/candidate":
-        "da807ae5c4636db47318799a0a5e80b6f19592b8a12a87d59e5fe50812bb5532",
-    "transmission_gate_hold/TSMC7/hold/reference":
-        "20e2c190c15f339a17b70b4676ea77761758d2ffd190d04db34ef1509be48194",
     "unity_gain_buffer/TSMC12/closed_loop_ac/candidate":
         "4041e835e1e14357958a415e3051da207e87bacf5bcdf9f0ff151a9f68fbcb82",
     "unity_gain_buffer/TSMC12/closed_loop_ac/reference":

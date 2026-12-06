@@ -1950,25 +1950,6 @@ def _clock_hold_windows(clock: np.ndarray, level: float) -> List[slice]:
     return windows
 
 
-def clock_hold_samples(
-    axis: np.ndarray,
-    storage: np.ndarray,
-    clock: np.ndarray,
-    *,
-    level: float,
-) -> np.ndarray:
-    """Sample storage at the center of every clock-defined hold interval."""
-    time = np.asarray(axis, dtype=float)
-    values = np.asarray(storage, dtype=float)
-    clock_values = np.asarray(clock, dtype=float)
-    if time.ndim != 1 or values.shape != time.shape or clock_values.shape != time.shape:
-        raise ValueError("clock hold sampling requires aligned one-dimensional traces")
-    windows = _clock_hold_windows(clock_values, level)
-    return np.asarray([
-        float(np.median(values[window])) for window in windows
-    ], dtype=float)
-
-
 def _relative_error(test: float, reference: float) -> float:
     if not np.isfinite(test) or not np.isfinite(reference) or abs(reference) < 1e-30:
         return float("nan")
@@ -2068,18 +2049,11 @@ METRIC_CONTRACTS: Dict[str, Tuple[str, ...]] = {
         "output_resistance_error_pct",
     ),
     "cascode": ("output_resistance_error_pct",),
-    "inverter_chain": (
-        "delay_error_pct", "amplitude_error_pct", "rise_fall_error_pct",
-    ),
     "logic_tran": (
         "delay_error_pct", "amplitude_error_pct", "rise_fall_error_pct",
     ),
     "logic_vtc": ("trip_shift_v",),
     "transmission_gate": ("ron_error_pct",),
-    "hold_droop": (
-        "droop_test_v", "droop_ref_v", "droop_error_v",
-        "feedthrough_error_v",
-    ),
     "switchcap": (
         "droop_test_v", "droop_ref_v", "droop_error_v",
         "feedthrough_error_v", "charge_error_vdd_pct",
@@ -2101,15 +2075,6 @@ METRIC_CONTRACTS: Dict[str, Tuple[str, ...]] = {
     "mirror_iref": (
         "iref_points", "iref_ratio_test", "iref_ratio_ref",
         "iref_ratio_error_pct", "iref_worst_ratio_error_pct",
-    ),
-    "switchcap_multicycle": (
-        "cycle_drift_test_v", "cycle_drift_ref_v", "cycle_drift_error_v",
-        "final_sample_error_v",
-    ),
-    "ring_supply": (
-        "period_test_s", "period_ref_s", "period_error_pct",
-        "supply_current_test_a", "supply_current_ref_a",
-        "supply_current_error_pct",
     ),
     "diode_load": ("diode_drop_error_v", "diode_drop_worst_error_v"),
     "bias_op": ("bias_current_error_pct", "bias_node_error_v"),
@@ -2397,11 +2362,8 @@ def _domain_metrics(
             1.0 / (np.median(np.abs(gt[compliance])) + 1e-30),
             1.0 / (np.median(np.abs(gr[compliance])) + 1e-30),
         )
-    if profile in ("inverter_chain", "logic_tran") and len(names) >= 2:
+    if profile == "logic_tran" and len(names) >= 2:
         input_name = names[0]
-        # For the FO4 case, names[1] is the loaded driver output; the final
-        # receiver output remains a separately scored trace but is not the
-        # propagation-delay endpoint.
         output_name = names[1]
         tin_t = _crossing(grid, np.real(candidate[input_name]), vdd / 2.0)
         tin_r = _crossing(grid, np.real(reference[input_name]), vdd / 2.0)
@@ -2430,7 +2392,7 @@ def _domain_metrics(
             rr = np.median(np.abs((grid - np.real(reference[voltage])) /
                                   (np.real(reference[current]) + 1e-30)))
             domain["ron_error_pct"] = _relative_error(float(rt), float(rr))
-    if profile in ("hold_droop", "switchcap"):
+    if profile == "switchcap":
         name = names[0]
         clock_name = next((item for item in names[1:]
                            if "phi" in item.lower()), "")
@@ -2460,9 +2422,8 @@ def _domain_metrics(
             droop_error_v=abs(droop_t - droop_r),
             feedthrough_error_v=abs(feedthrough_t - feedthrough_r),
         )
-        if profile == "switchcap":
-            domain["charge_error_vdd_pct"] = (
-                abs(float(test_tail[0] - ref_tail[0])) / vdd * 100.0)
+        domain["charge_error_vdd_pct"] = (
+            abs(float(test_tail[0] - ref_tail[0])) / vdd * 100.0)
     if profile == "diffpair" and len(names) >= 2:
         test_diff = np.real(candidate[names[1]] - candidate[names[0]])
         ref_diff = np.real(reference[names[1]] - reference[names[0]])
@@ -2510,54 +2471,6 @@ def _domain_metrics(
                 iref_ratio_ref=float(np.median(ratio_r)),
                 iref_ratio_error_pct=float(np.median(errors) * 100.0),
                 iref_worst_ratio_error_pct=float(np.max(errors) * 100.0),
-            )
-    if profile == "switchcap_multicycle":
-        name = names[0]
-        clock_name = next((item for item in names[1:]
-                           if "phi" in item.lower()), "")
-        if clock_name:
-            test_samples = clock_hold_samples(
-                grid, np.real(candidate[name]), np.real(candidate[clock_name]),
-                level=vdd / 2.0,
-            )
-            ref_samples = clock_hold_samples(
-                grid, np.real(reference[name]), np.real(reference[clock_name]),
-                level=vdd / 2.0,
-            )
-            count = min(test_samples.size, ref_samples.size)
-            if count >= 2:
-                test_samples = test_samples[:count]
-                ref_samples = ref_samples[:count]
-                drift_t = float(test_samples[-1] - test_samples[0])
-                drift_r = float(ref_samples[-1] - ref_samples[0])
-                domain.update(
-                    hold_samples=count,
-                    cycle_drift_test_v=drift_t,
-                    cycle_drift_ref_v=drift_r,
-                    cycle_drift_error_v=abs(drift_t - drift_r),
-                    final_sample_error_v=abs(float(
-                        test_samples[-1] - ref_samples[-1]
-                    )),
-                )
-    if profile == "ring_supply":
-        voltage = next((name for name in names if name.lower().startswith("v(")),
-                       names[0])
-        test = _period(grid, np.real(candidate[voltage]), vdd / 2.0)
-        ref = _period(grid, np.real(reference[voltage]), vdd / 2.0)
-        domain.update(period_test_s=test, period_ref_s=ref,
-                      period_error_pct=_relative_error(test, ref))
-        current = next((name for name in names
-                        if name.lower().startswith("i(")), "")
-        if current:
-            # Mean supply draw over the settled window: an oscillator's
-            # dynamic current is set by the charge model, which no other
-            # simple-circuit metric observes.
-            settled = slice(max(grid.size // 4, 1), None)
-            draw_t = float(np.mean(np.abs(np.real(candidate[current][settled]))))
-            draw_r = float(np.mean(np.abs(np.real(reference[current][settled]))))
-            domain.update(
-                supply_current_test_a=draw_t, supply_current_ref_a=draw_r,
-                supply_current_error_pct=_relative_error(draw_t, draw_r),
             )
     if profile == "diode_load":
         # With the load line fixed by the resistor, the node voltage IS the
@@ -3316,6 +3229,33 @@ def _derive_case_metrics(
         candidate_converged=all(r.candidate_converged for r in results),
         **provenance,
     )]
+
+
+def run_reference_analysis(
+    case: CircuitCase,
+    analysis: AnalysisSpec,
+    base_bt: BenchTech,
+    corner: Corner,
+    work_dir: Path,
+) -> Tuple[AnalysisSpec, str, Trace]:
+    """Run only the NGSPICE LEVEL=72 half of one paired experiment.
+
+    The resolution, modelcard baking and rendering calls are the ones
+    ``run_case_analysis`` makes, so the deck is exactly the reference an NN
+    candidate is compared against. Returns the resolved analysis, the
+    reference deck and its validated trace; failures raise.
+    """
+    bt = apply_corner(base_bt, corner)
+    resolved = _resolved_analysis(case, analysis, bt, corner)
+    baked = get_case_baked_modelcard(case, bt, work_dir)
+    _, reference_deck = render_case_decks(
+        case, resolved, base_bt, corner, baked_lib=baked,
+    )
+    trace = run_reference_trace(
+        reference_deck, resolved, work_dir,
+        f"{case.case_id}_{analysis.name}_ref0",
+    )
+    return resolved, reference_deck, trace
 
 
 def run_case(

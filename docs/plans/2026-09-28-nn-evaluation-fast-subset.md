@@ -4,6 +4,12 @@ Status: proposed 2026-09-28; revised the same day with measured costs. This plan
 changes development-time case selection only. It claims no accuracy result and
 does not change the qualification denominator.
 
+**V7.7.8 update (2026-12-05):** seven of the deferred cases were deleted from
+the catalog rather than deselected. `beta_multiplier` stays because removing it
+would lose two failure classes in V7.7.6. OMP repeats and TSMC6 are unchanged.
+The [changelog](../CHANGELOG.md#v778--trimmed-evaluation-inventory-and-tutorial-scripts)
+owns the V7.7.6 evidence. The tables below are the original V7.7.5 analysis.
+
 ## Goal and boundary
 
 Shorten the feedback loop for LEVEL=75/76 compact-model changes. Keep the full,
@@ -15,7 +21,7 @@ The [catalog](../../tests/common/simple_circuit_catalog.py) declares four
 `simple-v1` qualification cases and 30 `simple-v2` diagnostic cases (76
 analyses). `main.py evaluate` selects `clean` and `canary` by default;
 `simple_v2` is optional. The [job generator](../../scripts/v710_regate_jobs.py)
-selects pools and cases; the [README](../../README.md#nn-workflow-from-the-project-root)
+selects pools and cases; the [README](../../README.md#combined-mainpy-workflow)
 owns the commands.
 
 ## Where the time goes

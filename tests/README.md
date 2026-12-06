@@ -47,6 +47,7 @@ need no simulator and run in the collected `pytest` suite. Each owns one seam:
 | `test_legacy_gate_contracts.py` | retained LEVEL=72 suites reject mixed PASS/ERROR success and unconverged transient initialization |
 | `test_technology_registry_contracts.py` | the three technology registries agree, and diverge only where declared |
 | `test_entry_point_contracts.py` | `main.py` and the in-process `run_simulation` dispatcher, training reproducibility, and the self-enumerated gate inventory |
+| `test_tutorial_scripts.py` | the four root tutorial scripts: stage 1 and stage 4 cover the same circuits, selections reach `main.py` intact, and bad selections or failed reference analyses never exit green |
 | `test_nn_workflow.py` | unified `main.py` commands, complete backend option forwarding, loss/recipe selection, named circuit/device inventories, equivalence of separate stages and flow, stage dependencies, artifact protection, and evaluation verdicts |
 | `test_subcircuit_harness_contracts.py` | the standalone hierarchy harness |
 | `test_full_terminal_solver_boundary.py` | mandatory four-terminal DC/transient/AC solver seam |

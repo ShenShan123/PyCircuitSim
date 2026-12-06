@@ -50,6 +50,10 @@ before changing behavior. Start with these ownership boundaries:
 - `external_compact_models/neural_network/`: shared NN data, models, loss, and training.
 - `tests/common/`: authoritative deck rendering and comparison infrastructure.
 - `scripts/`: campaign-level evaluation scripts.
+- `simulate_reference.py`, `generate_data.py`, `train_models.py`,
+  `evaluate_models.py`: tutorial front ends only. Stage 1 simulates through
+  the harness's `run_reference_analysis`; stages 2–4 forward to `main.py`,
+  which keeps all workflow logic.
 
 Keep the solver free of device equations and device models free of matrix
 assembly. Update `_is_mosfet()` in `solver.py` whenever a new MOSFET class is

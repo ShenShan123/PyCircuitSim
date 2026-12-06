@@ -28,9 +28,7 @@ _PROFILE_HEADLINES: Dict[str, str] = {
     "ring_osc": "period_error_pct",
     "current_mirror": "ratio_error_pct",
     "mirror_iref": "iref_worst_ratio_error_pct",
-    "inverter_chain": "delay_error_pct",
     "transmission_gate": "ron_error_pct",
-    "hold_droop": "droop_error_v",
     "diffpair": "diff_gain_error_pct",
     "diffpair_diff_ac": "diff_gain_error_pct",
     "diffpair_cm_ac": "cm_gain_error_pct",
@@ -47,8 +45,6 @@ _PROFILE_HEADLINES: Dict[str, str] = {
     "opamp_cm_ac": "cm_gain_error_pct",
     "opamp_supply_ac": "supply_gain_error_pct",
     "switchcap": "charge_error_vdd_pct",
-    "switchcap_multicycle": "cycle_drift_error_v",
-    "ring_supply": "period_error_pct",
     "diode_load": "diode_drop_worst_error_v",
     "bias_op": "bias_node_error_v",
     "bias_fanout_op": "bias_node_error_v",
@@ -261,31 +257,6 @@ _P_ACTIVE_LOAD_SUBS: Tuple[Tuple[str, str], ...] = (
     ("INP_AC", "0"),
     ("INN_AC", "0"),
 )
-
-
-def _bias_fanout_case(device_count: int) -> CircuitCase:
-    """One explicit topology in the generated-bias scale ladder."""
-    return CircuitCase(
-        f"bias_tree_fanout_{device_count}t",
-        f"{device_count}-device generated-bias mirror fanout",
-        f"bias_tree_fanout_{device_count}t.spice.tmpl",
-        SIMPLE_V2,
-        DIAGNOSTIC,
-        (
-            _op(
-                "operating_point",
-                ("v(nbias)", "i(Vdd)"),
-                "bias_fanout_op",
-                device_kinds=("nmos",),
-            ),
-        ),
-        tier="L3_blocks",
-        device_kinds=("nmos",),
-        required_metrics=(
-            "mre_pct", "r2", "nrmse_pct", "max_err",
-            "bias_node_error_v", "supply_current_error_pct",
-        ),
-    )
 
 
 _V1_CASES: Tuple[CircuitCase, ...] = (
@@ -508,18 +479,6 @@ _V2_CASES: Tuple[CircuitCase, ...] = (
                           "iref_ratio_error_pct", "iref_worst_ratio_error_pct"),
     ),
     CircuitCase(
-        "inverter_chain", "open fanout-of-four inverter chain",
-        "inverter_chain.spice.tmpl",
-        SIMPLE_V2, DIAGNOSTIC,
-        (_tran("fo4", "tran 2p 4n uic", ("v(in)", "v(n1)", "v(o0)"),
-               "inverter_chain", phase_align=True),),
-        tier="L2_stages",
-        required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
-                          "delay_error_pct", "rise_fall_error_pct",
-                          "amplitude_error_pct",
-                          "phase_aligned_nrmse_pct"),
-    ),
-    CircuitCase(
         "transmission_gate_dc", "bidirectional transmission gate",
         "transmission_gate_dc.spice.tmpl",
         SIMPLE_V2, DIAGNOSTIC,
@@ -532,16 +491,6 @@ _V2_CASES: Tuple[CircuitCase, ...] = (
         tier="L2_stages",
         required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
                           "ron_error_pct"),
-    ),
-    CircuitCase(
-        "transmission_gate_hold", "transmission-gate hold and feedthrough",
-        "transmission_gate_hold.spice.tmpl",
-        SIMPLE_V2, DIAGNOSTIC,
-        (_tran("hold", "tran 2p 4n uic", ("v(hold)", "v(phi)"),
-               "hold_droop"),),
-        tier="L3_blocks",
-        required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
-                          "droop_error_v", "feedthrough_error_v"),
     ),
     CircuitCase(
         "diffpair_ideal", "resistor-loaded differential pair, ideal tail",
@@ -787,35 +736,6 @@ _V2_CASES: Tuple[CircuitCase, ...] = (
         required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
                           "cmrr_db_error", "psrr_db_error"),
     ),
-    CircuitCase(
-        "switchcap_multicycle", "switched-capacitor accumulated charge error",
-        "switched_capacitor.spice.tmpl",
-        SIMPLE_V2, DIAGNOSTIC,
-        # Ten clock periods rather than the scored cell's three.  A per-cycle
-        # charge error that is inside threshold on the first sample can still
-        # accumulate; a three-cycle window cannot distinguish the two.
-        (_tran("accumulate", "tran 5p 40n uic",
-               ("v(vsamp)", "v(phi)"), "switchcap_multicycle"),),
-        tier="L3_blocks",
-        device_kinds=(),
-        required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
-                          "cycle_drift_error_v", "final_sample_error_v"),
-    ),
-    CircuitCase(
-        "ring_osc_supply", "ring oscillator period and supply current",
-        "ring_oscillator.spice.tmpl",
-        SIMPLE_V2, DIAGNOSTIC,
-        # The scored ring cell measures one period at nominal supply.  This
-        # diagnostic adds the dynamic supply current — a charge-model
-        # observable no other case reports — and is meant to be run across the
-        # vdd_low/vdd_high corners, where the published ring failures live.
-        (_tran("oscillation", "tran 2p 3n uic", ("v(n5)", "i(Vdd)"),
-               "ring_supply", phase_align=True),),
-        tier="L3_blocks",
-        device_kinds=(),
-        required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
-                          "period_error_pct", "supply_current_error_pct"),
-    ),
 
     CircuitCase(
         "diode_load", "resistively fed diode-connected devices",
@@ -849,10 +769,17 @@ _V2_CASES: Tuple[CircuitCase, ...] = (
     # point is pinned by the deck.  These three remove that support: the
     # solution is whatever the compact model says it is, which is the
     # mechanism the V7.6.4 closure loop isolated and could not reach.
-    _bias_fanout_case(3),
-    _bias_fanout_case(5),
-    _bias_fanout_case(9),
-    _bias_fanout_case(17),
+    CircuitCase(
+        "bias_tree_fanout_17t", "17-device generated-bias mirror fanout",
+        "bias_tree_fanout_17t.spice.tmpl",
+        SIMPLE_V2, DIAGNOSTIC,
+        (_op("operating_point", ("v(nbias)", "i(Vdd)"), "bias_fanout_op",
+             device_kinds=("nmos",)),),
+        tier="L3_blocks",
+        device_kinds=("nmos",),
+        required_metrics=("mre_pct", "r2", "nrmse_pct", "max_err",
+                          "bias_node_error_v", "supply_current_error_pct"),
+    ),
     CircuitCase(
         "beta_multiplier", "constant-gm self-biased current reference",
         "beta_multiplier.spice.tmpl",

@@ -15,7 +15,7 @@ in [`docs/accuracy/`](../../docs/accuracy/).
 
 The root [`main.py`](../../main.py) provides a shared interface for
 independent `data`, `train`, and `evaluate` stages and their combined `flow`.
-Start with the [root workflow guide](../../README.md#nn-workflow-from-the-project-root)
+Start with the [root workflow guide](../../README.md#tutorial-overview)
 for isolated run directories, GPU selection, previews, and evaluation reports.
 Generator and trainer argument definitions are shared in
 [`../cli_options.py`](../cli_options.py). The root CLI exposes those settings,

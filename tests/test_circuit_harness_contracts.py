@@ -27,7 +27,6 @@ from tests.common.simple_circuit_harness import (
     analysis_axis_limits,
     analysis_applies_to_corner,
     applicable_analyses,
-    clock_hold_samples,
     compare_traces,
     connectivity_signature,
     get_case_baked_modelcard,
@@ -143,7 +142,7 @@ def write_simple_v2_render_freeze() -> None:
 def test_simple_v2_rendered_decks_are_frozen() -> None:
     """Every nominal simple-v2 diagnostic deck must remain byte-identical.
 
-    The 30 held-out cases carry a denominator so campaign passes can be
+    The 23 held-out cases carry a denominator so campaign passes can be
     compared; a template edit that changed what one of them measures used to
     fire no test (V7.7.2 audit A5).  The per-key map lives in
     ``tests/frozen_simple_v2_renders.py`` so a mismatch names the deck.
@@ -187,6 +186,41 @@ def test_simple_v1_rendered_decks_are_frozen(
                 ).hexdigest()
 
     assert observed == SIMPLE_V1_RENDER_SHA256
+
+
+@pytest.mark.parametrize("level", ("75", "76"))
+def test_reference_only_run_simulates_the_frozen_gate_reference_deck(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    level: str,
+) -> None:
+    """Tutorial stage 1 simulates the deck the NN gates compare against.
+
+    ``simulate_reference.py`` runs ``run_reference_analysis``. A reference-only
+    path that rendered its own deck could show a stage-1 waveform of a
+    different circuit from the one behind the stage-4 verdict.
+    """
+    from tests.common import simple_circuit_harness as harness
+    from tests.frozen_simple_v2_renders import SIMPLE_V2_RENDER_SHA256
+
+    monkeypatch.setenv("PYCIRCUITSIM_NN_FORCE_LEVEL", level)
+    monkeypatch.setattr(
+        harness, "get_case_baked_modelcard",
+        lambda case, bt, work_dir: Path(f"/frozen/{bt.name.lower()}.lib"),
+    )
+    monkeypatch.setattr(
+        harness, "run_reference_trace",
+        lambda deck, analysis, work_dir, tag, **_: Trace(
+            "sweep", np.zeros(1), {}, reference=True),
+    )
+    frozen = {**SIMPLE_V1_RENDER_SHA256, **SIMPLE_V2_RENDER_SHA256}
+    for case in cases():
+        for analysis in case.analyses:
+            _, deck, _ = harness.run_reference_analysis(
+                case, analysis, BENCH["TSMC12"], CORNERS["nominal"], tmp_path,
+            )
+            key = f"{case.case_id}/TSMC12/{analysis.name}/reference"
+            assert hashlib.sha256(deck.encode()).hexdigest() == frozen[key], key
 
 
 @pytest.mark.parametrize(
@@ -471,16 +505,6 @@ def test_pmos_output_metrics_end_at_maximum_drain_overdrive() -> None:
 
     assert domain["idsat_ref_a"] == pytest.approx(-1.0)
     assert domain["knee_vds_ref_v"] < 0.3
-
-
-def test_switching_metrics_sample_clock_defined_hold_windows() -> None:
-    axis = np.arange(9, dtype=float)
-    clock = np.asarray([0, 1, 1, 0, 0, 1, 1, 0, 0], dtype=float)
-    storage = np.asarray([0, 1, 1, 2, 2, 3, 3, 4, 4], dtype=float)
-
-    samples = clock_hold_samples(axis, storage, clock, level=0.5)
-
-    np.testing.assert_allclose(samples, [2.0, 4.0])
 
 
 @pytest.mark.parametrize(
@@ -870,7 +894,6 @@ def test_diode_load_high_impedance_analysis_owns_line_sensitivity() -> None:
     (
         ("sram_snm", "L2_stages"),
         ("transmission_gate_dc", "L2_stages"),
-        ("transmission_gate_hold", "L3_blocks"),
     ),
 )
 def test_cases_are_tiered_by_the_crutches_the_deck_supplies(
@@ -1081,7 +1104,7 @@ def test_known_structured_suite_cannot_complete_without_markers(
     from scripts import v730_coverage as coverage
     from scripts.v710_regate_collect import collect, is_verdict
 
-    suite = "verify_circuit_topologies__inverter_chain"
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
     log = tmp_path / "dnf" / "large" / "tsmc12" / f"{suite}.omp1.log"
     log.parent.mkdir(parents=True)
     log.write_text("===V710_DONE rc=0===\n")
@@ -1100,14 +1123,14 @@ def test_collector_rejects_structured_rows_without_provenance(
 ) -> None:
     from scripts.v710_regate_collect import collect, is_verdict
 
-    suite = "verify_circuit_topologies__inverter_chain"
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
     log = tmp_path / "dnf" / "large" / "tsmc12" / f"{suite}.omp1.log"
     log.parent.mkdir(parents=True)
     marker = GateResult(
-        case_id="inverter_chain",
+        case_id="bias_tree_fanout_17t",
         tech="TSMC12",
         corner="nominal",
-        analysis="fo4",
+        analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
         metrics={
@@ -1135,14 +1158,14 @@ def test_collector_matches_each_row_to_the_campaign_manifest(
     manifest = tmp_path / "campaign_manifest.json"
     manifest.write_text('{"campaign":"test"}\n')
     digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-    suite = "verify_circuit_topologies__inverter_chain"
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
     log = tmp_path / "dnf" / "large" / "tsmc12" / f"{suite}.omp1.log"
     log.parent.mkdir(parents=True)
     marker = GateResult(
-        case_id="inverter_chain",
+        case_id="bias_tree_fanout_17t",
         tech="TSMC12",
         corner="nominal",
-        analysis="fo4",
+        analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
         metrics={
@@ -1150,10 +1173,8 @@ def test_collector_matches_each_row_to_the_campaign_manifest(
             "r2": 1.0,
             "nrmse_pct": 0.0,
             "max_err": 0.0,
-            "delay_error_pct": 0.0,
-            "rise_fall_error_pct": 0.0,
-            "amplitude_error_pct": 0.0,
-            "phase_aligned_nrmse_pct": 0.0,
+            "bias_node_error_v": 0.0,
+            "supply_current_error_pct": 0.0,
         },
         model_family="DirectNet-Full",
         model_level=75,
@@ -1203,14 +1224,14 @@ def test_collector_rejects_completion_code_that_disagrees_with_rows(
 ) -> None:
     from scripts.v710_regate_collect import collect, is_verdict
 
-    suite = "verify_circuit_topologies__inverter_chain"
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
     log = tmp_path / "dnf" / "large" / "tsmc12" / f"{suite}.omp1.log"
     log.parent.mkdir(parents=True)
     marker = GateResult(
-        case_id="inverter_chain",
+        case_id="bias_tree_fanout_17t",
         tech="TSMC12",
         corner="nominal",
-        analysis="fo4",
+        analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
         metrics={"mre_pct": 0.0, "r2": 1.0,
@@ -1237,14 +1258,14 @@ def test_collector_rejects_characterized_row_without_numeric_evidence(
 ) -> None:
     from scripts.v710_regate_collect import collect, is_verdict
 
-    suite = "verify_circuit_topologies__inverter_chain"
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
     log = tmp_path / "dnf" / "large" / "tsmc12" / f"{suite}.omp1.log"
     log.parent.mkdir(parents=True)
     marker = GateResult(
-        case_id="inverter_chain",
+        case_id="bias_tree_fanout_17t",
         tech="TSMC12",
         corner="nominal",
-        analysis="fo4",
+        analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
         model_family="DirectNet-Full",
@@ -1265,14 +1286,14 @@ def test_collector_rejects_model_family_that_disagrees_with_campaign_tag(
 ) -> None:
     from scripts.v710_regate_collect import collect, is_verdict
 
-    suite = "verify_circuit_topologies__inverter_chain"
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
     log = tmp_path / "dnf" / "large" / "tsmc12" / f"{suite}.omp1.log"
     log.parent.mkdir(parents=True)
     marker = GateResult(
-        case_id="inverter_chain",
+        case_id="bias_tree_fanout_17t",
         tech="TSMC12",
         corner="nominal",
-        analysis="fo4",
+        analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
         metrics={"mre_pct": 0.0, "r2": 1.0,
@@ -1294,10 +1315,10 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
     from scripts.v710_regate_collect import structured_contract_error
 
     base = GateResult(
-        case_id="inverter_chain",
+        case_id="bias_tree_fanout_17t",
         tech="TSMC12",
         corner="nominal",
-        analysis="fo4",
+        analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
         metrics={
@@ -1305,10 +1326,8 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
             "r2": 1.0,
             "nrmse_pct": 0.0,
             "max_err": 0.0,
-            "delay_error_pct": 0.0,
-            "rise_fall_error_pct": 0.0,
-            "amplitude_error_pct": 0.0,
-            "phase_aligned_nrmse_pct": 0.0,
+            "bias_node_error_v": 0.0,
+            "supply_current_error_pct": 0.0,
         },
         model_family="DirectNet-Full",
         model_level=75,
@@ -1326,7 +1345,7 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
 
     wrong_role = {**base, "role": "qualification", "status": "pass"}
     assert "role" in structured_contract_error(
-        "verify_circuit_topologies__inverter_chain",
+        "verify_circuit_topologies__bias_tree_fanout_17t",
         "TSMC12",
         [wrong_role],
         **kwargs,
@@ -1334,7 +1353,7 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
 
     wrong_metrics = {**base, "metrics": {"garbage": 1.0}}
     assert "required metrics" in structured_contract_error(
-        "verify_circuit_topologies__inverter_chain",
+        "verify_circuit_topologies__bias_tree_fanout_17t",
         "TSMC12",
         [wrong_metrics],
         **kwargs,
@@ -1345,7 +1364,7 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
         "thread_settings": {"omp": 2, "mkl": 2, "torch": 2},
     }
     assert "thread" in structured_contract_error(
-        "verify_circuit_topologies__inverter_chain",
+        "verify_circuit_topologies__bias_tree_fanout_17t",
         "TSMC12",
         [wrong_threads],
         **kwargs,
@@ -1353,7 +1372,7 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
 
     wrong_pins = {**base, "checkpoint_pins": {}}
     assert "checkpoint" in structured_contract_error(
-        "verify_circuit_topologies__inverter_chain",
+        "verify_circuit_topologies__bias_tree_fanout_17t",
         "TSMC12",
         [wrong_pins],
         **kwargs,
@@ -1422,7 +1441,6 @@ def test_cascode_ac_scores_each_polarity_and_headlines_the_worse() -> None:
 
 def test_catalog_declares_domain_headline_metrics() -> None:
     expected = {
-        ("ring_osc_supply", "oscillation"): "period_error_pct",
         ("sram6t_modes", "write_margin"): "write_trip_error_v",
         ("ldo_regulator", "load_step"): "load_droop_error_v",
         ("current_mirror", "nmos_iref"): "iref_worst_ratio_error_pct",
@@ -1772,37 +1790,30 @@ def test_active_load_template_receives_analysis_overrides(
     assert "Vinn inn 0 DC=0.44 AC=0 0" in candidate
 
 
-def test_bias_fanout_provides_a_real_device_count_ladder(
+def test_bias_fanout_renders_its_declared_device_count(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The 17T fanout is an explicit topology, not devices injected by code."""
     monkeypatch.setenv("PYCIRCUITSIM_NN_FORCE_LEVEL", "75")
     fanout_cases = [
         case for case in cases()
         if case.case_id.startswith("bias_tree_fanout_")
     ]
-    counts = []
-    for case in fanout_cases:
-        template = template_deck(case.template, tier=case.tier).read_text()
-        assert "<BIAS_BRANCHES>" not in template
-        candidate, _ = render_case_decks(
-            case,
-            case.analyses[0],
-            BENCH["TSMC12"],
-            CORNERS["nominal"],
-            baked_lib=Path("/frozen/tsmc12.lib"),
-        )
-        counts.append(sum(
-            count for item, count in connectivity_signature(candidate).items()
-            if item[0] == "mos"
-        ))
-
-    assert [case.case_id for case in fanout_cases] == [
-        "bias_tree_fanout_3t",
-        "bias_tree_fanout_5t",
-        "bias_tree_fanout_9t",
-        "bias_tree_fanout_17t",
-    ]
-    assert counts == [3, 5, 9, 17]
+    assert [case.case_id for case in fanout_cases] == ["bias_tree_fanout_17t"]
+    case = fanout_cases[0]
+    template = template_deck(case.template, tier=case.tier).read_text()
+    assert "<BIAS_BRANCHES>" not in template
+    candidate, _ = render_case_decks(
+        case,
+        case.analyses[0],
+        BENCH["TSMC12"],
+        CORNERS["nominal"],
+        baked_lib=Path("/frozen/tsmc12.lib"),
+    )
+    assert sum(
+        count for item, count in connectivity_signature(candidate).items()
+        if item[0] == "mos"
+    ) == 17
 
 
 def test_large_feedback_proxy_exceeds_the_old_ten_device_ceiling(
