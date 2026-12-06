@@ -15,23 +15,6 @@ from neural_network.data.sampling import _groups, persisted_split_indices
 
 CURRENT_JACOBIAN_CONTRACT = "current-jacobian-dgsb-v1"
 TERMINALS = ("d", "g", "s", "b")
-#: Amplifier band (docs/plans/2026-12-04-amplifier-ac-accuracy.md): forward
-#: bias past the origin regimes, at the drain-current densities the band
-#: screen scores. Saturation is decided from the labels by the loss.
-BAND_DENSITY_A_PER_FIN = (0.05e-6, 10e-6)
-BAND_MIN_FORWARD_VDS_V = 0.005
-
-
-def band_candidates(inputs: np.ndarray, outputs: np.ndarray, geometry: np.ndarray,
-                    device: str) -> np.ndarray:
-    """Rows in the amplifier band: forward |Vds| > 5 mV, |Id|/NFIN in the window."""
-    if device not in ("nmos", "pmos"):
-        raise ValueError("band selection device must be nmos or pmos")
-    sign = 1 if device == "nmos" else -1
-    density = np.abs(outputs[:, 0]) / geometry[:, 0]
-    low, high = BAND_DENSITY_A_PER_FIN
-    return ((sign * (inputs[:, 0] - inputs[:, 2]) > BAND_MIN_FORWARD_VDS_V)
-            & (density >= low) & (density <= high))
 
 
 def dc_quantization_floor(voltages: np.ndarray, step: float, conductance_floor: float) -> float:

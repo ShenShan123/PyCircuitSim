@@ -24,7 +24,7 @@ import json
 import subprocess
 from dataclasses import asdict
 from pathlib import Path
-from typing import Callable, Dict, Optional, Sequence, Set, Tuple
+from typing import Dict, Optional, Sequence, Set, Tuple
 
 import numpy as np
 import torch
@@ -55,9 +55,6 @@ from neural_network.losses.bni_mae import MAELoss, compute_lds_weights_per_targe
 # dominates inverter trip-point NRMSE.
 _NORM_MODE = "asinh"
 _NUM_WORKERS = 8
-#: "best-validation" keeps the lowest value-validation epoch; "final" keeps the
-#: last epoch, so paired arms with an auxiliary objective select symmetrically.
-CHECKPOINT_RULES = ("best-validation", "final")
 
 
 def _sha256_file(path: Path) -> str:
@@ -235,7 +232,6 @@ def _epoch_train(
     autoregressive_training: bool = False,
     worst_group_loss: Optional[nn.Module] = None,
     worst_group_coefficient: float = 0.0,
-    band_gds_objective: Optional[Callable[[nn.Module], torch.Tensor]] = None,
 ) -> Tuple[float, float]:
     """Run one epoch and return mean total and auxiliary loss."""
     model.train()
@@ -276,19 +272,13 @@ def _epoch_train(
             total_aux += auxiliary.detach()
             if not torch.isfinite(loss):
                 raise FloatingPointError("non-finite training objective")
-        if band_gds_objective is not None:
-            auxiliary = band_gds_objective(model)
-            loss = loss + auxiliary
-            total_aux += auxiliary.detach()
-            if not torch.isfinite(loss):
-                raise FloatingPointError("non-finite training objective")
         loss.backward()
-        if worst_group_loss is not None or band_gds_objective is not None:
+        if worst_group_loss is not None:
             gradients = [parameter.grad.detach().reshape(-1) for parameter in model.parameters()
                          if parameter.grad is not None]
             if gradients and not torch.isfinite(torch.cat(gradients)).all():
                 raise FloatingPointError(
-                    "non-finite auxiliary objective gradient before optimizer update")
+                    "non-finite W objective gradient before optimizer update")
         if is_transformer or clip_grad:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
@@ -413,12 +403,8 @@ def _train_loop(
     worst_group_loss: Optional[nn.Module] = None,
     worst_group_ids: Optional[np.ndarray] = None,
     worst_group_coefficient: float = 0.0,
-    band_gds_objective: Optional[Callable[[nn.Module], torch.Tensor]] = None,
-    checkpoint_rule: str = "best-validation",
 ) -> Tuple[nn.Module, _NormalizerBase]:
     horizon = epochs if cosine_epochs is None else cosine_epochs
-    if checkpoint_rule not in CHECKPOINT_RULES:
-        raise ValueError(f"checkpoint_rule must be one of {CHECKPOINT_RULES}")
     if epochs < 1 or horizon < epochs or horizon < 1:
         raise ValueError("cosine horizon must cover the requested epoch budget")
     metadata = run_metadata if run_metadata is not None else {}
@@ -439,7 +425,7 @@ def _train_loop(
         "cudnn_deterministic": torch.backends.cudnn.deterministic,
         "cudnn_benchmark": torch.backends.cudnn.benchmark,
         "amp": amp, "swa_mode": swa_mode, "ema_decay": ema_decay,
-        "cosine_epochs": horizon, "checkpoint_rule": checkpoint_rule,
+        "cosine_epochs": horizon,
     })
     metadata.setdefault("normalization_rule", "asinh-geomean-v1")
     split_digest = hashlib.sha256()
@@ -656,8 +642,7 @@ def _train_loop(
             amp=amp, clip_grad=clip_grad,
             autoregressive_training=autoregressive_training,
             worst_group_loss=worst_group_loss,
-            worst_group_coefficient=worst_group_coefficient,
-            band_gds_objective=band_gds_objective)
+            worst_group_coefficient=worst_group_coefficient)
         if swa_mode == "swa" and epoch >= swa_start:
             avg_model.update_parameters(model)
             if epoch == swa_start:
@@ -682,19 +667,7 @@ def _train_loop(
                               "validation_loss": val_loss, "lr_after_epoch": lr_now})
 
         marker = ""
-        if checkpoint_rule == "final":
-            # Selection must not read the value-only validation loss: in a
-            # paired fine-tune it would pick the epoch where an auxiliary
-            # objective did least, and could differ between the arms.
-            if epoch == epochs or bad + 1 >= patience:
-                best_val = val_loss
-                selected_epoch = epoch
-                state_src = avg_model.module if avg_active else model
-                torch.save(state_src.state_dict(), str(best_path))
-                normalizer.stats.save(str(norm_path))
-                marker = " *final*"
-            bad += 1
-        elif val_loss < best_val - 1e-5:
+        if val_loss < best_val - 1e-5:
             best_val = val_loss
             selected_epoch = epoch
             bad = 0
@@ -708,8 +681,7 @@ def _train_loop(
         if epoch <= 5 or epoch % 10 == 0 or marker:
             extra = (
                 f" aux={train_aux:.5f}"
-                if (subthresh_loss is not None or worst_group_loss is not None
-                    or band_gds_objective is not None) else ""
+                if subthresh_loss is not None or worst_group_loss is not None else ""
             )
             print(f"  {epoch:4d} | train={train_loss:.5f}{extra} "
                   f"val={val_loss:.5f} lr={lr_now:.2e}{marker}")
@@ -769,68 +741,6 @@ def _train_loop(
     return model, normalizer
 
 
-# ── DirectNet warm-start and G helpers ─────────────────────────────────────
-
-def _require_matching_normalization(
-    init_path: Path, normalizer: _NormalizerBase,
-) -> None:
-    """Fail unless the refit statistics equal the warm-start bundle's."""
-    from neural_network.data.normalize import NormStats
-
-    stored_path = init_path.with_name(
-        init_path.name.replace("_best.pt", "_norm.npz"))
-    if not stored_path.is_file():
-        raise FileNotFoundError(f"init_from normalization is missing: {stored_path}")
-    stored, refit = NormStats.load(str(stored_path)), normalizer.stats
-    fields = ("input_mean", "input_std", "input_min", "input_max",
-              "output_mean", "output_std", "asinh_scale")
-    if (stored.mode != refit.mode or stored.output_columns != refit.output_columns
-            or any(not np.array_equal(getattr(stored, name), getattr(refit, name))
-                   for name in fields)):
-        raise ValueError(
-            f"refit normalization differs from the warm-start bundle {stored_path.name}")
-    print(f"  Normalization matches {stored_path.name}")
-
-
-def _band_gds_objective(
-    sidecar: str, data_path: str, train_ds: MOSFETDataset,
-    normalizer: _NormalizerBase, device: torch.device, coefficient: float,
-    batch_size: int, cap: float, run_metadata: Dict[str, object],
-) -> Callable[[nn.Module], torch.Tensor]:
-    """Build G on the saturated training rows of a checked band sidecar."""
-    from neural_network.data.current_jacobian import load_current_jacobian
-    from neural_network.losses.band_gds import (
-        SATURATION_MIN_GAIN, BandGdsLoss, BandGdsObjective, saturated,
-    )
-
-    path = Path(sidecar)
-    labels = load_current_jacobian(path, Path(data_path))
-    if labels.metadata.get("selection") != "band":
-        raise ValueError("G requires an amplifier-band (selection=band) sidecar")
-    jacobian, found = labels.aligned(np.asarray(train_ds.row_ids), 0)
-    mask = found & saturated(jacobian)
-    if not mask.any():
-        raise ValueError("no saturated band rows in the training partition")
-    drain = FULL_TERMINAL_OUTPUT_COLUMN_ORDER.index("i_d")
-    rows = torch.as_tensor(np.flatnonzero(mask))
-    order_seed = 20261204
-    objective = BandGdsObjective(
-        train_ds.inputs[rows].to(device), train_ds.tech_codes[rows].to(device),
-        torch.as_tensor(train_ds.raw_outputs[mask, drain], dtype=torch.float64, device=device),
-        torch.as_tensor(jacobian[mask, 0, 0], dtype=torch.float64, device=device),
-        BandGdsLoss(normalizer.stats, cap).to(device), coefficient, batch_size, order_seed)
-    run_metadata["band_gds"] = {
-        "path": str(path.resolve()), "sha256": _sha256_file(path),
-        "completion_marker_sha256": _sha256_file(Path(f"{path}.complete")),
-        "coefficient": coefficient, "batch_size": batch_size, "cap": cap,
-        "saturation_min_gain": SATURATION_MIN_GAIN, "order_seed": order_seed,
-        "training_rows": int(mask.sum()), "sidecar_training_rows": int(found.sum()),
-    }
-    print(f"  G (band gds) ON: λ={coefficient}, cap={cap}, batch={batch_size}, "
-          f"saturated training rows={int(mask.sum())}/{int(found.sum())}")
-    return objective
-
-
 # ── Public entry points ────────────────────────────────────────────────────
 
 def train_directnet(
@@ -855,34 +765,12 @@ def train_directnet(
     id_asinh_scale: Optional[float] = None,
     cosine_epochs: Optional[int] = None,
     save_epoch_snapshots: bool = False,
-    band_gds: Optional[str] = None,
-    lam_band_gds: float = 0.0,
-    band_gds_batch_size: int = 512,
-    band_gds_cap: float = 3.0,
-    checkpoint_rule: str = "best-validation",
-    require_init_normalization: bool = False,
 ) -> Tuple[nn.Module, _NormalizerBase]:
-    """Train a six-surface DirectNet-Full checkpoint bundle.
-
-    ``lam_band_gds`` > 0 adds G, the bounded relative gds loss on the
-    saturated rows of an amplifier-band derivative sidecar (``band_gds``).
-    ``require_init_normalization`` fails a warm start whose refit
-    normalization differs from the one stored beside ``init_from``.
-    """
+    """Train a six-surface DirectNet-Full checkpoint bundle."""
     from neural_network.models.direct_net import DirectNet
 
     if id_asinh_scale is not None and init_from is not None:
         raise ValueError("a changed current transform must train from scratch")
-    if not np.isfinite(lam_band_gds) or lam_band_gds < 0:
-        raise ValueError("the G coefficient must be finite and nonnegative")
-    if lam_band_gds and band_gds is None:
-        raise ValueError("G requires an amplifier-band derivative sidecar")
-    if band_gds is not None and not lam_band_gds:
-        raise ValueError("a band gds sidecar only supervises an active G objective")
-    if lam_band_gds and (amp or split_mode != "combo"):
-        raise ValueError("G requires AMP-off training with frozen combo splits")
-    if require_init_normalization and init_from is None:
-        raise ValueError("require_init_normalization needs init_from")
 
     device = torch.device(device_str)
     print(f"DirectNet on {device}; tech codes={num_tech_codes}, "
@@ -934,8 +822,6 @@ def train_directnet(
                 f"init_from architecture mismatch for {init_path.name}: "
                 f"missing={list(missing)} unexpected={list(unexpected)}")
         print(f"  Warm-started from {init_path.name}")
-        if require_init_normalization:
-            _require_matching_normalization(init_path, normalizer)
 
     run_metadata = {"config": asdict(config), "tech_scope": tech_scope,
                     "class_weights": class_weights, "init_from": init_from,
@@ -943,11 +829,6 @@ def train_directnet(
                     "id_asinh_scale": id_asinh_scale,
                     "normalization_rule": ("asinh-fixed-id-v1" if id_asinh_scale is not None
                                            else "asinh-geomean-v1")}
-    band_objective = None
-    if lam_band_gds:
-        band_objective = _band_gds_objective(
-            band_gds, data_path, train_ds, normalizer, device,
-            lam_band_gds, band_gds_batch_size, band_gds_cap, run_metadata)
     trained = _train_loop(
         model=model, is_transformer=False,
         train_ds=train_ds, val_ds=val_ds, test_ds=test_ds,
@@ -962,8 +843,6 @@ def train_directnet(
         run_metadata=run_metadata,
         cosine_epochs=cosine_epochs,
         save_epoch_snapshots=save_epoch_snapshots,
-        band_gds_objective=band_objective,
-        checkpoint_rule=checkpoint_rule,
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"

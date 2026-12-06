@@ -8,9 +8,9 @@ fine-tunes against a paired control. **No λ qualified, so G is closed and
 the paired seed-7/17/123 fine-tunes were not run.** These are screens, not
 gate evidence. The release stays V7.7.7.
 
-Runtime: branch `experiment/amplifier-gds-loss` (training commits `a234aed`
-and `843bb27`, identical trainer code), A100, EMA 0.999, lr 2e-4 cosine.
-Artifacts are in the worktree's gitignored `results/amplifier_gds_20261204/`.
+Runtime: training commits `a234aed` and `843bb27` (identical trainer code),
+A100, EMA 0.999, lr 2e-4 cosine. Artifacts are in the gitignored
+`results/amplifier_gds_20261204/`.
 All 28 bundles are clean warm starts selected at epoch 40 (`final`), and
 each refit normalization matches its seed's.
 
@@ -60,5 +60,5 @@ past zero as λ grows, so the band objective alone does not fix that row.
 
 Supervising gds alone moves the value fit inside the same band. A successor
 should constrain band Id and gm explicitly, for example a band value term
-alongside G, rather than search λ further. G code remains opt-in on the
-experiment branch.
+alongside G, rather than search λ further. The user declined a successor.
+G was purged after rejection; `a4ba509` is the last commit holding it.

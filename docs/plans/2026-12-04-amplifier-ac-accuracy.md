@@ -263,3 +263,8 @@ Not this plan's metric.
   log band gds error gives 3 seeds per arm (median) or 2 (p90) to detect a
   2× improvement in the four-bundle mean at 80 % power (two-sample t,
   α = 0.05). Per bundle: 2–6. The spread comes from only four seeds.
+- 2026-12-05: G purged at user request: the loss, band sidecar selection,
+  `--checkpoint-rule final` and `--require-init-normalization`; `a4ba509`
+  is the last commit holding them. Kept: `--modelcard-binding
+  parent-currents` and `scripts/replay_amplifier_ac.py`. No successor
+  (user decision).

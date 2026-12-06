@@ -33,10 +33,11 @@ V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-b
     round.
   - Dead end: λ search on gds alone. A successor needs explicit band Id/gm
     terms.
-  - Added on branch `experiment/amplifier-gds-loss`, not on main:
-    `prepare_current_jacobian_data.py --selection band --modelcard-binding
+  - Kept: `prepare_current_jacobian_data.py --modelcard-binding
     parent-currents` and `scripts/replay_amplifier_ac.py` (forced-OP replay
-    of eight amplifier AC cells).
+    of eight amplifier AC cells). Purged: the G loss, band selection,
+    `--checkpoint-rule` and `--require-init-normalization`; `a4ba509` is the
+    last commit holding them.
   [Calibration](accuracy/2026-12-05-band-gds-calibration.md).
 
 - **Amplifier AC attribution (2026-12-04), diagnostic.** No simulator or
