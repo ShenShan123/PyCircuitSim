@@ -59,6 +59,7 @@ need no simulator and run in the collected `pytest` suite. Each owns one seam:
 | `test_release_metadata.py` | package/README release identity |
 | `test_campaign_report_tools.py` | the technology × case × model matrix keeps ERROR rows out of its medians |
 | `test_hermetic_gate_suites.py` | wiring, not assertions: runs the three simulator-free gate suites |
+| `test_amplifier_band_screen.py`, `test_amplifier_replay.py` | the amplifier diagnostics: band-metric pairing, and the replay's Newton step and forced-OP AC on linear circuits |
 
 Three gate scripts need no simulator at all —
 `verify_simple_circuit_catalog.py`, `verify_circuit_sweep_canaries.py`, and

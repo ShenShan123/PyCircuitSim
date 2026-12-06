@@ -82,3 +82,8 @@ PDKs/modelcards.tar.gz*
 
 # Paper drafting workspace (LaTeX, figures, plans)
 paper/
+
+# Local agent tool state and the root source backup (it holds PDK-derived cards).
+.agents/
+.aris/
+/external_compact_models.tar.gz

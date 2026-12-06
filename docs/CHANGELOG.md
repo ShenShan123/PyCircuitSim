@@ -15,11 +15,11 @@ Detailed chronology and superseded prose remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
-### V7.7.7 accuracy cycle (2026-10-01 to 2026-10-05) — no promotion
+### V7.7.7 accuracy cycle (2026-10-01 to 2026-12-05) — no promotion
 
-Matched single-seed screens (DirectNet medium, TSMC5/12 × NMOS/PMOS, seed 42)
-against a same-commit control C. No arm was promoted; the release stays
-V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
+Accuracy experiments on the V7.7.7 release, most as matched screens against a
+same-commit control C (DirectNet medium, TSMC5/12 × NMOS/PMOS). No arm was
+promoted; the release stays V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
 
 - **Band gds loss G (2026-12-05), rejected at calibration.** A bounded
   relative gds loss on saturated band rows (0.05–10 µA/fin, all geometries),
@@ -55,6 +55,16 @@ V7.7.7. Arm table: [plan](plans/2026-10-01-nn-accuracy-improvement.md#what-has-b
   - New diagnostic: `scripts/screen_amplifier_band.py`.
   [Report](accuracy/2026-12-04-amplifier-ac-attribution.md),
   [plan](plans/2026-12-04-amplifier-ac-accuracy.md).
+
+- **Encoder–decoder Transformer (2026-10-10 to 11-04), rejected.** 40
+  parameter-matched encoder–decoder BSIM-AR candidates against 40
+  decoder-only controls, all four scales, 920 cells per arm on frozen
+  `18e44d1`. The control wins 71% of paired rows (median NRMSE 0.48% vs
+  0.90%) and every scale × technology cell except large TSMC16. The candidate
+  converges more rows only at the small scale. BSIM-AR stays decoder-only;
+  the code remains on `experiment/encoder-decoder-transformer`. The
+  [report](accuracy/2026-10-10-encoder-decoder-transformer.md) owns the
+  measurements.
 
 - **Both-family retry (2026-10-05 to 10-13), closed.** Every arm on
   DirectNet-Full and BSIM-AR-Full was rejected; E1/E1b/E4 on BSIM-AR were

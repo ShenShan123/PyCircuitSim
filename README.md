@@ -291,7 +291,8 @@ and strategies. They do not introduce a new numerical loss implementation.
 
 Rejected accuracy arms (J, unbounded W, B, SB, K, K2, R/S, N, warp, PDK-bin,
 secants and the E1–E7 re-tries) were removed after screening; the [accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md)
-records their outcomes and the commits that hold their code.
+records their outcomes and the commits that hold their code. The band gds
+loss G is recorded in the [amplifier plan](docs/plans/2026-12-04-amplifier-ac-accuracy.md).
 
 Derivative labels for screening come from a frozen origin dataset; prepare
 them after committing source and calibrating the absolute conductance floor
@@ -311,7 +312,25 @@ unresolved DC entries are recorded explicitly and retain their AC check.
 Singular condensation, changed parent data, changed partitions and
 unvalidated labels fail closed. `--diagnostic --diagnostic-groups 1` permits
 a small dirty-source check but never writes a training-ready marker.
-`--workers` changes scheduling only.
+`--workers` changes scheduling only. A parent whose card table names files
+that were later regenerated (the C data) needs `--modelcard-binding
+parent-currents`. Every label's re-evaluated currents must then reproduce its
+parent row, and the loader rechecks them.
+
+Two CPU diagnostics, not gates, rank amplifier AC candidates. The band screen
+scores NN gm/gds against labels on saturated points at the bench geometry. The
+replay linearizes the Miller, `opamp_rejection`, LDO and
+`diffpair_active_load` AC cells at the NGSPICE operating point and predicts
+the NN operating-point move:
+
+```bash
+python scripts/screen_amplifier_band.py --level 75 --size medium \
+  --checkpoint-dir results/v771_r2_checkpoints --tech TSMC5,TSMC12 \
+  --output results/next_nn/band/dnf_medium.json
+python scripts/replay_amplifier_ac.py --level 75 --size medium \
+  --checkpoint-dir results/v771_r2_checkpoints --tech TSMC12 \
+  --output results/next_nn/replay/dnf_medium_TSMC12.json
+```
 
 Reject a completed candidate against its matched control before any circuit
 campaign:

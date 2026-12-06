@@ -33,6 +33,10 @@ records the last revision that holds them.
   simulator or interface defect found;
   open-loop AC error is NN saturation-gds error at sub-µA bias, inside a
   large retrain-noise envelope.
+- [Encoder–decoder Transformer](2026-10-10-encoder-decoder-transformer.md):
+  40 parameter-matched encoder–decoder candidates against 40 decoder-only
+  BSIM-AR controls, 920 cells per arm; the candidate loses 71% of paired
+  rows and is rejected at every scale, no model promoted.
 - [Rejected-proposal retry](2026-10-05-rejected-proposal-retry.md): closed
   both-family exploration, seed calibration, the K2 CUDA random-state
   confound and the BSIM-AR continuation; every arm rejected, no model promoted.
