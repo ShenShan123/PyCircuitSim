@@ -64,10 +64,13 @@ reliable than absolute times.
     it indefinitely, and the test above scales its tolerance by that same
     stale companion. A lagged Jacobian is now refused once any
     source-relative input has drifted more than `ln 2·kT/q` (17.9 mV at
-    300 K) from the bias it was computed at. Subthreshold conductance is
-    the steepest case, so the stamped companion stays within 2× of the true
-    one. The bound never engaged in the cells below: every evaluation count
-    and trace is identical to the unbounded variant.
+    300 K) from the bias it was computed at. For an ideal subthreshold
+    device this keeps the stamped conductance within 2× of the true one per
+    drifting input, about 4× if Vgs and Vds drift together; that is a
+    device-physics heuristic, not a guarantee for an NN surface. In every
+    cell also run without the bound (all DirectNet cells; BSIM-AR inverter,
+    NAND, NOR, SRAM hold and the P2+P3 pair), counts and traces are
+    identical, so the bound did not engage there.
 
   Lagged off versus on, TSMC5 small, one process per cell
   (`results/v779_work/p5fix/`, with the bound; `lag/` holds the unbounded

@@ -579,20 +579,26 @@ def test_batched_devices_is_off_by_default_and_never_joins_the_limiter(
     assert _lagged_device(family, checkpoint)._batch_devices is False
 
 
+@pytest.mark.parametrize("batched_vjp", (False, True),
+                         ids=("sequential_vjp", "batched_vjp"))
 @pytest.mark.parametrize("caps", (False, True), ids=("dc", "transient"))
 def test_prefetch_runs_one_pass_and_keeps_every_row_with_its_device(
     family: FullTerminalFamily,
     checkpoint: Path,
     caps: bool,
+    batched_vjp: bool,
 ) -> None:
     """Each device reads its own row, denormalized with its own geometry.
 
     A batch row may differ from the batch-1 path only by float32 summation
     order. A row handed to the wrong device, a mis-seeded backward pass or a
     shared multiplier would still produce a convergent stamp, so every
-    member must match its own batch-1 evaluation and no other.
+    member must match its own batch-1 evaluation and no other, with the
+    sequential and with the P2 batched backward pass.
     """
     batched = _batch_members(family, checkpoint, True, caps)
+    for device in batched:
+        device._batched_vjp = batched_vjp
     single = _batch_members(family, checkpoint, False, caps)
     assert prefetch_batched(
         [(device, BATCH_VOLTAGES) for device in batched]) == 1

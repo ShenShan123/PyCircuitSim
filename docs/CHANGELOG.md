@@ -51,8 +51,8 @@ measurements.
     lagged steps reuse one Jacobian indefinitely, while the acceptance
     tolerance scales with that stale companion. A lagged Jacobian is now
     refused once any source-relative input has drifted more than
-    `ln 2·kT/q` from the bias it was computed at. It engaged in none of the
-    measured cells: counts and traces are unchanged.
+    `ln 2·kT/q` from the bias it was computed at. In every cell also run
+    without the bound, counts and traces are unchanged.
   - **Measured** (TSMC5 small, every cell run):
     - DirectNet, 10 transients: 1.7–3.9×.
     - BSIM-AR: inverter 2.8×; NAND, NOR, SRAM write and unity buffer

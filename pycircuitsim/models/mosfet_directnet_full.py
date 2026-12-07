@@ -55,12 +55,14 @@ LAGGED_JACOBIAN_ENV = "PYCIRCUITSIM_NN_LAGGED_JACOBIAN"
 #: row differs from a batch-1 evaluation in float32 rounding, values
 #: included, so it stays off until a full re-gate.
 BATCHED_DEVICES_ENV = "PYCIRCUITSIM_NN_BATCHED_DEVICES"
-#: Largest factor by which a lagged companion may differ from the true one.
+#: Drift bound for a lagged Jacobian, as a companion factor.
 #: ``lagged_prediction_holds`` scales its tolerance by the stamped (stale)
 #: companion, so an unbounded stale Jacobian could widen its own acceptance
-#: window. Subthreshold conductance is the steepest case, ``exp(dV/(n*Vt))``
-#: with ``n >= 1``, so a drift of at most ``ln(factor)*kT/q`` in every
-#: source-relative input keeps the companion within this factor.
+#: window. Each source-relative input may drift at most ``ln(factor)*kT/q``
+#: from the Jacobian's bias. For an ideal subthreshold device
+#: (``exp(dV/(n*Vt))``, ``n >= 1``) one drifting input then moves the
+#: conductance by at most this factor, Vgs and Vds together by its square.
+#: That is a device-physics heuristic, not a bound on an NN surface.
 LAG_COMPANION_FACTOR = 2.0
 _BOLTZMANN_OVER_Q = 8.617333262e-5  # V/K
 #: (terminal index in ``nodes``, source-relative input index) per voltage pair.
