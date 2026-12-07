@@ -252,7 +252,7 @@ def _exit_code(
 
 
 def test_gate_inventory_is_enumerated_not_hand_counted() -> None:
-    assert len(GATE_MODULES) == 29, GATE_MODULES
+    assert len(GATE_MODULES) == 31, GATE_MODULES
 
 
 @pytest.mark.parametrize("module_name", GATE_MODULES)

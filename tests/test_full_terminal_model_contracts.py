@@ -205,6 +205,20 @@ def _bind_linear(device: Any, family: FullTerminalFamily) -> None:
     device._forward_model = MethodType(implementation, device)
 
 
+def _bind_curved(device: Any, family: FullTerminalFamily) -> None:
+    """Bind surfaces whose Jacobian changes with bias (a bilinear term)."""
+    def curved(self: object, x: torch.Tensor) -> torch.Tensor:
+        del self
+        values = _surface_values(x)
+        values["i_d"] = values["i_d"] + 4.0 * x[:, 0] * x[:, 1]
+        values["qg"] = values["qg"] + 5e-15 * x[:, 1] * x[:, 1]
+        if family is DIRECTNET_FULL:
+            return torch.stack([values[name] for name in FULL_COLUMNS], dim=1)
+        return torch.stack(
+            [torch.asinh(values[name]) for name in TFF_COLUMNS], dim=1)
+    device._forward_model = MethodType(curved, device)
+
+
 def test_full_terminal_families_reconstruct_closed_terminal_stamps(
     family: FullTerminalFamily,
     checkpoint: Path,
@@ -283,6 +297,192 @@ def test_instance_multiplier_scales_every_solver_facing_surface(
     np.testing.assert_allclose(multiplied_g, 4.0 * reference_g)
     np.testing.assert_allclose(multiplied_charge, 4.0 * reference_charge)
     np.testing.assert_allclose(multiplied_c, 4.0 * reference_c)
+
+
+def test_batched_vjp_is_off_by_default_and_reads_its_environment_knob(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A floating-point-perturbing change ships disabled (AGENTS.md)."""
+    monkeypatch.delenv("PYCIRCUITSIM_NN_BATCHED_VJP", raising=False)
+    device = family.nmos_type(
+        "M1", ["d", "g", "s", "b"], str(checkpoint),
+        L=16e-9, NFIN=2.0, tech_code=0,
+    )
+    assert device._batched_vjp is False
+    monkeypatch.setenv("PYCIRCUITSIM_NN_BATCHED_VJP", "1")
+    enabled = family.nmos_type(
+        "M2", ["d", "g", "s", "b"], str(checkpoint),
+        L=16e-9, NFIN=2.0, tech_code=0,
+    )
+    assert enabled._batched_vjp is True
+
+
+@pytest.mark.parametrize("caps", (False, True), ids=("dc", "transient"))
+def test_batched_vjp_moves_only_the_jacobian_and_only_by_float_noise(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caps: bool,
+) -> None:
+    """V7.7.9 P2: one batched backward pass replaces 3 or 6 sequential ones.
+
+    Stamped currents and charges must stay bit-identical, so every converged
+    operating point keeps the same KCL residual and only the Newton path can
+    move. The Jacobian may differ only by float32 summation order; a real
+    error in the cotangent seeding would swap or zero whole rows.
+    """
+    devices = []
+    for flag in ("0", "1"):
+        monkeypatch.setenv("PYCIRCUITSIM_NN_BATCHED_VJP", flag)
+        device = family.pmos_type(
+            "M1", ["d", "g", "s", "b"], str(checkpoint),
+            L=16e-9, NFIN=2.0, tech_code=0, multiplier=2.0,
+        )
+        if caps:
+            device.require_capacitance_jacobians()
+        devices.append(device)
+    for voltages in (VOLTAGES, {"d": -0.4, "g": 0.6, "s": 0.1, "b": -0.2}):
+        sequential, batched = (device._eval(voltages) for device in devices)
+        np.testing.assert_array_equal(batched[0], sequential[0])
+        np.testing.assert_array_equal(batched[2], sequential[2])
+        for index in (1, 3) if caps else (1,):
+            scale = max(1.0, float(np.abs(sequential[index]).max()))
+            np.testing.assert_allclose(
+                batched[index], sequential[index], rtol=0.0,
+                atol=1e-5 * scale)
+        if not caps:
+            assert batched[3] is None and sequential[3] is None
+
+
+LAGGED_ENV = "PYCIRCUITSIM_NN_LAGGED_JACOBIAN"
+
+
+def _lagged_device(family: FullTerminalFamily, checkpoint: Path) -> Any:
+    device = family.nmos_type(
+        "M1", ["d", "g", "s", "b"], str(checkpoint),
+        L=16e-9, NFIN=2.0, tech_code=0,
+    )
+    device.require_capacitance_jacobians()
+    return device
+
+
+def test_lagged_jacobian_is_off_by_default_and_never_joins_the_limiter(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Opt-in, and never combined with the NN limiter (V7.7.9 P5).
+
+    The limiter evaluates clamped trial states; a value cached at one
+    could otherwise be stamped with another bias's Jacobian.
+    """
+    monkeypatch.delenv(LAGGED_ENV, raising=False)
+    monkeypatch.delenv("PYCIRCUITSIM_NN_NR_LIMIT", raising=False)
+    assert _lagged_device(family, checkpoint)._lag_jacobian is False
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    assert _lagged_device(family, checkpoint)._lag_jacobian is True
+    monkeypatch.setenv("PYCIRCUITSIM_NN_NR_LIMIT", "1")
+    assert _lagged_device(family, checkpoint)._lag_jacobian is False
+
+
+def test_value_only_commit_reproduces_stamped_values_bit_for_bit(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The commit's value-only forward must equal the stamp path exactly.
+
+    Charge history is committed from these values and the next step's
+    companion is stamped from a full evaluation; any difference would
+    leak a phantom displacement current into every later step.
+    """
+    monkeypatch.delenv(LAGGED_ENV, raising=False)
+    reference = _lagged_device(family, checkpoint)._eval(VOLTAGES)
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    device = _lagged_device(family, checkpoint)
+    charges = device.get_charges(VOLTAGES)
+    currents, current_jacobian, cached_charges, charge_jacobian = (
+        device._eval_cache)
+    assert current_jacobian is None and charge_jacobian is None
+    np.testing.assert_array_equal(currents, reference[0])
+    np.testing.assert_array_equal(cached_charges, reference[2])
+    assert list(charges.values()) == list(reference[2])
+
+
+def test_lagged_jacobian_serves_one_permitted_stamp_then_is_withdrawn(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exact values, last Jacobian, only while the solver permits it."""
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    device = _lagged_device(family, checkpoint)
+    fresh = _lagged_device(family, checkpoint)
+    _bind_curved(device, family)
+    _bind_curved(fresh, family)
+    earlier = {**VOLTAGES, "d": 0.45, "g": 0.6}
+    _, jacobian_earlier = device.get_terminal_stamp(earlier)
+
+    # Unpermitted: a values-only cache entry is completed by a fresh eval.
+    device.get_charges(VOLTAGES)
+    _, jacobian = device.get_terminal_stamp(VOLTAGES)
+    np.testing.assert_array_equal(
+        jacobian, fresh.get_terminal_stamp(VOLTAGES)[1])
+    assert device._jacobian_lagged is False
+
+    # Permitted: exact values at the new bias, the last computed Jacobian.
+    later = {**VOLTAGES, "d": 0.1}
+    device.get_charges(later)
+    device.permit_lagged_jacobian(True)
+    currents, jacobian = device.get_terminal_stamp(later)
+    assert device._jacobian_lagged is True
+    np.testing.assert_array_equal(jacobian, device._lagged_stamp[1])
+    np.testing.assert_array_equal(
+        jacobian, fresh.get_terminal_stamp(VOLTAGES)[1])
+    assert not np.array_equal(jacobian, fresh.get_terminal_stamp(later)[1])
+    np.testing.assert_array_equal(
+        currents, fresh.get_terminal_stamp(later)[0])
+    assert not np.array_equal(jacobian_earlier, jacobian)
+
+    # Withdrawn: the lagged Jacobian is gone from the cache.
+    device.permit_lagged_jacobian(False)
+    assert device._jacobian_lagged is False
+    np.testing.assert_array_equal(
+        device.get_terminal_stamp(later)[1],
+        fresh.get_terminal_stamp(later)[1])
+
+
+def test_lagged_prediction_check_rejects_a_wrong_linearization(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A lagged iteration stands only if its stamp predicts the device.
+
+    On linear surfaces any true Jacobian predicts exactly, so the check
+    passes; a stamp with a doubled conductance or capacitance must fail.
+    """
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    device = _lagged_device(family, checkpoint)
+    _bind_linear(device, family)
+    device.get_terminal_stamp({**VOLTAGES, "d": 0.4})
+    device.get_charges(VOLTAGES)
+    device.permit_lagged_jacobian(True)
+    device.get_terminal_stamp(VOLTAGES)
+    candidate = {**VOLTAGES, "d": 0.21, "g": 0.29}
+    coefficient = 2.0 / 1e-12
+    assert device.lagged_prediction_holds(
+        candidate, coefficient, 1e-4, 1e-7, 1e-12)
+    for index in (1, 3):
+        stamp = list(device._lagged_stamp)
+        stamp[index] = 2.0 * stamp[index]
+        device._lagged_stamp = tuple(stamp)
+        assert not device.lagged_prediction_holds(
+            candidate, coefficient, 1e-4, 1e-7, 1e-12)
+        stamp[index] = 0.5 * stamp[index]
+        device._lagged_stamp = tuple(stamp)
 
 
 def test_full_terminal_families_reject_outside_certified_support(

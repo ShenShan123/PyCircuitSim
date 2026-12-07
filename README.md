@@ -4,14 +4,14 @@ PyCircuitSim is a pure-Python, SPICE-like circuit simulator for BSIM-CMG and
 neural compact models. NGSPICE running the identical BSIM-CMG OSDI model is
 ground truth for every accuracy claim.
 
-Current release: **V7.7.8**.
+Current release: **V7.7.9**.
 
-V7.7.8 has three parts:
-- **Fewer test circuits.** It trims the NN test-circuit inventory from 34 to 27 circuits. The seven removed circuits cost 28% of the V7.7.6 evaluation cell-hours and produced no failure or error.
-- **Four tutorial scripts.** It adds one root script per workflow stage (below).
-- **Speed proposal.** It records a [proposal](docs/plans/2026-12-05-nn-inference-speed.md) for faster NN inference.
+V7.7.9 has three parts, from the [speed plan](docs/plans/2026-12-05-nn-inference-speed.md):
+- **Faster NN evaluation, on by default.** The default NN evaluation is faster and bit-identical to V7.7.8.
+- **Two opt-in speed knobs, off by default.** A batched Jacobian (`PYCIRCUITSIM_NN_BATCHED_VJP=1`) and a lagged transient Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`). Each needs a full accuracy re-gate before it can be enabled.
+- **Purge.** Stale experiment checkpoints and artifacts were deleted.
 
-The [changelog](docs/CHANGELOG.md#v778--trimmed-evaluation-inventory-and-tutorial-scripts)
+The [changelog](docs/CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)
 records the evidence. Published NN scores still belong to the V7.7.6
 campaign. This release promotes no checkpoint.
 
@@ -611,7 +611,7 @@ datasets from a preserved canonical parent after committing the source:
 ```bash
 python scripts/v777_prepare_origin_data.py \
   --parent results/v771_r2_data/tsmc12_dnf_nmos.npz \
-  --output-root results/nn_accuracy_20261001/pilot/data \
+  --output-root results/next_nn/data \
   --tech tsmc12 --device nmos --workers 8
 ```
 
@@ -626,7 +626,7 @@ NGSPICE:
 
 ```bash
 python scripts/prepare_current_jacobian_data.py \
-  --parent results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
+  --parent results/next_nn/data/origin/tsmc5_dnf_nmos.npz \
   --output results/next_nn/labels/tsmc5_nmos.npz \
   --tech tsmc5 --device nmos --per-stratum 8 --workers 8 \
   --conductance-floor "${J_G_FLOOR:?Set the independently calibrated A/V floor}"
@@ -662,9 +662,9 @@ Reject a completed candidate against its matched control:
 python scripts/screen_matched_candidate.py \
   --control results/next_nn/control/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
   --candidate results/next_nn/candidate/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
-  --data results/nn_accuracy_20261001/pilot/data/control/tsmc5_dnf_nmos.npz \
+  --data results/next_nn/data/control/tsmc5_dnf_nmos.npz \
   --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
-  --jacobian-data results/nn_accuracy_20261001/pilot/data/origin/tsmc5_dnf_nmos.npz \
+  --jacobian-data results/next_nn/data/origin/tsmc5_dnf_nmos.npz \
   --tech tsmc5 --device nmos --allow-differ id_asinh_scale \
   --output results/next_nn/screen/tsmc5_nmos.json
 ```
@@ -871,13 +871,20 @@ reported. Standalone PyCMG helpers use the local `build/modelcards/` and
 
 ## Performance and artifact policy
 
-CPU, flags-off inference is the scored contract. BSIM-AR's
-`PYCIRCUITSIM_NN_AR_CACHE=1` stays opt-in because it changes float32
-summation order. `PYCIRCUITSIM_NN_NR_LIMIT=1` (V7.7.6) stays opt-in because it
-changes the Newton path whenever an NN trial state leaves the certified box;
-campaign manifests record it. Training may use CUDA; scored inference stays
-CPU-only. The [inference-speed proposal](docs/plans/2026-12-05-nn-inference-speed.md)
-ranks further levers and the re-gate each would need.
+CPU, flags-off inference is the scored contract. These knobs stay opt-in,
+and campaign manifests record each one:
+
+| Knob | Why it is opt-in |
+|---|---|
+| `PYCIRCUITSIM_NN_AR_CACHE=1` | BSIM-AR only; changes float32 summation order |
+| `PYCIRCUITSIM_NN_BATCHED_VJP=1` (V7.7.9) | changes Jacobian rounding, which moves AC results and the Newton path |
+| `PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1` (V7.7.9) | transient only, and ignored while the NN limiter is on; changes the Newton path |
+| `PYCIRCUITSIM_NN_NR_LIMIT=1` (V7.7.6) | changes the Newton path whenever an NN trial state leaves the certified box |
+
+Each perturbing knob has a focused gate under `tests/perf/`. Training may use
+CUDA; scored inference stays CPU-only. The
+[inference-speed plan](docs/plans/2026-12-05-nn-inference-speed.md) records
+measured speedups and the pending re-gate.
 
 Datasets and checkpoints are ignored by Git. Keep comparison jobs in isolated
 `BSIMAR_DATA_DIR` and `BSIMAR_CHECKPOINT_DIR` roots. Preserve only artifacts

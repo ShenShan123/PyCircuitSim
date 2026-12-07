@@ -22,6 +22,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pytest
+import torch
 
 from pycircuitsim.circuit import Circuit
 from pycircuitsim.models.mosfet_cmg import MOSFET_CMG, NMOS_CMG
@@ -743,22 +744,61 @@ def _tanh_transconductor(v_gate: float) -> Tuple[float, float]:
 _LATCH_SUPPORT = (0.0, 0.755)
 
 
+class TanhSurfaceDevice(NMOS_DNF):
+    """The latch transconductor evaluated through the shipped NN ``_eval``.
+
+    ``_forward_model`` returns the six surfaces as a float32 torch function
+    of the (identity-normalized) input, so values and Jacobians come from
+    the real forward and autograd path. ``ClosedFormDevice`` overrides
+    ``_eval`` and so can never exercise a knob that lives inside it, such as
+    the V7.7.9 batched VJP or lagged Jacobian.
+    """
+
+    _artifact_loader = staticmethod(ClosedFormDevice._artifact_loader)
+
+    def __init__(self, name: str, nodes: List[str], *, batched_vjp: bool = False,
+                 lagged_jacobian: bool = False) -> None:
+        super().__init__(name, nodes, "/synthetic/tanh_surface_best.pt",
+                         L=16e-9, NFIN=2.0, tech_code=0)
+        self._batched_vjp = batched_vjp
+        self._lag_jacobian = lagged_jacobian
+
+    def _forward_model(self, x: torch.Tensor) -> torch.Tensor:
+        i_d = _LATCH_I0 * torch.tanh((x[:, 1] - _LATCH_MID) / _LATCH_W)
+        zero = 0.0 * x[:, 0]
+        surfaces = {"i_d": i_d, "i_g": zero, "i_b": zero,
+                    "qd": zero, "qg": zero, "qb": zero}
+        return torch.stack(
+            [surfaces[name] for name in FULL_TERMINAL_OUTPUT_COLUMN_ORDER],
+            dim=1)
+
+
 def _latch(
     support: Optional[Tuple[float, float]] = None, *, nn_nr_limit: bool = False,
+    nn_surface: Optional[str] = None,
 ) -> Circuit:
     """Two cross-coupled transconductors: loop gain R*I0/W = 3.5 > 1.
 
     Stable states are ``V_mid +/- R*I0*tanh(3.5)``; the symmetric point is
     the unstable saddle.  ``support`` certifies the devices only inside that
-    box; ``nn_nr_limit`` turns the V7.7.6 NN limiter on.
+    box; ``nn_nr_limit`` turns the V7.7.6 NN limiter on.  ``nn_surface``
+    ("sequential", "batched" or "lagged") evaluates the transconductors
+    through the NN ``_eval`` with that Jacobian path instead of the closed
+    form.
     """
     circuit = Circuit()
     circuit.add_component(VoltageSource("Vmid", ["mid", "0"], _LATCH_MID))
     circuit.add_component(Resistor("Rq", ["q", "mid"], _LATCH_R))
     circuit.add_component(Resistor("Rqb", ["qb", "mid"], _LATCH_R))
     for name, nodes in (("Mq", ["q", "qb", "0", "0"]), ("Mqb", ["qb", "q", "0", "0"])):
-        device = ClosedFormDevice(
-            name, nodes, _tanh_transconductor, control="g", support=support)
+        if nn_surface is None:
+            device = ClosedFormDevice(
+                name, nodes, _tanh_transconductor, control="g",
+                support=support)
+        else:
+            device = TanhSurfaceDevice(
+                name, nodes, batched_vjp=nn_surface == "batched",
+                lagged_jacobian=nn_surface == "lagged")
         device._nr_limit_enabled = nn_nr_limit
         circuit.add_component(device)
     circuit.add_component(Capacitor("Cq", ["q", "0"], 2e-15))
@@ -811,7 +851,9 @@ def test_nn_limiter_keeps_both_latch_states_when_trial_states_leave_support(
 
 @pytest.mark.parametrize(("state", "q0", "qb0"), _STORED_STATES)
 @pytest.mark.parametrize(
-    "perturbation", ("reference", "refine_output", "nn_nr_limit"))
+    "perturbation",
+    ("reference", "refine_output", "nn_nr_limit", "nn_surface",
+     "nn_batched_vjp", "nn_lagged_jacobian"))
 def test_latch_retains_both_stored_states_under_every_opt_in_march(
     state: str, q0: float, qb0: float, perturbation: str,
 ) -> None:
@@ -820,12 +862,18 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     The reference march is the scored fixed-grid path; ``refine_output`` is
     the one surviving opt-in fidelity control that changes how the march is
     taken, and ``nn_nr_limit`` is the V7.7.6 NN limiter on a certified box
-    around both states.  Any new opt-in knob that can perturb a basin
-    belongs in this parametrization before it is used.
+    around both states.  ``nn_surface`` is the same latch through the shipped
+    NN ``_eval``; ``nn_batched_vjp`` and ``nn_lagged_jacobian`` add the
+    V7.7.9 batched and lagged Jacobians.
+    Any new opt-in knob that can perturb a basin belongs in this
+    parametrization before it is used.
     """
     limited = perturbation == "nn_nr_limit"
+    surface = {"nn_surface": "sequential", "nn_batched_vjp": "batched",
+               "nn_lagged_jacobian": "lagged"}.get(perturbation)
     solver = TransientSolver(
-        _latch(_LATCH_SUPPORT if limited else None, nn_nr_limit=limited),
+        _latch(_LATCH_SUPPORT if limited else None, nn_nr_limit=limited,
+               nn_surface=surface),
         t_stop=2e-9, dt=1e-11,
         initial_guess={"q": q0, "qb": qb0, "mid": _LATCH_MID},
         refine_output=(perturbation == "refine_output"),

@@ -1,10 +1,81 @@
 # Faster NN compact-model inference
 
-Status: proposal, 2026-12-05 (V7.7.8). Nothing here is implemented, and it
-makes no accuracy claim. Under the AGENTS.md performance rules, any lever that
-changes float32 summation order is **perturbing**: it ships disabled and is
-enabled only after a full accuracy re-gate. A bit-identical lever may ship
-after its focused gates pass.
+Status: **P1, P2 and P5 implemented in V7.7.9 (2026-12-06).** P1 ships
+enabled; P2, P3 and P5 are opt-in. The re-gate arm is deferred (user,
+2026-12-06); P4 and P6 are not started. No accuracy claim. Under the
+AGENTS.md performance rules, any lever that changes float32 summation order
+is **perturbing**: it ships disabled and is enabled only after a full
+accuracy re-gate. A bit-identical lever may ship after its focused gates
+pass.
+
+## Outcome (V7.7.9)
+
+Evidence is in `results/v779_work/` (not in Git). Timings come from the
+same loaded host (load average about 290 on 152 cores), so ratios are more
+reliable than absolute times.
+
+| Lever | Knob | Default | Gate | Measured |
+|---|---|---|---|---|
+| P1 glue | — | on | 256/256 `_eval` arrays and 12 catalog traces byte-identical to V7.7.8 | DirectNet small DC eval about 1.15× |
+| P2 batched VJP | `PYCIRCUITSIM_NN_BATCHED_VJP=1` | off | `verify_batched_vjp.py` 18/18; latch march | transient eval 1.7–2.1×, DC 1.1–1.5×, both families |
+| P3 AR cache | `PYCIRCUITSIM_NN_AR_CACHE=1` | off | `verify_ar_cache.py` 10/10 | unchanged |
+| P5 lagged Jacobian | `PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1` | off | `verify_lagged_jacobian.py` 11/11; latch march | see below |
+
+- **P1.** Byte-identical evidence:
+  - the `_eval` arrays cover both families, NMOS and PMOS, DC and transient
+    modes, m = 2, a lifted source and both normalization modes;
+  - the traces are `inverter_energy`, `opamp_rejection` and
+    `unity_gain_buffer` (DirectNet only) on TSMC5 small: 7 DirectNet and
+    5 BSIM-AR analyses, with identical metrics and ERROR rows.
+
+  The gain is below the 1.3× estimated above. Most of the remaining glue
+  is the autograd Python wrapper and the KCL closure. Rewriting the closure
+  bit-identically would mean matching NumPy's reduction order, so it was
+  left as it is.
+- **P2.** Values stay byte-identical. The Jacobian moves by at most
+  2.9e-5 of each matrix's largest entry; the shipped sequential float32
+  path itself departs from a float64 evaluation by up to 4e-5.
+  - **Correction to the risk statement above:** AC analysis reads the
+    Jacobian directly, so P2 changes AC results at a fixed operating
+    point, not only the Newton path.
+  - On TSMC5 small, open-loop `opamp_rejection` AC traces moved by up to
+    0.45% (BSIM-AR) and 0.025% (DirectNet). This is the same order as the
+    AR cache alone (0.44%).
+  - The re-gate must therefore score AC rows as numeric changes.
+- **P5.** Only the transient uses it, and never together with the NN
+  limiter.
+  - **Mechanism.** The commit runs one grad-enabled forward, value-only, so
+    its values are byte-identical to the stamp path. The next step's first
+    iteration stamps those values with the device's last computed Jacobian.
+  - **Why a new acceptance test.** The existing residual gate cannot see the
+    Jacobian.
+  - **The test.** A lagged iteration is accepted only when each device's
+    stamped linearization predicts its terminal currents and charge
+    companion at the candidate solution. The tolerance is
+    `|G + coeff·C|·(VNTOL + RELTOL·|V|) + ABSTOL`, the current that a
+    voltage-test-sized perturbation drives.
+  - **Why that tolerance.** A fixed ABSTOL-only test failed 36% of checks
+    in quiescent steps. On the DirectNet inverter it kept 16,788 backward
+    passes; the voltage-equivalent form keeps 4,524.
+
+  Lagged off versus on, TSMC5 small, in one process each
+  (`results/v779_work/lag/`):
+
+  | Cells | Wall | Full evaluations | Max \|ΔV\| |
+  |---|---:|---:|---:|
+  | DirectNet: 10 transients (inverter, NAND/NOR, six SRAM modes, unity buffer) | 1.7–4.1× | 0.02–0.48× | 8.5 µV |
+  | BSIM-AR: `inverter_energy` switching | 3.3× (473 → 143 s) | 0.21× | 27 nV |
+  | BSIM-AR with P2+P3 in both arms: inverter, NAND | 2.0×, 1.6× | 0.26×, 0.40× | 0.15 µV |
+
+  - Every pair ran on the same time grid.
+  - Three DirectNet cells (`ota_5t_buffer`, `multistage_buffer_12t`,
+    `ldo_regulator`) end in the same ERROR in both arms.
+  - **Combined.** P2+P3 take the BSIM-AR inverter cell from 473 to 144 s,
+    and P5 then takes it to 72 s. That is 6.6× in total; the plan's P2+P3
+    estimate was about 3×.
+- **Manifest.** Campaign manifests did not record
+  `PYCIRCUITSIM_NN_AR_CACHE`, so an AR-cache arm would have shared the
+  scored digest. It is now recorded, together with the two new knobs.
 
 ## Why
 
@@ -257,11 +328,12 @@ transients, where most devices are idle at most steps.
 
 ## Suggested order
 
-1. P1.
-2. One P2 + P3 re-gate arm. That alone cuts the BSIM-AR `inverter_energy`
-   cell about 3× (transient evaluations 67 → 21 ms).
-3. In parallel, prototype the value-only commit with a lagged Jacobian (P5)
-   on the transient-heavy cells, since it has the largest upper bound.
+1. P1. **Done (V7.7.9).**
+2. One P2 + P3 re-gate arm, against a control arm from the same commit.
+   Code done; the campaign is **deferred**. A P5 arm can share the same
+   control.
+3. Prototype the value-only commit with a lagged Jacobian (P5). **Done
+   (V7.7.9)**, opt-in. Measured above.
 4. Then P4.
 5. P6 belongs to the next training cycle.
 
@@ -274,3 +346,10 @@ cd results/v778_work/speed
 ```
 
 Both scripts pin CPU and one thread, and read `results/v771_r2_checkpoints`.
+
+V7.7.9 gates and measurements are in `results/v779_work/gates/`:
+- `capture_eval.py` and `compare_eval.py`: raw `_eval` tuples.
+- `run_decks.sh` and `compare_archives.py`: catalog traces against the
+  `baseline_src` worktree at V7.7.8.
+- `bench_eval.py`: interleaved eval timing.
+- `measure_lag.py`: P5 off/on marches.

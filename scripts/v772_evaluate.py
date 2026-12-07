@@ -114,6 +114,10 @@ def inventory() -> list[dict[str, Any]]:
         for script in scripts:
             add(Path(script).stem, stage, [f"tests/{script}"], role="reference")
     add("ar_cache", 1, ["tests/perf/verify_ar_cache.py"], role="optimization-diagnostic")
+    add("batched_vjp", 1, ["tests/perf/verify_batched_vjp.py"],
+        role="optimization-diagnostic")
+    add("lagged_jacobian", 1, ["tests/perf/verify_lagged_jacobian.py"],
+        role="optimization-diagnostic")
     for tag in ("dnf", "tff"):
         for size in CLEAN_VARIANTS:
             for tech in TECHS:

@@ -2192,7 +2192,46 @@ class TransientSolver:
         for node, idx in node_map.items():
             mna_matrix[idx, idx] += gmin
 
-    def _solve_timestep_newton(
+    def _solve_timestep_newton(self, *args: Any, **kwargs: Any) -> Dict[str, float]:
+        """Solve one timestep; grants the opt-in lagged Jacobian (V7.7.9 P5).
+
+        Devices built with ``PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`` may stamp
+        the first Newton iteration with their last computed Jacobian. The
+        permission is always withdrawn on exit, including on failure, so no
+        later consumer can read a lagged Jacobian. Without such a device
+        this is a plain call.
+        """
+        lag_devices = [
+            component for component in self.circuit.components
+            if getattr(component, "_lag_jacobian", False)]
+        self._lag_devices = lag_devices
+        if not lag_devices:
+            return self._newton_timestep(*args, **kwargs)
+        for device in lag_devices:
+            device.permit_lagged_jacobian(True)
+        try:
+            return self._newton_timestep(*args, **kwargs)
+        finally:
+            for device in lag_devices:
+                device.permit_lagged_jacobian(False)
+
+    def _charge_coefficient(self, mosfet: Any) -> float:
+        """dq-to-current factor of the charge companion this piece stamps.
+
+        Mirrors the method selection in ``_stamp_mosfet_transient``; zero
+        when that stamp is skipped because no charge history exists yet.
+        """
+        if getattr(mosfet, "_q_prev", None) is None:
+            return 0.0
+        dt = self._current_dt
+        method = getattr(self, "_integration_method", "trap")
+        if method == "bdf2" and getattr(mosfet, "_q_prev2", None) is not None:
+            return bdf2_coefficients(dt, self._previous_dt)[0]
+        if method in ("trap", "bdf2"):
+            return 2.0 / dt
+        return 1.0 / dt
+
+    def _newton_timestep(
         self,
         nodes: List[str],
         node_map: Dict[str, int],
@@ -2308,7 +2347,14 @@ class TransientSolver:
         _ff_best = float("inf")
         _ff_best_at = 0
 
+        lag_devices = getattr(self, "_lag_devices", ())
         for iteration in range(max_iterations):
+            if iteration == 1:
+                # V7.7.9 P5: only the first iteration may stamp a lagged
+                # Jacobian; every later stamp is a fresh evaluation.
+                for device in lag_devices:
+                    device.permit_lagged_jacobian(False)
+
             # Build MNA matrix and RHS
             mna_matrix = _create_mna_matrix(matrix_size)
             rhs = np.zeros(matrix_size)
@@ -2477,6 +2523,24 @@ class TransientSolver:
                     if getattr(component, "_nr_limited", False):
                         all_converged = False
                         break
+
+            # --- Lagged-Jacobian acceptance gate (V7.7.9 P5, opt-in) ---
+            # The residual gate above is blind to the Jacobian: a stale
+            # one can shrink |dV| without the iterate being a fixed point.
+            # Accept only if every lagged device's linearization predicts
+            # its own currents and charges at the candidate solution.
+            if all_converged and iteration == 0:
+                lagged = [device for device in lag_devices
+                          if device._jacobian_lagged]
+                if lagged:
+                    candidate = dict(voltages)
+                    candidate.update(zip(nodes, sol_head))
+                    candidate["0"] = candidate["GND"] = 0.0
+                    all_converged = all(
+                        device.lagged_prediction_holds(
+                            candidate, self._charge_coefficient(device),
+                            self.reltol, self.vntol, self._REFINE_ABSTOL_I)
+                        for device in lagged)
 
             if all_converged:
                 # Converged! Use new voltages directly

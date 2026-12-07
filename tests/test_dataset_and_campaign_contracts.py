@@ -570,6 +570,13 @@ def test_campaign_manifest_records_numerics_knobs(
     monkeypatch.setenv("PYCIRCUITSIM_NN_NR_LIMIT", "1")
     monkeypatch.setenv("PYCIRCUITSIM_TRAN_REFINE", "")
     assert manifest_module.runtime_knobs() == {"PYCIRCUITSIM_NN_NR_LIMIT": "1"}
+    # V7.7.9: the joint batched-VJP + AR-cache re-gate arm (plan P2+P3)
+    # perturbs float32 results too, so both knobs separate its digest.
+    monkeypatch.delenv("PYCIRCUITSIM_NN_NR_LIMIT")
+    monkeypatch.setenv("PYCIRCUITSIM_NN_AR_CACHE", "1")
+    monkeypatch.setenv("PYCIRCUITSIM_NN_BATCHED_VJP", "1")
+    assert manifest_module.runtime_knobs() == {
+        "PYCIRCUITSIM_NN_AR_CACHE": "1", "PYCIRCUITSIM_NN_BATCHED_VJP": "1"}
 
 
 def test_dataset_generator_marks_untracked_templates_dirty(

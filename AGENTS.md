@@ -156,6 +156,12 @@ limiter is on.
 - In hard `.ic` mode, stamp initial-condition nodes as temporary voltage-source
   constraints, then release them and solve the physical circuit. This is
   required for bistable SRAM initialization.
+- The opt-in lagged Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`) may stamp
+  only the first Newton iteration of a step. That iteration is accepted only
+  when `lagged_prediction_holds` passes for every lagged device; the
+  residual gate cannot see a stale Jacobian. Value-only evaluation must use
+  the same grad-enabled forward as the stamp path, so committed charges stay
+  byte-identical.
 
 ### AC
 
@@ -288,8 +294,11 @@ Classify every optimization before enabling it:
 - A floating-point-perturbing optimization ships disabled until a full
   accuracy re-gate clears it.
 
-Keep CPU, flags-off execution as the scored contract. Autoregressive caching
-is opt-in and requires its focused numerical-equivalence gate. Any change that
+Keep CPU, flags-off execution as the scored contract. Autoregressive caching,
+the batched NN Jacobian and the lagged transient Jacobian are opt-in and each
+requires its focused numerical-equivalence gate under `tests/perf/`. A
+Jacobian-only change is not Newton-path-only: AC reads the Jacobian directly
+(V7.7.9). Any change that
 can alter a nonlinear solution basin must first pass the latch-basin contract
 in `tests/test_solver_numerics_contracts.py`: add the new opt-in knob to its
 march parametrization so both stored states of the bistable cell are shown to

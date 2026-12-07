@@ -27,7 +27,8 @@ NGSPICE, a PDK card, and an NN checkpoint:
   decades, triode region, and `gm`/`gds`/`gmb` against ground truth.
 - `simple_circuits/` verifies operating point, DC, transient, AC, topology
   parity, parameter corners, and accuracy-campaign tooling.
-- `perf/` contains the opt-in autoregressive-cache equivalence gate.
+- `perf/` contains the equivalence gates for the opt-in autoregressive
+  cache, batched Jacobian and lagged transient Jacobian.
 
 **Contract modules** are the `test_*.py` files at this directory's root. They
 need no simulator and run in the collected `pytest` suite. Each owns one seam:

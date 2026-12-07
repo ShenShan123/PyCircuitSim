@@ -17,6 +17,75 @@ Detailed chronology and superseded prose remain in Git history.
 
 ## V7.7 — full-terminal-only NN stack
 
+### V7.7.9 — faster NN inference and stale-artifact purge
+
+2026-12-06. No checkpoint promoted. Published scores remain V7.7.6. No
+re-gate was run, and every default except P1 is unchanged. The
+[speed plan](plans/2026-12-05-nn-inference-speed.md#outcome-v779) owns the
+measurements.
+
+- **P1, enabled.** `_FullTerminalNNBase._eval` denormalizes values and
+  Jacobians as float64 vectors, in the former operation order, and builds
+  the input tensor without a copy.
+  - Byte-identical to V7.7.8 on 256 raw `_eval` arrays and on 12 catalog
+    traces covering both families.
+  - DirectNet small DC eval about 1.15×. The closure and the autograd
+    wrapper keep the rest of the glue.
+- **P2, opt-in** (`PYCIRCUITSIM_NN_BATCHED_VJP=1`). One `is_grads_batched`
+  backward pass replaces 3 or 6 sequential ones.
+  - Values stay byte-identical. The Jacobian moves by at most 2.9e-5 of its
+    largest entry.
+  - Transient eval 1.7–2.1×.
+  - It is not Newton-path-only, as the plan assumed: AC reads the Jacobian,
+    and open-loop `opamp_rejection` AC moved by up to 0.45% (BSIM-AR).
+  - Gate: `tests/perf/verify_batched_vjp.py`.
+- **P5, opt-in** (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`). Lagged Jacobian, a
+  transient-only knob that is ignored while the NN limiter is on.
+  - **Mechanism.** The commit evaluates NN devices value-only. The next
+    step's first Newton iteration reuses each device's last Jacobian.
+  - **Acceptance.** The iteration is accepted only when that
+    linearization predicts the device's currents and charge companion at
+    the candidate solution. The tolerance is the current a
+    voltage-test-sized perturbation drives.
+  - **Measured.** TSMC5 small transients ran 1.7–4.1× faster on DirectNet
+    and 3.3× on the BSIM-AR inverter, within 8.5 µV of the stock march.
+    P2+P3+P5 together took the BSIM-AR inverter cell from 473 to 72 s.
+  - Gate: `tests/perf/verify_lagged_jacobian.py`.
+- **Dead end.** An ABSTOL-only prediction test for P5 rejected 36% of checks
+  in quiescent steps, and DirectNet kept 3.7× more backward passes. The
+  tolerance has to scale with the stamped companion conductance.
+- **Contracts.**
+  - Both knobs are in the latch-basin march, now also run through the
+    shipped `_eval` (`TanhSurfaceDevice`).
+  - Both new gates are in the campaign inventory.
+  - Campaign manifests now record `PYCIRCUITSIM_NN_AR_CACHE`. They did not
+    before, so an AR-cache arm would have shared the scored digest.
+- **Not done.**
+  - The P2+P3 (and P5) re-gate arm against a same-commit control is
+    deferred (user).
+  - P4 and P6 are not started.
+- **Purge (user-approved).** These gitignored `results/` directories were
+  deleted:
+  - `nn_accuracy_next_cycle`, `nn_accuracy_retry_20261005` and
+    `nn_accuracy_20261001`, including the C seed checkpoints and the
+    frozen pilot data;
+  - `encoder_decoder_20261010`, removed together with its worktree;
+  - `amplifier_gds_20261204` and `ac_triage_20261204`;
+  - the `nn_accuracy_kcl_*`, `nn_accuracy_source_basis` and
+    `nn_accuracy_20261003*` screens;
+  - the plan and research reviews, `merge_backup_20261205`,
+    `recipe_bench`, `v771_r2_training` and `v778_work/tmp`.
+
+  Also removed: the `PyCircuitSim-retry` worktree, the merged
+  `retry/earlier-families` branch and the stale local `codex/*` and
+  `release/*` branches. The unmerged ones are kept as local `archive/*`
+  tags.
+
+  Reports that cite these paths keep their numbers, but their raw
+  artifacts are gone. The README pilot commands now use placeholder paths.
+  Kept: the current bundles and data, the V7.7.6 evidence and its
+  worktree, `v771_campaign`, `v778_work`, `v779_work` and `paper/`.
+
 ### V7.7.8 — trimmed evaluation inventory and tutorial scripts
 
 2026-12-05. No checkpoint promoted; published scores remain V7.7.6.
