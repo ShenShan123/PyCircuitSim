@@ -361,6 +361,40 @@ def _has_nn_device(circuit: Circuit) -> bool:
     return val
 
 
+def _nn_batch_devices(circuit: Circuit) -> List[Any]:
+    """NN devices built with the opt-in batched evaluation (V7.7.9 P4).
+
+    Cached per topology state; empty unless ``PYCIRCUITSIM_NN_BATCHED_DEVICES=1``
+    was set when the devices were built.
+    """
+    key = _topo_key(circuit)
+    cached = getattr(circuit, "_pcs_nn_batch_cache", None)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    val = [c for c in circuit.components
+           if getattr(c, "_batch_devices", False)]
+    circuit._pcs_nn_batch_cache = (key, val)
+    return val
+
+
+def _prefetch_nn(
+    circuit: Circuit,
+    voltages: Dict[str, float],
+    jacobian: bool = True,
+) -> None:
+    """Batch the NN evaluations the next stamping or value pass will read.
+
+    V7.7.9 P4, opt-in. The solver owns when to batch; the model groups its
+    devices by network and fills their evaluation caches, so the per-device
+    stamps that follow are unchanged. A no-op without a batched device.
+    """
+    devices = _nn_batch_devices(circuit)
+    if len(devices) < 2:
+        return
+    from pycircuitsim.models.mosfet_directnet_full import prefetch_batched
+    prefetch_batched([(device, voltages) for device in devices], jacobian)
+
+
 def _full_current_stamp(device: object) -> Optional[Callable[..., Any]]:
     """Return the device's full terminal-current stamp, when available."""
     return getattr(device, "get_terminal_stamp", None)
@@ -1095,6 +1129,7 @@ class DCSolver:
                             component.stamp_rhs(rhs, node_map)
 
                     # Stamp every MOSFET through its full terminal companion.
+                    _prefetch_nn(self.circuit, voltages)
                     for component in self.circuit.components:
                         if _is_mosfet(component):
                             self._stamp_mosfet(
@@ -1492,6 +1527,7 @@ class DCSolver:
                 component.stamp_conductance(mna_matrix_final, node_map)
                 component.stamp_rhs(rhs_final, node_map)
 
+        _prefetch_nn(self.circuit, voltages)
         for component in self.circuit.components:
             if _is_mosfet(component):
                 self._stamp_mosfet(component, mna_matrix_final, rhs_final, node_map, voltages)
@@ -2369,6 +2405,7 @@ class TransientSolver:
             self._stamp_voltage_sources(mna_matrix, rhs, node_map, num_nodes, time, voltages)
 
             # Stamp every MOSFET through its full current/charge companion.
+            _prefetch_nn(self.circuit, voltages)
             for component in self.circuit.components:
                 if _is_mosfet(component):
                     self._stamp_mosfet_transient(
@@ -2536,6 +2573,9 @@ class TransientSolver:
                     candidate = dict(voltages)
                     candidate.update(zip(nodes, sol_head))
                     candidate["0"] = candidate["GND"] = 0.0
+                    # P4: these value reads are also the commit's, if the
+                    # candidate is accepted.
+                    _prefetch_nn(self.circuit, candidate, jacobian=False)
                     all_converged = all(
                         device.lagged_prediction_holds(
                             candidate, self._charge_coefficient(device),
@@ -3222,6 +3262,8 @@ class TransientSolver:
 
                         if refine:
                             _cand_q = []
+                        _prefetch_nn(self.circuit, timestep_voltages,
+                                     jacobian=False)
                         for component in self.circuit.components:
                             if _is_mosfet(component) and hasattr(component, 'update_charge_state'):
                                 terminal_currents = {}

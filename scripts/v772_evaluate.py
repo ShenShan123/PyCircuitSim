@@ -118,6 +118,8 @@ def inventory() -> list[dict[str, Any]]:
         role="optimization-diagnostic")
     add("lagged_jacobian", 1, ["tests/perf/verify_lagged_jacobian.py"],
         role="optimization-diagnostic")
+    add("batched_devices", 1, ["tests/perf/verify_batched_devices.py"],
+        role="optimization-diagnostic")
     for tag in ("dnf", "tff"):
         for size in CLEAN_VARIANTS:
             for tech in TECHS:

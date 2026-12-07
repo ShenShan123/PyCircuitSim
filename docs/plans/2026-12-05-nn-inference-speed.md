@@ -1,11 +1,10 @@
 # Faster NN compact-model inference
 
-Status: **P1, P2 and P5 implemented in V7.7.9 (2026-12-06).** P1 ships
-enabled; P2, P3 and P5 are opt-in. A post-commit review added a P5 drift
-bound, fixed the manifest and completed the BSIM-AR P5 measurements. The
-re-gate arm is deferred (user, 2026-12-06); P4 and P6 are not started. No
-accuracy claim. Under the
-AGENTS.md performance rules, any lever that changes float32 summation order
+Status: **P1, P2, P4 and P5 implemented in V7.7.9 (2026-12-06).** P1 ships
+enabled; P2–P5 are opt-in. A post-commit review added a P5 drift bound,
+fixed the manifest and completed the BSIM-AR P5 measurements. The re-gate
+arm is deferred (user, 2026-12-06); P6 belongs to the next training cycle.
+No accuracy claim. Under the AGENTS.md performance rules, any lever that changes float32 summation order
 is **perturbing**: it ships disabled and is enabled only after a full
 accuracy re-gate. A bit-identical lever may ship after its focused gates
 pass.
@@ -22,6 +21,7 @@ reliable than absolute times.
 | P2 batched VJP | `PYCIRCUITSIM_NN_BATCHED_VJP=1` | off | `verify_batched_vjp.py` 18/18; latch march | transient eval 1.7–2.1×, DC 1.1–1.5×, both families |
 | P3 AR cache | `PYCIRCUITSIM_NN_AR_CACHE=1` | off | `verify_ar_cache.py` 10/10 | unchanged |
 | P5 lagged Jacobian | `PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1` | off | `verify_lagged_jacobian.py` 11/11; latch march | see below |
+| P4 batched devices | `PYCIRCUITSIM_NN_BATCHED_DEVICES=1` | off | `verify_batched_devices.py` 22/22; latch march, alone and with P5 | see below |
 
 - **P1.** Byte-identical evidence:
   - the `_eval` arrays cover both families, NMOS and PMOS, DC and transient
@@ -99,6 +99,49 @@ reliable than absolute times.
   - **Combined.** P2+P3 take the BSIM-AR inverter cell from 473 to 144 s,
     and P5 then takes it to 72 s (unbounded runs, same host). That is 6.6×
     in total; the plan's P2+P3 estimate was about 3×.
+- **P4.** Off by default, and ignored while the NN limiter is on.
+  - **Mechanism.** Before each DC and transient stamping pass, at the
+    transient commit and at the P5 acceptance check, the solver passes
+    every NN device's bias to `prefetch_batched`. Devices that share a
+    network run one forward pass and one set of backward passes. Each row
+    fills its own device's evaluation cache, so the stamps are unchanged.
+    The solver owns when to batch, the model owns the grouping, and
+    neither assembles the other's part.
+  - **Left on the batch-1 path:** cache hits (including P5 lagged stamps),
+    support failures, non-finite rows and single-member groups. A circuit
+    with one device per checkpoint, such as the inverter, is unchanged.
+  - **Flags off:** byte-identical to HEAD on 256 `_eval` arrays, 17
+    DirectNet and 5 BSIM-AR catalog traces and every gate metric
+    (`results/v779_work/p4/`, `p4decks/`).
+  - **Values move, unlike P2.** Over 16 rows per bundle and mode, batch rows
+    are up to 2.5× (RMS) further from a float64 evaluation than batch-1 rows
+    (DirectNet small currents: 1.3e-5 against 5.8e-6). The batch-1 path
+    itself departs by up to 4.5e-3 RMS on DirectNet xl currents.
+  - **Batch composition.** A batched value also depends on which devices
+    share the batch. With P5, a device refreshed in a smaller batch at its
+    committed bias would otherwise stamp charges that differ from the
+    committed ones in float32. A device that already caches values at its
+    bias therefore keeps them and takes only the Jacobian from the batch.
+  - **Gate** (DirectNet small, on versus off): SRAM hold within 58 nV,
+    alone and with P5 on in both arms, so no spurious charge current;
+    17-device OP within 52 nV; open-loop opamp AC within 3.6e-4 of peak.
+
+  Batched devices off versus on, TSMC5 small, one process per cell
+  (`results/v779_work/p4meas/`):
+
+  | Cell (devices per checkpoint) | Forward calls | DirectNet wall | BSIM-AR wall | Max \|ΔV\| |
+  |---|---:|---:|---:|---:|
+  | `bias_tree_fanout_17t` OP (17) | 0.06× | 4.7× | 6.6× (35 → 5.3 s) | 52 nV |
+  | SRAM write (4 + 2) | 0.33× | 2.2× | 2.4× | 0.10 µV |
+  | NAND transient (2 + 2) | 0.50× | 1.7× | 1.7× | 0.16 µV |
+  | Open-loop opamp AC (3–4) | 0.28–0.56× | 2.2× | 1.4× | — |
+  | SRAM write, P2+P3+P5 in both arms | 0.42× | — | 1.9× (210 → 108 s) | 0.11 µV |
+
+  - With P5 on, P4 leaves every lagged stamp in place (8,994 in both
+    arms of the SRAM write).
+  - DirectNet with P5 on gains little (SRAM hold 1.16×, write 0.98×, NAND
+    1.3×): its forward pass is cheap, so batching overhead offsets most of
+    the saving.
 - **Manifest.** Campaign manifests did not record
   `PYCIRCUITSIM_NN_AR_CACHE`, so an AR-cache arm would have shared the
   scored digest. 7231291 recorded it and the batched VJP but missed
@@ -363,7 +406,8 @@ transients, where most devices are idle at most steps.
    control.
 3. Prototype the value-only commit with a lagged Jacobian (P5). **Done
    (V7.7.9)**, opt-in. Measured above.
-4. Then P4.
+4. P4. **Done (V7.7.9)**, opt-in. Measured above; it joins the same
+   re-gate arm.
 5. P6 belongs to the next training cycle.
 
 ## Reproduction
@@ -383,5 +427,8 @@ V7.7.9 gates and measurements are in `results/v779_work/gates/`:
 - `bench_eval.py`: interleaved eval timing.
 - `measure_lag.py`: P5 off/on marches.
 - `measure_lag_root.py` and `measure_knob.py`: the same marches from a
-  frozen worktree (`p5fix_src`), toggling any knob; P5 with the drift bound
-  in `p5fix/`, the P2 path-noise comparator in `p2path/`.
+  frozen worktree (`p5fix_src`, `p4snap`), toggling any knob; P5 with the
+  drift bound in `p5fix/`, the P2 path-noise comparator in `p2path/`, P4 in
+  `p4meas/`.
+- `p4/scratch/f64_floor.py`: batch and batch-1 rows against a float64
+  evaluation.

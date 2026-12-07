@@ -15,7 +15,7 @@ import math
 import os
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -49,6 +49,12 @@ BATCHED_VJP_ENV = "PYCIRCUITSIM_NN_BATCHED_VJP"
 #: iteration reuses the device's last computed Jacobian. It changes the
 #: Newton path, so it stays off until a full re-gate.
 LAGGED_JACOBIAN_ENV = "PYCIRCUITSIM_NN_LAGGED_JACOBIAN"
+#: V7.7.9 opt-in batched device evaluation (plan P4): the solver hands every
+#: NN device's bias to ``prefetch_batched`` before it stamps, and devices
+#: sharing a checkpoint run one forward and backward pass together. A batch
+#: row differs from a batch-1 evaluation in float32 rounding, values
+#: included, so it stays off until a full re-gate.
+BATCHED_DEVICES_ENV = "PYCIRCUITSIM_NN_BATCHED_DEVICES"
 #: Largest factor by which a lagged companion may differ from the true one.
 #: ``lagged_prediction_holds`` scales its tolerance by the stamped (stale)
 #: companion, so an unbounded stale Jacobian could widen its own acceptance
@@ -275,15 +281,27 @@ class _FullTerminalNNBase(Component):
             and not self._nr_limit_enabled)
         self._lag_permitted = False
         self._jacobian_lagged = False
+        # V7.7.9 P4 batched evaluation; like P5 it never joins the limiter,
+        # whose clamped evaluation bias the prefetch does not know.
+        self._batch_devices = (
+            os.environ.get(BATCHED_DEVICES_ENV, "0") == "1"
+            and not self._nr_limit_enabled)
         self._last_jacobians: Optional[
             Tuple[np.ndarray, Optional[np.ndarray]]] = None
         # Node voltages (cache-key order) the last Jacobians were computed at.
         self._last_jacobian_key: Optional[Tuple[float, ...]] = None
         self._lagged_stamp: Optional[Tuple[np.ndarray, ...]] = None
 
-    def _forward_model(self, x: torch.Tensor) -> torch.Tensor:
-        """Evaluate the checkpoint; kept as a seam for focused tests."""
-        return self._nn_model(x, tech_codes=self._tech_code_tensor)
+    def _forward_model(
+        self, x: torch.Tensor, tech_codes: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Evaluate the checkpoint; kept as a seam for focused tests.
+
+        ``tech_codes`` is given only by ``prefetch_batched``, one per row.
+        """
+        return self._nn_model(
+            x, tech_codes=(self._tech_code_tensor if tech_codes is None
+                           else tech_codes))
 
     def _raw_inputs(self, voltages: Dict[str, float]) -> np.ndarray:
         v_d, v_g, v_s, v_b = (
@@ -433,6 +451,94 @@ class _FullTerminalNNBase(Component):
         result[2, :] = -result[[0, 1, 3], :].sum(axis=0)
         return result
 
+    def _cache_key(self, voltages: Dict[str, float]) -> Tuple[float, ...]:
+        return tuple(float(voltages.get(node, 0.0)) for node in self.nodes)
+
+    def _lag_available(self, key: Tuple[float, ...]) -> bool:
+        """Whether a permitted lagged stamp may answer at ``key``."""
+        if not (self._lag_permitted and self._last_jacobians is not None
+                and self._lag_drift_ok(key)):
+            return False
+        return not self._caps_required or self._last_jacobians[1] is not None
+
+    def _cache_answers(self, key: Tuple[float, ...], jacobian: bool) -> bool:
+        """Whether ``_eval`` would answer at ``key`` without a forward pass."""
+        cached = self._eval_cache
+        if self._cache_voltages != key or cached is None:
+            return False
+        if cached[1] is not None and (
+                not self._caps_required or cached[3] is not None):
+            return True
+        return not jacobian or self._lag_available(key)
+
+    def _normalized_input(self, raw: np.ndarray) -> np.ndarray:
+        """Return the float32 network input row for raw inputs ``raw``."""
+        normalized = (
+            (raw - np.asarray(self._norm_stats.input_mean, dtype=np.float64))
+            / self._input_std)
+        return normalized.astype(np.float32)
+
+    def _finish_values(
+        self, output_row: np.ndarray,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Denormalize one output row: (physical, currents, charges).
+
+        Float64 vectors in model-output order. Every element sees the same
+        IEEE operations, in the same order, as the former per-element Python
+        loop, so results are bit-identical to it.
+        """
+        std, mean, scales = self._denorm_constants()
+        u = output_row.astype(np.float64) * std + mean
+        physical = u if scales is None else scales * np.sinh(u)
+        currents = self._closed_values(
+            physical[self._jacobian_rows[:3]]) * self.m
+        charges = self._closed_values(
+            physical[self._jacobian_rows[3:]]) * self.m
+        return physical, currents, charges
+
+    def _finish_jacobians(
+        self, gradients: np.ndarray, physical: np.ndarray, rows: np.ndarray,
+    ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+        """Scale one device's input gradients (one row per surface)."""
+        std, _, scales = self._denorm_constants()
+        normalized_jacobian = gradients[:, _VOLTAGE_COLUMNS].astype(np.float64)
+        factor = (np.ones(len(rows)) if scales is None else np.sqrt(
+            scales[rows] * scales[rows] + physical[rows] * physical[rows]))
+        derivatives = (
+            normalized_jacobian * std[rows, None] * factor[:, None]
+            / self._input_std_voltage)
+        current_jacobian = self._closed_jacobian(derivatives[:3]) * self.m
+        charge_jacobian = None
+        if self._caps_required:
+            charge_jacobian = self._closed_jacobian(derivatives[3:]) * self.m
+        return current_jacobian, charge_jacobian
+
+    @staticmethod
+    def _finite(*values: Optional[np.ndarray]) -> bool:
+        return all(np.all(np.isfinite(value))
+                   for value in values if value is not None)
+
+    def _store_eval(
+        self,
+        key: Tuple[float, ...],
+        currents: np.ndarray,
+        current_jacobian: Optional[np.ndarray],
+        charges: np.ndarray,
+        charge_jacobian: Optional[np.ndarray],
+    ) -> Tuple[np.ndarray, Optional[np.ndarray], np.ndarray,
+               Optional[np.ndarray]]:
+        """Cache one evaluation; ``current_jacobian=None`` is value-only."""
+        if not self._finite(currents, current_jacobian, charges,
+                            charge_jacobian):
+            raise RuntimeError(f"{self._family_label} produced NaN/Inf")
+        self._cache_voltages = key
+        self._eval_cache = (
+            currents, current_jacobian, charges, charge_jacobian)
+        if self._lag_jacobian and current_jacobian is not None:
+            self._last_jacobians = (current_jacobian, charge_jacobian)
+            self._last_jacobian_key = key
+        return self._eval_cache
+
     def _eval(
         self, voltages: Dict[str, float], jacobian: bool = True,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Optional[np.ndarray]]:
@@ -442,7 +548,7 @@ class _FullTerminalNNBase(Component):
         knob may it skip the backward passes; the result then caches the
         Jacobians as ``None``.
         """
-        key = tuple(float(voltages.get(node, 0.0)) for node in self.nodes)
+        key = self._cache_key(voltages)
         cached = self._eval_cache
         if self._cache_voltages == key and cached is not None:
             if cached[1] is not None and (
@@ -450,52 +556,33 @@ class _FullTerminalNNBase(Component):
                 return cached
             if not jacobian:
                 return cached
-            if (self._lag_permitted and self._last_jacobians is not None
-                    and self._lag_drift_ok(key)):
+            if self._lag_available(key):
                 current_jacobian, charge_jacobian = self._last_jacobians
-                if not self._caps_required or charge_jacobian is not None:
-                    if not self._caps_required:
-                        charge_jacobian = None
-                    self._lagged_stamp = (
-                        cached[0], current_jacobian, cached[2],
-                        charge_jacobian, np.asarray(key))
-                    self._jacobian_lagged = True
-                    self._eval_cache = (
-                        cached[0], current_jacobian, cached[2],
-                        charge_jacobian)
-                    return self._eval_cache
+                if not self._caps_required:
+                    charge_jacobian = None
+                self._lagged_stamp = (
+                    cached[0], current_jacobian, cached[2],
+                    charge_jacobian, np.asarray(key))
+                self._jacobian_lagged = True
+                self._eval_cache = (
+                    cached[0], current_jacobian, cached[2], charge_jacobian)
+                return self._eval_cache
 
         raw = self._raw_inputs(voltages)
         self._check_support(raw)
-        normalized = (
-            (raw - np.asarray(self._norm_stats.input_mean, dtype=np.float64))
-            / self._input_std)
         x = torch.from_numpy(
-            normalized.astype(np.float32)).requires_grad_().unsqueeze(0)
+            self._normalized_input(raw)).requires_grad_().unsqueeze(0)
         output = self._forward_model(x)
         if output.shape != (1, len(self._model_output_columns)):
             raise RuntimeError(
                 f"{self._family_label} returned shape {tuple(output.shape)}")
 
-        # Denormalize as float64 vectors in model-output order. Every
-        # element sees the same IEEE operations, in the same order, as the
-        # former per-element Python loop, so results are bit-identical.
-        std, mean, scales = self._denorm_constants()
-        u = output.detach().numpy()[0].astype(np.float64) * std + mean
-        physical = u if scales is None else scales * np.sinh(u)
-        currents = self._closed_values(
-            physical[self._jacobian_rows[:3]]) * self.m
-        charges = self._closed_values(
-            physical[self._jacobian_rows[3:]]) * self.m
+        physical, currents, charges = self._finish_values(
+            output.detach().numpy()[0])
         if not jacobian and self._lag_jacobian:
             # Same grad-enabled forward as the stamp path, so the values
             # are bit-identical to a full evaluation; no backward pass.
-            if not (np.all(np.isfinite(currents))
-                    and np.all(np.isfinite(charges))):
-                raise RuntimeError(f"{self._family_label} produced NaN/Inf")
-            self._cache_voltages = key
-            self._eval_cache = (currents, None, charges, None)
-            return self._eval_cache
+            return self._store_eval(key, currents, None, charges, None)
 
         rows = (self._jacobian_rows if self._caps_required
                 else self._jacobian_rows[:3])
@@ -512,31 +599,10 @@ class _FullTerminalNNBase(Component):
                 )[0][0]
                 for gradient_index, index in enumerate(rows.tolist())
             ])
-        normalized_jacobian = stacked.numpy()[
-            :, _VOLTAGE_COLUMNS].astype(np.float64)
-        factor = (np.ones(len(rows)) if scales is None else np.sqrt(
-            scales[rows] * scales[rows] + physical[rows] * physical[rows]))
-        derivatives = (
-            normalized_jacobian * std[rows, None] * factor[:, None]
-            / self._input_std_voltage)
-
-        current_jacobian = self._closed_jacobian(derivatives[:3]) * self.m
-        charge_jacobian = None
-        if self._caps_required:
-            charge_jacobian = self._closed_jacobian(derivatives[3:]) * self.m
-
-        finite_values = [currents, current_jacobian, charges]
-        if charge_jacobian is not None:
-            finite_values.append(charge_jacobian)
-        if not all(np.all(np.isfinite(value)) for value in finite_values):
-            raise RuntimeError(f"{self._family_label} produced NaN/Inf")
-        self._cache_voltages = key
-        self._eval_cache = (
-            currents, current_jacobian, charges, charge_jacobian)
-        if self._lag_jacobian:
-            self._last_jacobians = (current_jacobian, charge_jacobian)
-            self._last_jacobian_key = key
-        return self._eval_cache
+        current_jacobian, charge_jacobian = self._finish_jacobians(
+            stacked.numpy(), physical, rows)
+        return self._store_eval(
+            key, currents, current_jacobian, charges, charge_jacobian)
 
     def _lag_drift_ok(self, key: Tuple[float, ...]) -> bool:
         """Whether the last Jacobian is close enough to ``key`` to lag.
@@ -726,6 +792,115 @@ class _FullTerminalNNBase(Component):
         self._jacobian_lagged = False
 
 
+def prefetch_batched(
+    requests: Sequence[Tuple[_FullTerminalNNBase, Dict[str, float]]],
+    jacobian: bool = True,
+) -> int:
+    """Evaluate same-checkpoint devices together (V7.7.9 P4, opt-in).
+
+    ``requests`` pairs each device with the voltages its next stamp or
+    value read will use. Devices built with ``PYCIRCUITSIM_NN_BATCHED_DEVICES``
+    that would need a forward pass there are grouped by network and run as
+    one forward and one set of backward passes per group; each row's result
+    goes through the device's own denormalization into its evaluation
+    cache, so the stamp or read that follows is a cache hit and stamping is
+    unchanged. ``jacobian=False`` asks for values only, which a device
+    honors only under the lagged-Jacobian knob, exactly as ``_eval`` does.
+
+    Left to the device's own ``_eval``: anything its cache already answers
+    (including a permitted lagged stamp), a bias outside certified support
+    (it raises there, with its own message and in stamp order), a non-finite
+    row, and any group with a single member, which therefore stays on the
+    bit-identical batch-1 path. A batch row differs from that path in
+    float32 rounding, values included, and depends on which devices share
+    the batch; a device that already caches values at its bias keeps them
+    and takes only the Jacobian from the batch.
+
+    Returns the number of batched forward passes run.
+    """
+    groups: Dict[tuple, List[Tuple[_FullTerminalNNBase, Tuple[float, ...],
+                                   np.ndarray, bool]]] = {}
+    for device, voltages in requests:
+        if not device._batch_devices:
+            continue
+        need_jacobian = jacobian or not device._lag_jacobian
+        key = device._cache_key(voltages)
+        if device._cache_answers(key, need_jacobian):
+            continue
+        raw = device._raw_inputs(voltages)
+        try:
+            device._check_support(raw)
+        except ValueError:
+            continue
+        group = (type(device), id(device._nn_model),
+                 device._model_output_columns, device._caps_required,
+                 device._batched_vjp)
+        groups.setdefault(group, []).append(
+            (device, key, device._normalized_input(raw), need_jacobian))
+    forwards = 0
+    for members in groups.values():
+        if len(members) > 1:
+            _evaluate_group(members)
+            forwards += 1
+    return forwards
+
+
+def _evaluate_group(
+    members: List[Tuple[_FullTerminalNNBase, Tuple[float, ...], np.ndarray,
+                        bool]],
+) -> None:
+    """One forward (and backward) pass for devices sharing a network."""
+    lead = members[0][0]
+    width = len(lead._model_output_columns)
+    x = torch.from_numpy(np.stack([row for _, _, row, _ in members]))
+    x.requires_grad_()
+    codes = torch.tensor(
+        [device._tech_code for device, _, _, _ in members], dtype=torch.long)
+    output = lead._forward_model(x, codes)
+    if output.shape != (len(members), width):
+        raise RuntimeError(
+            f"{lead._family_label} returned shape {tuple(output.shape)}")
+    values = output.detach().numpy()
+    finished = [device._finish_values(values[index])
+                for index, (device, _, _, _) in enumerate(members)]
+
+    gradients = None
+    if any(need for _, _, _, need in members):
+        rows = (lead._jacobian_rows if lead._caps_required
+                else lead._jacobian_rows[:3])
+        seeds = torch.zeros(len(rows), len(members), width)
+        seeds[torch.arange(len(rows)), :, torch.from_numpy(rows)] = 1.0
+        if lead._batched_vjp:
+            stacked = torch.autograd.grad(
+                output, x, grad_outputs=seeds, is_grads_batched=True)[0]
+        else:
+            stacked = torch.stack([
+                torch.autograd.grad(
+                    output, x, grad_outputs=seeds[index],
+                    retain_graph=index + 1 < len(rows))[0]
+                for index in range(len(rows))
+            ])
+        gradients = stacked.numpy()
+
+    for index, ((device, key, _, need), (physical, currents, charges)) in (
+            enumerate(zip(members, finished))):
+        cached = device._eval_cache
+        if device._cache_voltages == key and cached is not None:
+            # Values already cached here (a value-only commit) may have come
+            # from a batch of different composition, so they can differ in
+            # float32; keep them, so the charges this step stamps are the
+            # ones the commit stored, and take only the Jacobian.
+            currents, charges = cached[0], cached[2]
+        current_jacobian = charge_jacobian = None
+        if need:
+            current_jacobian, charge_jacobian = device._finish_jacobians(
+                gradients[:, index, :], physical, rows)
+        if device._finite(currents, current_jacobian, charges,
+                          charge_jacobian):
+            device._store_eval(
+                key, currents, current_jacobian, charges, charge_jacobian)
+
+
 class NMOS_DNF(_FullTerminalNNBase):
     """N-channel full-terminal DirectNet (LEVEL=75)."""
 
@@ -738,4 +913,4 @@ class PMOS_DNF(_FullTerminalNNBase):
         return -super().calculate_current(voltages)
 
 
-__all__ = ["NMOS_DNF", "PMOS_DNF"]
+__all__ = ["NMOS_DNF", "PMOS_DNF", "prefetch_batched"]

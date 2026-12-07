@@ -751,19 +751,28 @@ class TanhSurfaceDevice(NMOS_DNF):
     of the (identity-normalized) input, so values and Jacobians come from
     the real forward and autograd path. ``ClosedFormDevice`` overrides
     ``_eval`` and so can never exercise a knob that lives inside it, such as
-    the V7.7.9 batched VJP or lagged Jacobian.
+    the V7.7.9 batched VJP, lagged Jacobian or batched devices.
+    ``batch_rows`` counts forward passes by batch size, so a march can show
+    that the batched path really ran.
     """
 
     _artifact_loader = staticmethod(ClosedFormDevice._artifact_loader)
+    batch_rows: Dict[int, int] = {}
 
     def __init__(self, name: str, nodes: List[str], *, batched_vjp: bool = False,
-                 lagged_jacobian: bool = False) -> None:
+                 lagged_jacobian: bool = False,
+                 batch_devices: bool = False) -> None:
         super().__init__(name, nodes, "/synthetic/tanh_surface_best.pt",
                          L=16e-9, NFIN=2.0, tech_code=0)
         self._batched_vjp = batched_vjp
         self._lag_jacobian = lagged_jacobian
+        self._batch_devices = batch_devices
 
-    def _forward_model(self, x: torch.Tensor) -> torch.Tensor:
+    def _forward_model(self, x: torch.Tensor,
+                       tech_codes: Optional[torch.Tensor] = None) -> torch.Tensor:
+        rows = int(x.shape[0])
+        TanhSurfaceDevice.batch_rows[rows] = (
+            TanhSurfaceDevice.batch_rows.get(rows, 0) + 1)
         i_d = _LATCH_I0 * torch.tanh((x[:, 1] - _LATCH_MID) / _LATCH_W)
         zero = 0.0 * x[:, 0]
         surfaces = {"i_d": i_d, "i_g": zero, "i_b": zero,
@@ -782,9 +791,10 @@ def _latch(
     Stable states are ``V_mid +/- R*I0*tanh(3.5)``; the symmetric point is
     the unstable saddle.  ``support`` certifies the devices only inside that
     box; ``nn_nr_limit`` turns the V7.7.6 NN limiter on.  ``nn_surface``
-    ("sequential", "batched" or "lagged") evaluates the transconductors
-    through the NN ``_eval`` with that Jacobian path instead of the closed
-    form.
+    ("sequential", "batched", "lagged", "devices" or "lagged_devices")
+    evaluates the transconductors through the NN ``_eval`` with that
+    Jacobian path, with both devices batched into one forward pass, or with
+    both the lag and the batch, instead of the closed form.
     """
     circuit = Circuit()
     circuit.add_component(VoltageSource("Vmid", ["mid", "0"], _LATCH_MID))
@@ -798,7 +808,8 @@ def _latch(
         else:
             device = TanhSurfaceDevice(
                 name, nodes, batched_vjp=nn_surface == "batched",
-                lagged_jacobian=nn_surface == "lagged")
+                lagged_jacobian=nn_surface in ("lagged", "lagged_devices"),
+                batch_devices=nn_surface in ("devices", "lagged_devices"))
         device._nr_limit_enabled = nn_nr_limit
         circuit.add_component(device)
     circuit.add_component(Capacitor("Cq", ["q", "0"], 2e-15))
@@ -853,7 +864,8 @@ def test_nn_limiter_keeps_both_latch_states_when_trial_states_leave_support(
 @pytest.mark.parametrize(
     "perturbation",
     ("reference", "refine_output", "nn_nr_limit", "nn_surface",
-     "nn_batched_vjp", "nn_lagged_jacobian"))
+     "nn_batched_vjp", "nn_lagged_jacobian", "nn_batched_devices",
+     "nn_lagged_batched_devices"))
 def test_latch_retains_both_stored_states_under_every_opt_in_march(
     state: str, q0: float, qb0: float, perturbation: str,
 ) -> None:
@@ -864,13 +876,18 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     taken, and ``nn_nr_limit`` is the V7.7.6 NN limiter on a certified box
     around both states.  ``nn_surface`` is the same latch through the shipped
     NN ``_eval``; ``nn_batched_vjp`` and ``nn_lagged_jacobian`` add the
-    V7.7.9 batched and lagged Jacobians.
+    V7.7.9 batched and lagged Jacobians, and ``nn_batched_devices``
+    evaluates both transconductors in one batched forward pass;
+    ``nn_lagged_batched_devices`` combines the lag and the batch.
     Any new opt-in knob that can perturb a basin belongs in this
     parametrization before it is used.
     """
     limited = perturbation == "nn_nr_limit"
     surface = {"nn_surface": "sequential", "nn_batched_vjp": "batched",
-               "nn_lagged_jacobian": "lagged"}.get(perturbation)
+               "nn_lagged_jacobian": "lagged",
+               "nn_batched_devices": "devices",
+               "nn_lagged_batched_devices": "lagged_devices"}.get(perturbation)
+    TanhSurfaceDevice.batch_rows.clear()
     solver = TransientSolver(
         _latch(_LATCH_SUPPORT if limited else None, nn_nr_limit=limited,
                nn_surface=surface),
@@ -881,6 +898,10 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     result = solver.solve()
     assert _latch_state(float(result["q"][0]), float(result["qb"][0])) == state
     assert _latch_state(float(result["q"][-1]), float(result["qb"][-1])) == state
+    # The batched march must really batch; every other NN march must not.
+    batched_passes = TanhSurfaceDevice.batch_rows.get(2, 0)
+    if surface is not None:
+        assert (batched_passes > 0) == surface.endswith("devices")
 
 
 # ---------------------------------------------------------------------------

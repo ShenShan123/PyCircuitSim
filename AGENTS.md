@@ -297,8 +297,12 @@ Classify every optimization before enabling it:
   accuracy re-gate clears it.
 
 Keep CPU, flags-off execution as the scored contract. Autoregressive caching,
-the batched NN Jacobian and the lagged transient Jacobian are opt-in and each
-requires its focused numerical-equivalence gate under `tests/perf/`. A
+the batched NN Jacobian, the lagged transient Jacobian and batched device
+evaluation are opt-in and each requires its focused numerical-equivalence
+gate under `tests/perf/`. Batched device evaluation fills device caches
+before the unchanged per-device stamps: the solver decides when, the model
+groups by network, and a device that already caches values at its bias
+keeps them. A
 Jacobian-only change is not Newton-path-only: AC reads the Jacobian directly
 (V7.7.9). Any change that
 can alter a nonlinear solution basin must first pass the latch-basin contract

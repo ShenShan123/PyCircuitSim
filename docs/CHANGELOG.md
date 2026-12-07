@@ -66,13 +66,36 @@ measurements.
       other node stays within 0.23 µV.
     - P2+P3+P5 together took the BSIM-AR inverter cell from 473 to 72 s.
   - Gate: `tests/perf/verify_lagged_jacobian.py`.
+- **P4, opt-in** (`PYCIRCUITSIM_NN_BATCHED_DEVICES=1`). Devices that share
+  a checkpoint are evaluated together; ignored while the NN limiter is on.
+  - **Mechanism.** Before each stamping pass, at the transient commit and
+    at the P5 acceptance check, the solver passes every NN device's bias to
+    `prefetch_batched`. One forward and one backward pass per network fill
+    each device's evaluation cache, so stamping is unchanged. Cache hits,
+    P5 lagged stamps, support failures and single-member groups stay on the
+    batch-1 path.
+  - **Flags off:** byte-identical (256 `_eval` arrays, 22 catalog traces).
+  - **Values move, unlike P2.** Batch rows are up to 2.5× (RMS) further from
+    a float64 evaluation than batch-1 rows. A batched value also depends on
+    which devices share the batch, so a device that already caches values
+    at its bias keeps them; with P5 this keeps stamped charges equal to the
+    committed ones.
+  - **Measured** (TSMC5 small): forward calls 0.06–0.56×. BSIM-AR 17-device
+    OP 6.6×, SRAM write 2.4×, NAND 1.7×, opamp AC 1.4×; with P2+P3+P5 on in
+    both arms, SRAM write 1.9×. Node voltages within 0.16 µV; DirectNet
+    opamp AC within 3.6e-4 of peak.
+  - Gate: `tests/perf/verify_batched_devices.py` (22/22).
+  - The user had kept P4 out of the first V7.7.9 scope ("P5 only"); it was
+    added when asked to continue the plan.
 - **Dead end.** An ABSTOL-only prediction test for P5 rejected 36% of checks
   in quiescent steps, and DirectNet kept 3.7× more backward passes. The
   tolerance has to scale with the stamped companion conductance.
 - **Contracts.**
-  - Both knobs are in the latch-basin march, now also run through the
-    shipped `_eval` (`TanhSurfaceDevice`).
-  - Both new gates are in the campaign inventory.
+  - The P2, P4 and P5 knobs are in the latch-basin march, run through the
+    shipped `_eval` (`TanhSurfaceDevice`), plus P4 with P5 together. The
+    P4 arm asserts that a two-row batch really ran.
+  - The three new gates are in the campaign inventory and P4's knob is in
+    the manifest.
   - Campaign manifests now record `PYCIRCUITSIM_NN_AR_CACHE`. They did not
     before, so an AR-cache arm would have shared the scored digest.
   - **Correction.** 7231291 added the batched-VJP knob to the manifest but
@@ -81,9 +104,9 @@ measurements.
     runtime reads a `PYCIRCUITSIM_*` knob that is neither recorded nor
     declared inert.
 - **Not done.**
-  - The P2+P3 (and P5) re-gate arm against a same-commit control is
+  - The P2+P3 (and P4, P5) re-gate arm against a same-commit control is
     deferred (user).
-  - P4 and P6 are not started.
+  - P6 needs new checkpoints and belongs to the next training cycle.
 - **Purge, pending.** The user approved deleting the stale experiment
   artifacts ("everything stale"), but the deletion did not run; 7231291
   described it as done. Open before it runs:

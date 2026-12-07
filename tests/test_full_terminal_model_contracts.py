@@ -31,6 +31,7 @@ from pycircuitsim.models.mosfet_bsimar_full import (
 from pycircuitsim.models.mosfet_directnet_full import (
     NMOS_DNF,
     PMOS_DNF,
+    prefetch_batched,
 )
 from pycircuitsim.parser import Parser, _resolve_nn_checkpoint_uncached
 from pycircuitsim.solver import (
@@ -529,6 +530,169 @@ def test_lagged_jacobian_is_refreshed_once_the_bias_drifts_past_the_bound(
     shifted = {node: value + 0.1 for node, value in VOLTAGES.items()}
     device.get_terminal_stamp(VOLTAGES)
     assert commit_then_stamp(shifted)
+
+
+BATCHED_DEVICES_ENV = "PYCIRCUITSIM_NN_BATCHED_DEVICES"
+
+
+def _batch_members(
+    family: FullTerminalFamily, checkpoint: Path, batched: bool, caps: bool,
+) -> list[Any]:
+    """Three devices with distinct nodes, geometry, multiplier and VT code."""
+    devices = []
+    for index, (nfin, multiplier, code) in enumerate(
+            ((2.0, 1.0, 0), (8.0, 2.0, 1), (4.0, 3.0, 0))):
+        device = family.nmos_type(
+            f"M{index}", [f"{terminal}{index}" for terminal in "dgsb"],
+            str(checkpoint), L=16e-9, NFIN=nfin, tech_code=code,
+            multiplier=multiplier)
+        device._batch_devices = batched
+        if caps:
+            device.require_capacitance_jacobians()
+        devices.append(device)
+    return devices
+
+
+#: One bias per member, on its own nodes; the third has a lifted source.
+BATCH_VOLTAGES = {
+    "d0": 0.20, "g0": 0.30, "s0": 0.00, "b0": 0.00,
+    "d1": 0.70, "g1": 0.10, "s1": 0.00, "b1": -0.20,
+    "d2": 0.45, "g2": 0.65, "s2": 0.15, "b2": 0.05,
+}
+
+
+def test_batched_devices_is_off_by_default_and_never_joins_the_limiter(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Opt-in (it perturbs values), and off under the NN limiter (V7.7.9 P4).
+
+    The limiter evaluates a clamped bias the prefetch does not know.
+    """
+    monkeypatch.delenv(BATCHED_DEVICES_ENV, raising=False)
+    monkeypatch.delenv("PYCIRCUITSIM_NN_NR_LIMIT", raising=False)
+    assert _lagged_device(family, checkpoint)._batch_devices is False
+    monkeypatch.setenv(BATCHED_DEVICES_ENV, "1")
+    assert _lagged_device(family, checkpoint)._batch_devices is True
+    monkeypatch.setenv("PYCIRCUITSIM_NN_NR_LIMIT", "1")
+    assert _lagged_device(family, checkpoint)._batch_devices is False
+
+
+@pytest.mark.parametrize("caps", (False, True), ids=("dc", "transient"))
+def test_prefetch_runs_one_pass_and_keeps_every_row_with_its_device(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    caps: bool,
+) -> None:
+    """Each device reads its own row, denormalized with its own geometry.
+
+    A batch row may differ from the batch-1 path only by float32 summation
+    order. A row handed to the wrong device, a mis-seeded backward pass or a
+    shared multiplier would still produce a convergent stamp, so every
+    member must match its own batch-1 evaluation and no other.
+    """
+    batched = _batch_members(family, checkpoint, True, caps)
+    single = _batch_members(family, checkpoint, False, caps)
+    assert prefetch_batched(
+        [(device, BATCH_VOLTAGES) for device in batched]) == 1
+    for index, device in enumerate(batched):
+        assert device._cache_answers(device._cache_key(BATCH_VOLTAGES), True)
+        got = device._eval(BATCH_VOLTAGES)
+        want = single[index]._eval(BATCH_VOLTAGES)
+        for k in range(4):
+            if want[k] is None:
+                assert got[k] is None
+                continue
+            np.testing.assert_allclose(
+                got[k], want[k], rtol=0.0,
+                atol=1e-5 * max(float(np.abs(want[k]).max()), 1e-30))
+        own = np.abs(got[1] - want[1]).max()
+        for other in single[:index] + single[index + 1:]:
+            assert own < np.abs(got[1] - other._eval(BATCH_VOLTAGES)[1]).max()
+
+
+def test_prefetch_leaves_singletons_support_failures_and_lags_to_eval(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What the device's own ``_eval`` must still decide stays there.
+
+    A singleton keeps the bit-identical batch-1 path; a member outside
+    certified support is not evaluated, so its own stamp raises with its own
+    message; a permitted lagged stamp is not replaced by a fresh evaluation.
+    """
+    first, second, third = _batch_members(family, checkpoint, True, True)
+    assert prefetch_batched([(first, BATCH_VOLTAGES)]) == 0
+    assert first._eval_cache is None
+
+    outside = {**BATCH_VOLTAGES, "d1": 2.0}
+    assert prefetch_batched(
+        [(device, outside) for device in (first, second, third)]) == 1
+    assert second._eval_cache is None
+    with pytest.raises(ValueError, match="certified support"):
+        second.get_terminal_stamp(outside)
+
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    lagged = _batch_members(family, checkpoint, True, True)
+    for device in lagged:
+        device.get_terminal_stamp(BATCH_VOLTAGES)
+    moved = {**BATCH_VOLTAGES, "d0": 0.205, "d1": 0.30, "d2": 0.30}
+    for device in lagged:
+        device.get_charges(moved)
+        device.permit_lagged_jacobian(True)
+    # Member 0 moved 5 mV and may lag; members 1 and 2 drifted past the
+    # bound and need fresh Jacobians, which they get from one batch of two.
+    assert prefetch_batched([(device, moved) for device in lagged]) == 1
+    lagged[0].get_terminal_stamp(moved)
+    assert lagged[0]._jacobian_lagged
+    for device in lagged[1:]:
+        device.get_terminal_stamp(moved)
+        assert not device._jacobian_lagged
+
+
+def test_value_only_batches_keep_lag_state_and_committed_charges(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P4 with P5: a value-only batch is a commit; a refresh keeps its values.
+
+    A value-only batch must store no Jacobian and leave the last Jacobians
+    alone, so the next permitted stamp still lags. A device whose lag is
+    refused is refreshed in a batch of different composition; it must keep
+    the committed values at that bias, or the step would stamp charges that
+    differ from the committed history in float32.
+    """
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    devices = _batch_members(family, checkpoint, True, True)
+    for device in devices:
+        device.get_terminal_stamp(BATCH_VOLTAGES)
+    anchors = [device._last_jacobian_key for device in devices]
+    moved = {**BATCH_VOLTAGES, "d0": 0.205, "d1": 0.30, "d2": 0.30}
+    assert prefetch_batched(
+        [(device, moved) for device in devices], jacobian=False) == 1
+    committed = []
+    for device, anchor in zip(devices, anchors):
+        currents, current_jacobian, charges, charge_jacobian = (
+            device._eval_cache)
+        assert current_jacobian is None and charge_jacobian is None
+        assert device._last_jacobian_key == anchor
+        committed.append((currents.copy(), charges.copy()))
+        device.get_charges(moved)  # the commit reads the cached values
+        device.permit_lagged_jacobian(True)
+    assert prefetch_batched([(device, moved) for device in devices]) == 1
+    lagged = devices[0].get_terminal_stamp(moved)
+    assert devices[0]._jacobian_lagged
+    np.testing.assert_array_equal(lagged[0], committed[0][0])
+    for device, (currents, charges) in zip(devices[1:], committed[1:]):
+        stamped_currents, _ = device.get_terminal_stamp(moved)
+        stamped_charges, _ = device.get_charge_stamp(moved)
+        assert not device._jacobian_lagged
+        np.testing.assert_array_equal(stamped_currents, currents)
+        np.testing.assert_array_equal(stamped_charges, charges)
+        assert device._last_jacobian_key == device._cache_key(moved)
 
 
 def test_full_terminal_families_reject_outside_certified_support(
