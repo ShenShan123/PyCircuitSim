@@ -5,8 +5,8 @@ L-gap warning decision and the high-gain convergence track. The release stays
 **V7.7.7**. The [attribution report](../accuracy/2026-12-04-amplifier-ac-attribution.md)
 owns the diagnosis; earlier arms are in the
 [accuracy plan](2026-10-01-nn-accuracy-improvement.md#what-has-been-tried).
-V7.7.9 purged this plan's run artifacts, the C seed checkpoints and the
-frozen pilot data; a successor regenerates them
+This plan's run artifacts, the C seed checkpoints and the frozen pilot
+data are still on disk; the V7.7.9 purge that would delete them is pending
 ([changelog](../CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)).
 
 ## Goal

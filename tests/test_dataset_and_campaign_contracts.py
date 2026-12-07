@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -577,6 +578,36 @@ def test_campaign_manifest_records_numerics_knobs(
     monkeypatch.setenv("PYCIRCUITSIM_NN_BATCHED_VJP", "1")
     assert manifest_module.runtime_knobs() == {
         "PYCIRCUITSIM_NN_AR_CACHE": "1", "PYCIRCUITSIM_NN_BATCHED_VJP": "1"}
+
+
+#: Runtime environment reads that cannot change a converged answer, so they
+#: stay out of the manifest digest. Checkpoint pins are bound by the
+#: manifest's checkpoint hashes; the others only raise or print.
+_NON_NUMERICS_KNOBS = {
+    "PYCIRCUITSIM_NN_CHECKPOINT_OVERRIDE",
+    "PYCIRCUITSIM_NN_STRICT_TECH_CODE",
+    "PYCIRCUITSIM_NR_TRACE",
+    "PYCIRCUITSIM_REFINE_TRACE",
+}
+
+
+def test_every_runtime_knob_is_recorded_or_declared_inert() -> None:
+    """A new solver or NN knob cannot be left out of the manifest silently.
+
+    V7.7.9 shipped ``PYCIRCUITSIM_NN_LAGGED_JACOBIAN`` without adding it to
+    ``NUMERICS_KNOBS``, so a lagged-Jacobian arm would have shared the
+    scored digest. Every ``PYCIRCUITSIM_*`` name the runtime reads must be
+    recorded or explicitly declared inert above.
+    """
+    sources = [*(PROJECT_ROOT / "pycircuitsim").rglob("*.py"),
+               *(PROJECT_ROOT / "external_compact_models" / "neural_network"
+                 / "models").rglob("*.py")]
+    read = {name for path in sources
+            for name in re.findall(r"[\"'](PYCIRCUITSIM_[A-Z0-9_]+)[\"']",
+                                   path.read_text())}
+    assert "PYCIRCUITSIM_NN_AR_CACHE" in read  # the scan sees the NN models
+    unrecorded = read - set(manifest_module.NUMERICS_KNOBS) - _NON_NUMERICS_KNOBS
+    assert not unrecorded, f"record these in NUMERICS_KNOBS: {sorted(unrecorded)}"
 
 
 def test_dataset_generator_marks_untracked_templates_dirty(

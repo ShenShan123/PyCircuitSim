@@ -49,6 +49,14 @@ BATCHED_VJP_ENV = "PYCIRCUITSIM_NN_BATCHED_VJP"
 #: iteration reuses the device's last computed Jacobian. It changes the
 #: Newton path, so it stays off until a full re-gate.
 LAGGED_JACOBIAN_ENV = "PYCIRCUITSIM_NN_LAGGED_JACOBIAN"
+#: Largest factor by which a lagged companion may differ from the true one.
+#: ``lagged_prediction_holds`` scales its tolerance by the stamped (stale)
+#: companion, so an unbounded stale Jacobian could widen its own acceptance
+#: window. Subthreshold conductance is the steepest case, ``exp(dV/(n*Vt))``
+#: with ``n >= 1``, so a drift of at most ``ln(factor)*kT/q`` in every
+#: source-relative input keeps the companion within this factor.
+LAG_COMPANION_FACTOR = 2.0
+_BOLTZMANN_OVER_Q = 8.617333262e-5  # V/K
 #: (terminal index in ``nodes``, source-relative input index) per voltage pair.
 _VOLTAGE_INPUTS = ((0, 0), (1, 1), (3, 3))
 #: Input columns of (Vds, Vgs, Vbs): the Jacobian columns the solver needs.
@@ -269,6 +277,8 @@ class _FullTerminalNNBase(Component):
         self._jacobian_lagged = False
         self._last_jacobians: Optional[
             Tuple[np.ndarray, Optional[np.ndarray]]] = None
+        # Node voltages (cache-key order) the last Jacobians were computed at.
+        self._last_jacobian_key: Optional[Tuple[float, ...]] = None
         self._lagged_stamp: Optional[Tuple[np.ndarray, ...]] = None
 
     def _forward_model(self, x: torch.Tensor) -> torch.Tensor:
@@ -440,7 +450,8 @@ class _FullTerminalNNBase(Component):
                 return cached
             if not jacobian:
                 return cached
-            if self._lag_permitted and self._last_jacobians is not None:
+            if (self._lag_permitted and self._last_jacobians is not None
+                    and self._lag_drift_ok(key)):
                 current_jacobian, charge_jacobian = self._last_jacobians
                 if not self._caps_required or charge_jacobian is not None:
                     if not self._caps_required:
@@ -524,7 +535,27 @@ class _FullTerminalNNBase(Component):
             currents, current_jacobian, charges, charge_jacobian)
         if self._lag_jacobian:
             self._last_jacobians = (current_jacobian, charge_jacobian)
+            self._last_jacobian_key = key
         return self._eval_cache
+
+    def _lag_drift_ok(self, key: Tuple[float, ...]) -> bool:
+        """Whether the last Jacobian is close enough to ``key`` to lag.
+
+        Every source-relative input (Vds, Vgs, Vbs) must lie within
+        ``ln(LAG_COMPANION_FACTOR) * kT/q`` of the bias the Jacobian was
+        computed at, measured from that bias rather than step by step, so a
+        chain of accepted lagged steps cannot walk the Jacobian arbitrarily
+        far from where it was computed.
+        """
+        anchor = self._last_jacobian_key
+        if anchor is None:
+            return False
+        bound = (math.log(LAG_COMPANION_FACTOR) * _BOLTZMANN_OVER_Q
+                 * self.temperature)
+        return all(
+            abs((key[terminal] - key[2]) - (anchor[terminal] - anchor[2]))
+            <= bound
+            for terminal, _ in _VOLTAGE_INPUTS)
 
     def permit_lagged_jacobian(self, permitted: bool) -> None:
         """Allow (or end) one lagged-Jacobian stamp; transient solver only.
@@ -532,7 +563,9 @@ class _FullTerminalNNBase(Component):
         While permitted, a Jacobian request at a bias whose cache holds
         values only (the previous step's commit) is answered with those
         exact values and the device's last computed Jacobians, and
-        ``_jacobian_lagged`` is set. The solver never accepts such an
+        ``_jacobian_lagged`` is set, provided that bias lies within the
+        drift bound of the one those Jacobians were computed at
+        (``_lag_drift_ok``); otherwise the device evaluates afresh. The solver never accepts such an
         iteration unless ``lagged_prediction_holds`` passes. Ending the
         permission strips the lagged Jacobians from the cache, so no later
         consumer can read them.
@@ -688,6 +721,7 @@ class _FullTerminalNNBase(Component):
         self._cache_voltages = None
         self._eval_cache = None
         self._last_jacobians = None
+        self._last_jacobian_key = None
         self._lagged_stamp = None
         self._jacobian_lagged = False
 

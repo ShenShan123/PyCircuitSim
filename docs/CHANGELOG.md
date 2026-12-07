@@ -47,9 +47,24 @@ measurements.
     linearization predicts the device's currents and charge companion at
     the candidate solution. The tolerance is the current a
     voltage-test-sized perturbation drives.
-  - **Measured.** TSMC5 small transients ran 1.7–4.1× faster on DirectNet
-    and 3.3× on the BSIM-AR inverter, within 8.5 µV of the stock march.
-    P2+P3+P5 together took the BSIM-AR inverter cell from 473 to 72 s.
+  - **Drift bound (post-commit review).** 7231291 let a chain of accepted
+    lagged steps reuse one Jacobian indefinitely, while the acceptance
+    tolerance scales with that stale companion. A lagged Jacobian is now
+    refused once any source-relative input has drifted more than
+    `ln 2·kT/q` from the bias it was computed at. It engaged in none of the
+    measured cells: counts and traces are unchanged.
+  - **Measured** (TSMC5 small, every cell run):
+    - DirectNet, 10 transients: 1.7–3.9×.
+    - BSIM-AR: inverter 2.8×; NAND, NOR, SRAM write and unity buffer
+      1.5–1.8×.
+    - **BSIM-AR SRAM hold: 0.87×, slower.** Its output jitter makes the
+      prediction test fail in quiescent steps. 7231291 reported only the
+      BSIM-AR inverter.
+    - Worst trace deviation: NOR `v(pint)`, 8.5 µV (DirectNet) and 27 µV
+      (BSIM-AR). The batched VJP alone moves that node by 6.8 and 26 µV, so
+      this is Newton-path noise on a node held by two off devices. Every
+      other node stays within 0.23 µV.
+    - P2+P3+P5 together took the BSIM-AR inverter cell from 473 to 72 s.
   - Gate: `tests/perf/verify_lagged_jacobian.py`.
 - **Dead end.** An ABSTOL-only prediction test for P5 rejected 36% of checks
   in quiescent steps, and DirectNet kept 3.7× more backward passes. The
@@ -60,31 +75,27 @@ measurements.
   - Both new gates are in the campaign inventory.
   - Campaign manifests now record `PYCIRCUITSIM_NN_AR_CACHE`. They did not
     before, so an AR-cache arm would have shared the scored digest.
+  - **Correction.** 7231291 added the batched-VJP knob to the manifest but
+    not the lagged-Jacobian knob, so a P5 arm would have shared the scored
+    digest. Both are recorded now, and a collected test fails when the
+    runtime reads a `PYCIRCUITSIM_*` knob that is neither recorded nor
+    declared inert.
 - **Not done.**
   - The P2+P3 (and P5) re-gate arm against a same-commit control is
     deferred (user).
   - P4 and P6 are not started.
-- **Purge (user-approved).** These gitignored `results/` directories were
-  deleted:
-  - `nn_accuracy_next_cycle`, `nn_accuracy_retry_20261005` and
-    `nn_accuracy_20261001`, including the C seed checkpoints and the
-    frozen pilot data;
-  - `encoder_decoder_20261010`, removed together with its worktree;
-  - `amplifier_gds_20261204` and `ac_triage_20261204`;
-  - the `nn_accuracy_kcl_*`, `nn_accuracy_source_basis` and
-    `nn_accuracy_20261003*` screens;
-  - the plan and research reviews, `merge_backup_20261205`,
-    `recipe_bench`, `v771_r2_training` and `v778_work/tmp`.
+- **Purge, pending.** The user approved deleting the stale experiment
+  artifacts ("everything stale"), but the deletion did not run; 7231291
+  described it as done. Open before it runs:
+  - the paper draft's claim audits cite raw files under
+    `nn_accuracy_20261001`, `nn_accuracy_next_cycle` and
+    `nn_accuracy_kcl_closure`;
+  - `experiment/encoder-decoder-transformer` and three local `codex/*`
+    branches are unmerged and have no `archive/*` tag yet;
+  - the recorded list added `recipe_bench` and the empty
+    `v771_r2_training`, which the approved option did not name.
 
-  Also removed: the `PyCircuitSim-retry` worktree, the merged
-  `retry/earlier-families` branch and the stale local `codex/*` and
-  `release/*` branches. The unmerged ones are kept as local `archive/*`
-  tags.
-
-  Reports that cite these paths keep their numbers, but their raw
-  artifacts are gone. The README pilot commands now use placeholder paths.
-  Kept: the current bundles and data, the V7.7.6 evidence and its
-  worktree, `v771_campaign`, `v778_work`, `v779_work` and `paper/`.
+  The README pilot commands already use placeholder paths.
 
 ### V7.7.8 — trimmed evaluation inventory and tutorial scripts
 

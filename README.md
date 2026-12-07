@@ -9,7 +9,7 @@ Current release: **V7.7.9**.
 V7.7.9 has three parts, from the [speed plan](docs/plans/2026-12-05-nn-inference-speed.md):
 - **Faster NN evaluation, on by default.** The default NN evaluation is faster and bit-identical to V7.7.8.
 - **Two opt-in speed knobs, off by default.** A batched Jacobian (`PYCIRCUITSIM_NN_BATCHED_VJP=1`) and a lagged transient Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`). Each needs a full accuracy re-gate before it can be enabled.
-- **Purge.** Stale experiment checkpoints and artifacts were deleted.
+- **Purge, pending.** The planned deletion of stale experiment artifacts has not run yet.
 
 The [changelog](docs/CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)
 records the evidence. Published NN scores still belong to the V7.7.6

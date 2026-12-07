@@ -61,7 +61,9 @@ STEMS = ["tsmc5_dnf_small_nmos", "tsmc5_dnf_xl_pmos",
 TRANSIENTS = ["inverter_energy:switching", "nand2:transient",
               "sram6t_modes:write"]
 #: 10 uV: well inside the solver's own voltage tolerance at these rails
-#: (VNTOL + RELTOL*0.65 V = 65 uV); V7.7.9 measured at most 3e-8 V.
+#: (VNTOL + RELTOL*0.65 V = 65 uV); V7.7.9 measured at most 9.1e-8 V on
+#: these cells. Not gated: nor2 v(pint), a node held only by two off PMOS,
+#: moves 8.5 uV, and the batched VJP alone moves it 6.8 uV.
 VTOL = 1e-5
 Result = Tuple[str, bool, str]
 

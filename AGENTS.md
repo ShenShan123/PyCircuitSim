@@ -159,9 +159,11 @@ limiter is on.
 - The opt-in lagged Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`) may stamp
   only the first Newton iteration of a step. That iteration is accepted only
   when `lagged_prediction_holds` passes for every lagged device; the
-  residual gate cannot see a stale Jacobian. Value-only evaluation must use
-  the same grad-enabled forward as the stamp path, so committed charges stay
-  byte-identical.
+  residual gate cannot see a stale Jacobian. That test scales its tolerance
+  by the stamped companion, so a lagged Jacobian is refused once any
+  source-relative input has drifted more than `ln 2·kT/q` from the bias it
+  was computed at. Value-only evaluation must use the same grad-enabled
+  forward as the stamp path, so committed charges stay byte-identical.
 
 ### AC
 

@@ -1,8 +1,10 @@
 # Faster NN compact-model inference
 
 Status: **P1, P2 and P5 implemented in V7.7.9 (2026-12-06).** P1 ships
-enabled; P2, P3 and P5 are opt-in. The re-gate arm is deferred (user,
-2026-12-06); P4 and P6 are not started. No accuracy claim. Under the
+enabled; P2, P3 and P5 are opt-in. A post-commit review added a P5 drift
+bound, fixed the manifest and completed the BSIM-AR P5 measurements. The
+re-gate arm is deferred (user, 2026-12-06); P4 and P6 are not started. No
+accuracy claim. Under the
 AGENTS.md performance rules, any lever that changes float32 summation order
 is **perturbing**: it ships disabled and is enabled only after a full
 accuracy re-gate. A bit-identical lever may ship after its focused gates
@@ -57,25 +59,52 @@ reliable than absolute times.
   - **Why that tolerance.** A fixed ABSTOL-only test failed 36% of checks
     in quiescent steps. On the DirectNet inverter it kept 16,788 backward
     passes; the voltage-equivalent form keeps 4,524.
+  - **Drift bound (post-commit review).** As committed in 7231291, the last
+    Jacobian carried no bias. A chain of accepted lagged steps could reuse
+    it indefinitely, and the test above scales its tolerance by that same
+    stale companion. A lagged Jacobian is now refused once any
+    source-relative input has drifted more than `ln 2·kT/q` (17.9 mV at
+    300 K) from the bias it was computed at. Subthreshold conductance is
+    the steepest case, so the stamped companion stays within 2× of the true
+    one. The bound never engaged in the cells below: every evaluation count
+    and trace is identical to the unbounded variant.
 
-  Lagged off versus on, TSMC5 small, in one process each
-  (`results/v779_work/lag/`):
+  Lagged off versus on, TSMC5 small, one process per cell
+  (`results/v779_work/p5fix/`, with the bound; `lag/` holds the unbounded
+  runs):
 
   | Cells | Wall | Full evaluations | Max \|ΔV\| |
   |---|---:|---:|---:|
-  | DirectNet: 10 transients (inverter, NAND/NOR, six SRAM modes, unity buffer) | 1.7–4.1× | 0.02–0.48× | 8.5 µV |
-  | BSIM-AR: `inverter_energy` switching | 3.3× (473 → 143 s) | 0.21× | 27 nV |
-  | BSIM-AR with P2+P3 in both arms: inverter, NAND | 2.0×, 1.6× | 0.26×, 0.40× | 0.15 µV |
+  | DirectNet: 10 transients (inverter, NAND/NOR, six SRAM modes, unity buffer) | 1.7–3.9× | 0.02–0.48× | 8.5 µV (NOR `v(pint)`); others ≤ 0.1 µV |
+  | BSIM-AR: inverter | 2.8× | 0.21× | 27 nV |
+  | BSIM-AR: NAND, NOR, SRAM write, unity buffer | 1.8×, 1.7×, 1.5×, 1.8× | 0.40–0.49× | 27 µV (NOR `v(pint)`); others ≤ 0.23 µV |
+  | BSIM-AR: SRAM hold (state 0) | **0.87×, slower** | 0.86× | 53 nV |
+  | BSIM-AR, P2+P3 in both arms: inverter, NAND | 2.0×, 1.6× | 0.26×, 0.40× | 0.15 µV |
 
   - Every pair ran on the same time grid.
   - Three DirectNet cells (`ota_5t_buffer`, `multistage_buffer_12t`,
     `ldo_regulator`) end in the same ERROR in both arms.
+  - **NOR `v(pint)`.** The node is held only by two off PMOS devices. The
+    batched VJP (P2) alone, which changes nothing but Jacobian rounding,
+    moves it by 6.8 µV (DirectNet) and 26 µV (BSIM-AR). Any change of
+    Newton path moves this node by that much, inside the solver's 70 µV
+    voltage tolerance there. The 27 µV exceeds the gate's 10 µV `VTOL`,
+    which NOR does not use.
+  - **BSIM-AR quiescent cells do not pay.** BSIM-AR outputs jitter by
+    about 2,000 float32 ulps between nearby biases, so in a hold the
+    prediction test often fails on model noise. Each failure then pays for
+    a value forward and a full evaluation. A noise-floor term in the
+    tolerance would loosen an acceptance test to buy speed, and only the
+    deferred re-gate could validate it, so none was added.
   - **Combined.** P2+P3 take the BSIM-AR inverter cell from 473 to 144 s,
-    and P5 then takes it to 72 s. That is 6.6× in total; the plan's P2+P3
-    estimate was about 3×.
+    and P5 then takes it to 72 s (unbounded runs, same host). That is 6.6×
+    in total; the plan's P2+P3 estimate was about 3×.
 - **Manifest.** Campaign manifests did not record
   `PYCIRCUITSIM_NN_AR_CACHE`, so an AR-cache arm would have shared the
-  scored digest. It is now recorded, together with the two new knobs.
+  scored digest. 7231291 recorded it and the batched VJP but missed
+  `PYCIRCUITSIM_NN_LAGGED_JACOBIAN`; that knob is recorded now too. A
+  collected test fails when the runtime reads a `PYCIRCUITSIM_*` knob that
+  is neither recorded nor declared inert.
 
 ## Why
 
@@ -353,3 +382,6 @@ V7.7.9 gates and measurements are in `results/v779_work/gates/`:
   `baseline_src` worktree at V7.7.8.
 - `bench_eval.py`: interleaved eval timing.
 - `measure_lag.py`: P5 off/on marches.
+- `measure_lag_root.py` and `measure_knob.py`: the same marches from a
+  frozen worktree (`p5fix_src`), toggling any knob; P5 with the drift bound
+  in `p5fix/`, the P2 path-noise comparator in `p2path/`.

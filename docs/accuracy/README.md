@@ -27,8 +27,9 @@ records the last revision that holds them.
 
 ## Experimental screens
 
-V7.7.9 purged the raw `results/` artifacts of every screen below; the reports
-keep their numbers ([changelog](../CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)).
+The raw `results/` artifacts of these screens are still on disk; the V7.7.9
+purge is pending
+([changelog](../CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)).
 
 - [Band gds loss calibration](2026-12-05-band-gds-calibration.md): G
   rejected; it fixes band gds about 10× but degrades band Id and gm at every λ.

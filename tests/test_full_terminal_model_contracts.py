@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -433,7 +434,8 @@ def test_lagged_jacobian_serves_one_permitted_stamp_then_is_withdrawn(
     assert device._jacobian_lagged is False
 
     # Permitted: exact values at the new bias, the last computed Jacobian.
-    later = {**VOLTAGES, "d": 0.1}
+    # 10 mV is inside the drift bound (17.9 mV at 300.15 K).
+    later = {**VOLTAGES, "d": 0.19}
     device.get_charges(later)
     device.permit_lagged_jacobian(True)
     currents, jacobian = device.get_terminal_stamp(later)
@@ -467,7 +469,7 @@ def test_lagged_prediction_check_rejects_a_wrong_linearization(
     monkeypatch.setenv(LAGGED_ENV, "1")
     device = _lagged_device(family, checkpoint)
     _bind_linear(device, family)
-    device.get_terminal_stamp({**VOLTAGES, "d": 0.4})
+    device.get_terminal_stamp({**VOLTAGES, "d": 0.21})
     device.get_charges(VOLTAGES)
     device.permit_lagged_jacobian(True)
     device.get_terminal_stamp(VOLTAGES)
@@ -483,6 +485,50 @@ def test_lagged_prediction_check_rejects_a_wrong_linearization(
             candidate, coefficient, 1e-4, 1e-7, 1e-12)
         stamp[index] = 0.5 * stamp[index]
         device._lagged_stamp = tuple(stamp)
+
+
+def test_lagged_jacobian_is_refreshed_once_the_bias_drifts_past_the_bound(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A chain of accepted lagged steps cannot reuse one Jacobian forever.
+
+    The acceptance tolerance scales with the stamped companion, so a stale
+    Jacobian from a different operating region (an on device now off) would
+    widen its own window. Walking the drain in 5 mV commits, each permitted
+    stamp lags only while the drift from the Jacobian's own bias stays
+    within ``ln(2)*kT/q``; the first commit past it is evaluated afresh and
+    becomes the new anchor. A common-mode shift is not drift.
+    """
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    device = _lagged_device(family, checkpoint)
+    fresh = _lagged_device(family, checkpoint)
+    _bind_curved(device, family)
+    _bind_curved(fresh, family)
+    bound = math.log(2.0) * 8.617333262e-5 * device.temperature
+    assert 0.0175 < bound < 0.0185
+
+    def commit_then_stamp(voltages: dict[str, float]) -> bool:
+        device.get_charges(voltages)
+        device.permit_lagged_jacobian(True)
+        _, jacobian = device.get_terminal_stamp(voltages)
+        lagged = device._jacobian_lagged
+        if not lagged:
+            np.testing.assert_array_equal(
+                jacobian, fresh.get_terminal_stamp(voltages)[1])
+        device.permit_lagged_jacobian(False)
+        return lagged
+
+    device.get_terminal_stamp(VOLTAGES)
+    walk = [commit_then_stamp({**VOLTAGES, "d": VOLTAGES["d"] - 0.005 * k})
+            for k in range(1, 9)]
+    # 5, 10, 15 mV lag; 20 mV refreshes; then 5, 10, 15 mV from the new
+    # anchor lag again and 20 mV refreshes again.
+    assert walk == [True, True, True, False, True, True, True, False]
+    shifted = {node: value + 0.1 for node, value in VOLTAGES.items()}
+    device.get_terminal_stamp(VOLTAGES)
+    assert commit_then_stamp(shifted)
 
 
 def test_full_terminal_families_reject_outside_certified_support(
