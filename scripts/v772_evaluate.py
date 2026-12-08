@@ -120,6 +120,8 @@ def inventory() -> list[dict[str, Any]]:
         role="optimization-diagnostic")
     add("batched_devices", 1, ["tests/perf/verify_batched_devices.py"],
         role="optimization-diagnostic")
+    add("device_bypass", 1, ["tests/perf/verify_device_bypass.py"],
+        role="optimization-diagnostic")
     for tag in ("dnf", "tff"):
         for size in CLEAN_VARIANTS:
             for tech in TECHS:

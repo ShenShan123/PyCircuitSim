@@ -87,6 +87,36 @@ measurements.
   - Gate: `tests/perf/verify_batched_devices.py` (22/22).
   - The user had kept P4 out of the first V7.7.9 scope ("P5 only"); it was
     added when asked to continue the plan.
+- **P5 device bypass, opt-in** (`PYCIRCUITSIM_NN_DEVICE_BYPASS=1`,
+  2026-12-08). P5's second technique, added when asked again to continue
+  the plan. Transient only; ignored while the NN limiter is on.
+  - **Mechanism.** SPICE device bypass against the device's last full
+    forward evaluation (the anchor). Inside the voltage window
+    (`RELTOL·max + VNTOL` on every source-relative input) and SPICE's
+    current test, the device answers with the anchor's tangent plane, with
+    no forward pass. Stamped, that answer is the companion linearized about
+    the anchor.
+  - **Scope.** `TransientSolver.solve` grants it for one march, commit
+    included, and withdraws it on exit or failure, dropping every bypass
+    answer. Bypass answers never move the anchor, never replace cached
+    values and never answer the P5 acceptance read. The pseudo-transient
+    DC fallback does not grant it.
+  - **Outside a transient: byte-identical.** 256 `_eval` arrays, flag off
+    and on; 17 DirectNet catalog archives with the flag off. With the flag
+    on, every DC, OP and AC archive is unchanged.
+  - **Measured** (TSMC5 small, off versus on):
+    - BSIM-AR: SRAM hold 11× (667 → 60 s), SRAM write 4.9×, inverter
+      4.0×, NAND, NOR and unity buffer 2.2–2.4×, ring 1.5×.
+    - DirectNet: SRAM 3.8–4.4×, inverter 2.3×, NAND, NOR and unity buffer
+      1.8–2.0×, ring 1.3×.
+    - Forward calls fall to 0.09–0.72×. Every node stays within 0.15 µV
+      except the ring output (1.35 and 2.5 µV, full-swing) and NOR
+      `v(pint)` (5.0 and 19 µV), which the batched VJP alone moves
+      further.
+    - With P5 in both arms, the BSIM-AR SRAM hold that P5 alone slowed
+      runs 13× faster (793 → 60 s). DirectNet gains only 1.0–1.3×: its
+      P5 acceptance read evaluates the model every step.
+  - Gate: `tests/perf/verify_device_bypass.py` (19/19).
 - **Dead end.** An ABSTOL-only prediction test for P5 rejected 36% of checks
   in quiescent steps, and DirectNet kept 3.7× more backward passes. The
   tolerance has to scale with the stamped companion conductance.
@@ -94,8 +124,12 @@ measurements.
   - The P2, P4 and P5 knobs are in the latch-basin march, run through the
     shipped `_eval` (`TanhSurfaceDevice`), plus P4 with P5 together. The
     P4 arm asserts that a two-row batch really ran.
-  - The three new gates are in the campaign inventory and P4's knob is in
-    the manifest.
+  - Device bypass is in the latch march alone, with P5, with P4 and with
+    both, and each bypass arm asserts that bypass really answered. A
+    collected test holds the march-wide grant, its withdrawal on failure,
+    and its absence from the DC fallback.
+  - The four new gates are in the campaign inventory, and the P4 and
+    bypass knobs are in the manifest.
   - Campaign manifests now record `PYCIRCUITSIM_NN_AR_CACHE`. They did not
     before, so an AR-cache arm would have shared the scored digest.
   - **Correction.** 7231291 added the batched-VJP knob to the manifest but

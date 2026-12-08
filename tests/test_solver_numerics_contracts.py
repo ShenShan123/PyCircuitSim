@@ -751,22 +751,32 @@ class TanhSurfaceDevice(NMOS_DNF):
     of the (identity-normalized) input, so values and Jacobians come from
     the real forward and autograd path. ``ClosedFormDevice`` overrides
     ``_eval`` and so can never exercise a knob that lives inside it, such as
-    the V7.7.9 batched VJP, lagged Jacobian or batched devices.
-    ``batch_rows`` counts forward passes by batch size, so a march can show
-    that the batched path really ran.
+    the V7.7.9 batched VJP, lagged Jacobian, batched devices or device
+    bypass. ``batch_rows`` counts forward passes by batch size and
+    ``bypass_answers`` counts bypass answers, so a march can show that the
+    batched or bypass path really ran.
     """
 
     _artifact_loader = staticmethod(ClosedFormDevice._artifact_loader)
     batch_rows: Dict[int, int] = {}
+    bypass_answers = 0
 
     def __init__(self, name: str, nodes: List[str], *, batched_vjp: bool = False,
                  lagged_jacobian: bool = False,
-                 batch_devices: bool = False) -> None:
+                 batch_devices: bool = False,
+                 device_bypass: bool = False) -> None:
         super().__init__(name, nodes, "/synthetic/tanh_surface_best.pt",
                          L=16e-9, NFIN=2.0, tech_code=0)
         self._batched_vjp = batched_vjp
         self._lag_jacobian = lagged_jacobian
         self._batch_devices = batch_devices
+        self._bypass = device_bypass
+
+    def _bypass_answer(self, key: Tuple[float, ...]) -> Optional[tuple]:
+        answer = super()._bypass_answer(key)
+        if answer is not None:
+            TanhSurfaceDevice.bypass_answers += 1
+        return answer
 
     def _forward_model(self, x: torch.Tensor,
                        tech_codes: Optional[torch.Tensor] = None) -> torch.Tensor:
@@ -791,10 +801,12 @@ def _latch(
     Stable states are ``V_mid +/- R*I0*tanh(3.5)``; the symmetric point is
     the unstable saddle.  ``support`` certifies the devices only inside that
     box; ``nn_nr_limit`` turns the V7.7.6 NN limiter on.  ``nn_surface``
-    ("sequential", "batched", "lagged", "devices" or "lagged_devices")
+    ("sequential", "batched", "lagged", "devices", "lagged_devices",
+    "bypass", "lagged_bypass", "bypass_devices" or "lagged_bypass_devices")
     evaluates the transconductors through the NN ``_eval`` with that
-    Jacobian path, with both devices batched into one forward pass, or with
-    both the lag and the batch, instead of the closed form.
+    Jacobian path, with both devices batched into one forward pass, with
+    device bypass, or with the named combination, instead of the closed
+    form.
     """
     circuit = Circuit()
     circuit.add_component(VoltageSource("Vmid", ["mid", "0"], _LATCH_MID))
@@ -808,8 +820,15 @@ def _latch(
         else:
             device = TanhSurfaceDevice(
                 name, nodes, batched_vjp=nn_surface == "batched",
-                lagged_jacobian=nn_surface in ("lagged", "lagged_devices"),
-                batch_devices=nn_surface in ("devices", "lagged_devices"))
+                lagged_jacobian=nn_surface in (
+                    "lagged", "lagged_devices", "lagged_bypass",
+                    "lagged_bypass_devices"),
+                batch_devices=nn_surface in (
+                    "devices", "lagged_devices", "bypass_devices",
+                    "lagged_bypass_devices"),
+                device_bypass=nn_surface in (
+                    "bypass", "lagged_bypass", "bypass_devices",
+                    "lagged_bypass_devices"))
         device._nr_limit_enabled = nn_nr_limit
         circuit.add_component(device)
     circuit.add_component(Capacitor("Cq", ["q", "0"], 2e-15))
@@ -865,7 +884,8 @@ def test_nn_limiter_keeps_both_latch_states_when_trial_states_leave_support(
     "perturbation",
     ("reference", "refine_output", "nn_nr_limit", "nn_surface",
      "nn_batched_vjp", "nn_lagged_jacobian", "nn_batched_devices",
-     "nn_lagged_batched_devices"))
+     "nn_lagged_batched_devices", "nn_device_bypass", "nn_lagged_bypass",
+     "nn_bypass_batched_devices", "nn_lagged_bypass_batched_devices"))
 def test_latch_retains_both_stored_states_under_every_opt_in_march(
     state: str, q0: float, qb0: float, perturbation: str,
 ) -> None:
@@ -878,7 +898,10 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     NN ``_eval``; ``nn_batched_vjp`` and ``nn_lagged_jacobian`` add the
     V7.7.9 batched and lagged Jacobians, and ``nn_batched_devices``
     evaluates both transconductors in one batched forward pass;
-    ``nn_lagged_batched_devices`` combines the lag and the batch.
+    ``nn_lagged_batched_devices`` combines the lag and the batch;
+    ``nn_device_bypass`` answers in-window biases from the last full
+    evaluation's tangent plane, alone, with the lag, with the batch and
+    with both.
     Any new opt-in knob that can perturb a basin belongs in this
     parametrization before it is used.
     """
@@ -886,8 +909,14 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     surface = {"nn_surface": "sequential", "nn_batched_vjp": "batched",
                "nn_lagged_jacobian": "lagged",
                "nn_batched_devices": "devices",
-               "nn_lagged_batched_devices": "lagged_devices"}.get(perturbation)
+               "nn_lagged_batched_devices": "lagged_devices",
+               "nn_device_bypass": "bypass",
+               "nn_lagged_bypass": "lagged_bypass",
+               "nn_bypass_batched_devices": "bypass_devices",
+               "nn_lagged_bypass_batched_devices": "lagged_bypass_devices",
+               }.get(perturbation)
     TanhSurfaceDevice.batch_rows.clear()
+    TanhSurfaceDevice.bypass_answers = 0
     solver = TransientSolver(
         _latch(_LATCH_SUPPORT if limited else None, nn_nr_limit=limited,
                nn_surface=surface),
@@ -898,10 +927,59 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     result = solver.solve()
     assert _latch_state(float(result["q"][0]), float(result["qb"][0])) == state
     assert _latch_state(float(result["q"][-1]), float(result["qb"][-1])) == state
-    # The batched march must really batch; every other NN march must not.
+    # The batched march must really batch, and the bypass march really
+    # bypass; every other NN march must do neither.
     batched_passes = TanhSurfaceDevice.batch_rows.get(2, 0)
     if surface is not None:
         assert (batched_passes > 0) == surface.endswith("devices")
+        assert (TanhSurfaceDevice.bypass_answers > 0) == ("bypass" in surface)
+
+
+def test_device_bypass_spans_one_march_and_is_withdrawn_even_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bypass is a transient-march permission, never a standing state.
+
+    The commit must see the same permission as the Newton stamps, so the
+    grant covers the whole march; a failed march must still withdraw it, or
+    a later DC or AC analysis would read tangent-plane surrogates. The
+    pseudo-transient DC fallback never grants it: its settled state seeds a
+    DC solve, which must not depend on a transient-only knob.
+    """
+    from pycircuitsim.simulation import _pseudo_transient_dc
+
+    circuit = _latch(nn_surface="bypass")
+    devices = [c for c in circuit.components
+               if isinstance(c, TanhSurfaceDevice)]
+    granted: List[Optional[Tuple[float, float, float]]] = []
+
+    def failing_march(self: TransientSolver) -> Dict[str, np.ndarray]:
+        granted.extend(device._bypass_tolerances for device in devices)
+        raise RuntimeError("march failed")
+
+    monkeypatch.setattr(TransientSolver, "_march", failing_march)
+    for permitted in (True, False):
+        granted.clear()
+        solver = TransientSolver(
+            circuit, t_stop=1e-11, dt=1e-11,
+            initial_guess={"q": 0.75, "qb": 0.05, "mid": _LATCH_MID},
+            device_bypass=permitted)
+        with pytest.raises(RuntimeError, match="march failed"):
+            solver.solve()
+        tolerances = (solver.reltol, solver.vntol, solver._REFINE_ABSTOL_I)
+        assert granted == [tolerances if permitted else None] * 2
+        assert all(device._bypass_tolerances is None for device in devices)
+
+    built: List[Dict[str, object]] = []
+
+    class Recording(TransientSolver):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            built.append(kwargs)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(solver_module, "TransientSolver", Recording)
+    _pseudo_transient_dc(_loaded_series_circuit(0.0))
+    assert built and all(kw.get("device_bypass") is False for kw in built)
 
 
 # ---------------------------------------------------------------------------

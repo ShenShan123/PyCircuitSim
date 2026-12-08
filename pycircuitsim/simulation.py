@@ -123,6 +123,7 @@ def _pseudo_transient_dc(circuit: Circuit):
             pseudo_transient_steps=max(2, int(0.5 * t_stop / dt)),
             pseudo_transient_cap=pt_cap,
             debug=False,
+            device_bypass=False,
         )
         results = tran.solve()
         # Final committed timestep = settled operating point.

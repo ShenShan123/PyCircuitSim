@@ -1817,7 +1817,8 @@ class TransientSolver:
                  integration_method: str = 'auto',
                  dv_limit: Optional[float] = None,
                  refine_output: bool = False,
-                 refine_max_dt: Optional[float] = None):
+                 refine_max_dt: Optional[float] = None,
+                 device_bypass: bool = True):
         """
         Initialize the Transient Solver.
 
@@ -1869,6 +1870,12 @@ class TransientSolver:
                 NGSPICE TRTOL=7) with depth-1 rollback: a piece whose
                 LTE exceeds tolerance is rejected, device charge/voltage
                 histories restored, and re-marched with a smaller dt.
+            device_bypass: whether this march may grant the opt-in V7.7.9 NN
+                device bypass to devices built with
+                ``PYCIRCUITSIM_NN_DEVICE_BYPASS=1`` (see ``solve``). Without
+                such a device it has no effect. The pseudo-transient DC
+                fallback passes False, so a DC result never depends on a
+                transient-only knob.
 
         Raises:
             ValueError: If dt or t_stop is not positive, or integration_method
@@ -1899,6 +1906,7 @@ class TransientSolver:
         self.dt = dt
         self.initial_guess = initial_guess
         self.debug = debug
+        self.device_bypass = device_bypass
 
         # Transient stamps the MOSFET capacitances every NR iteration, so NN
         # devices must compute their full charge Jacobian. A `.dc` / `.op`
@@ -2842,6 +2850,37 @@ class TransientSolver:
         )
 
     def solve(self) -> Dict[str, np.ndarray]:
+        """Run the transient march; grants the opt-in device bypass (V7.7.9).
+
+        Devices built with ``PYCIRCUITSIM_NN_DEVICE_BYPASS=1`` may answer a
+        bias inside the voltage window of their last full evaluation with
+        its tangent plane, for the whole march: Newton stamps, the
+        oscillation-average residual probe (which therefore tests KCL of
+        the same device representation the iteration stamped) and the
+        commit, so the charge a step commits is the one the next step first
+        stamps at that bias. A failed attempt can move the anchor first; a
+        retry then restamps that bias afresh, which differs from the
+        committed charge only as much as any window-edge handoff. The
+        permission is withdrawn on exit, including on failure, which drops
+        every bypass answer from the evaluation caches. Without such a
+        device, or with ``device_bypass=False``, this is a plain call.
+        """
+        devices = [
+            component for component in self.circuit.components
+            if getattr(component, "_bypass", False)
+        ] if self.device_bypass else []
+        if not devices:
+            return self._march()
+        tolerances = (self.reltol, self.vntol, self._REFINE_ABSTOL_I)
+        for device in devices:
+            device.permit_bypass(tolerances)
+        try:
+            return self._march()
+        finally:
+            for device in devices:
+                device.permit_bypass(None)
+
+    def _march(self) -> Dict[str, np.ndarray]:
         """
         Perform transient analysis from t=0 to t=t_stop.
 

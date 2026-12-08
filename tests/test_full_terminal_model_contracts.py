@@ -701,6 +701,179 @@ def test_value_only_batches_keep_lag_state_and_committed_charges(
         assert device._last_jacobian_key == device._cache_key(moved)
 
 
+BYPASS_ENV = "PYCIRCUITSIM_NN_DEVICE_BYPASS"
+#: The transient solver's (RELTOL, VNTOL, ABSTOL) bypass permission.
+BYPASS_TOLERANCES = (1e-4, 1e-7, 1e-12)
+
+
+def _bypass_device(
+    family: FullTerminalFamily, checkpoint: Path,
+) -> tuple[Any, list[int]]:
+    """A bypass device on curved surfaces, with a forward-pass counter."""
+    device = _lagged_device(family, checkpoint)
+    assert device._bypass
+    _bind_curved(device, family)
+    forward, calls = device._forward_model, []
+
+    def counted(x: torch.Tensor, *args: Any) -> torch.Tensor:
+        calls.append(int(x.shape[0]))
+        return forward(x, *args)
+
+    device._forward_model = counted
+    return device, calls
+
+
+def test_device_bypass_is_off_by_default_and_never_joins_the_limiter(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Opt-in (it replaces model values), and off under the NN limiter.
+
+    The limiter evaluates a clamped bias the window test does not know.
+    """
+    monkeypatch.delenv(BYPASS_ENV, raising=False)
+    monkeypatch.delenv("PYCIRCUITSIM_NN_NR_LIMIT", raising=False)
+    assert _lagged_device(family, checkpoint)._bypass is False
+    monkeypatch.setenv(BYPASS_ENV, "1")
+    assert _lagged_device(family, checkpoint)._bypass is True
+    monkeypatch.setenv("PYCIRCUITSIM_NN_NR_LIMIT", "1")
+    assert _lagged_device(family, checkpoint)._bypass is False
+
+
+def test_bypass_answers_inside_the_window_with_the_anchor_tangent_plane(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In the window: no forward, exactly ``i0 + G0 dV``; outside: the model.
+
+    Stamped at the new bias, that answer is the companion linearized about
+    the anchor, so committed and stamped values agree. A drift measured
+    step by step instead of from the anchor could walk the tangent plane
+    anywhere, and a missing permission would leak bypass into DC or AC.
+    """
+    monkeypatch.setenv(BYPASS_ENV, "1")
+    device, calls = _bypass_device(family, checkpoint)
+    fresh = _lagged_device(family, checkpoint)
+    _bind_curved(fresh, family)
+    anchor = device._eval(VOLTAGES)
+    inside = {**VOLTAGES, "d": VOLTAGES["d"] + 1e-5}  # Vds window 15.1 uV
+
+    # Unpermitted, an in-window bias is a forward pass.
+    device._eval(inside)
+    assert len(calls) == 2
+    device._eval(VOLTAGES)  # re-anchor
+    device.permit_bypass(BYPASS_TOLERANCES)
+    got = device._eval(inside)
+    assert len(calls) == 3 and device._bypass_key is not None
+    delta = np.asarray(device._cache_key(inside)) - np.asarray(
+        device._cache_key(VOLTAGES))
+    np.testing.assert_array_equal(got[0], anchor[0] + anchor[1] @ delta)
+    np.testing.assert_array_equal(got[2], anchor[2] + anchor[3] @ delta)
+    assert got[1] is device._bypass_anchor[2]
+    assert got[3] is device._bypass_anchor[4]
+    assert not np.array_equal(got[1], fresh._eval(inside)[1])
+
+    # A second in-window step is measured from the anchor, not from the
+    # last answer: 10 + 10 uV leaves the 15.1 uV window and is evaluated.
+    further = {**VOLTAGES, "d": VOLTAGES["d"] + 2e-5}
+    got = device._eval(further)
+    assert len(calls) == 4 and device._bypass_key is None
+    for index in range(4):
+        np.testing.assert_array_equal(got[index], fresh._eval(further)[index])
+    assert device._bypass_anchor[0] == device._cache_key(further)
+
+
+def test_bypass_refuses_a_large_predicted_current_change(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SPICE's current test: in the voltage window is not enough.
+
+    A device whose current is near zero while its conductance is not would
+    change by more than ``reltol*|i| + abstol``; it must be evaluated.
+    """
+    monkeypatch.setenv(BYPASS_ENV, "1")
+    device, calls = _bypass_device(family, checkpoint)
+    device._eval(VOLTAGES)
+    device.permit_bypass(BYPASS_TOLERANCES)
+    inside = {**VOLTAGES, "d": VOLTAGES["d"] + 1e-5}
+    key = device._cache_key(inside)
+    assert device._bypass_answer(key) is not None
+    anchor = list(device._bypass_anchor)
+    anchor[1] = np.zeros_like(anchor[1])
+    device._bypass_anchor = tuple(anchor)
+    assert device._bypass_answer(key) is None
+    device._eval(inside)
+    assert len(calls) == 2
+
+
+def test_bypass_keeps_cached_values_and_is_dropped_when_withdrawn(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A surrogate never replaces model values and never outlives the march.
+
+    Values cached at a bias (a value-only commit) are what the step's
+    charge history holds, so a stamp there must not swap them for a tangent
+    plane. Withdrawing the permission drops a surrogate from the cache:
+    AC reads the Jacobian directly and must see the model.
+    """
+    monkeypatch.setenv(BYPASS_ENV, "1")
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    device, calls = _bypass_device(family, checkpoint)
+    fresh = _lagged_device(family, checkpoint)
+    _bind_curved(fresh, family)
+    device._eval(VOLTAGES)
+    inside = {**VOLTAGES, "d": VOLTAGES["d"] + 1e-5}
+    committed = device._values(inside)  # value-only, before any permission
+    assert committed[1] is None and len(calls) == 2
+    device.permit_bypass(BYPASS_TOLERANCES)
+    stamped = device._eval(inside)
+    assert len(calls) == 3 and device._bypass_key is None
+    np.testing.assert_array_equal(stamped[0], committed[0])
+    np.testing.assert_array_equal(stamped[2], committed[2])
+
+    device._eval(VOLTAGES)
+    other = {**VOLTAGES, "g": VOLTAGES["g"] + 1e-5}
+    surrogate = device._eval(other)
+    assert device._bypass_key == device._cache_key(other)
+    device.permit_bypass(None)
+    assert device._eval_cache is None and device._bypass_key is None
+    model = device._eval(other)
+    assert not np.array_equal(model[1], surrogate[1])
+    np.testing.assert_array_equal(model[1], fresh._eval(other)[1])
+
+
+def test_lagged_prediction_read_reaches_the_network_under_bypass(
+    family: FullTerminalFamily,
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P5 with bypass: the acceptance test reads the model, not a surrogate.
+
+    Answered by bypass, it would compare two linearizations and pass for
+    any stamp; the permission must also survive the read.
+    """
+    monkeypatch.setenv(BYPASS_ENV, "1")
+    monkeypatch.setenv(LAGGED_ENV, "1")
+    device, calls = _bypass_device(family, checkpoint)
+    device._eval({**VOLTAGES, "d": 0.21})
+    device._values(VOLTAGES)
+    device.permit_lagged_jacobian(True)
+    device.permit_bypass(BYPASS_TOLERANCES)
+    device.get_terminal_stamp(VOLTAGES)
+    assert device._jacobian_lagged and len(calls) == 2
+    candidate = {**VOLTAGES, "d": 0.21 + 1e-5}
+    assert device._bypass_answer(device._cache_key(candidate)) is not None
+    device.lagged_prediction_holds(candidate, 2e12, *BYPASS_TOLERANCES)
+    assert len(calls) == 3 and device._bypass_key is None
+    assert device._bypass_tolerances == BYPASS_TOLERANCES
+
+
 def test_full_terminal_families_reject_outside_certified_support(
     family: FullTerminalFamily,
     checkpoint: Path,

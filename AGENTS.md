@@ -164,6 +164,15 @@ limiter is on.
   source-relative input has drifted more than `ln 2·kT/q` from the bias it
   was computed at. Value-only evaluation must use the same grad-enabled
   forward as the stamp path, so committed charges stay byte-identical.
+- The opt-in device bypass (`PYCIRCUITSIM_NN_DEVICE_BYPASS=1`) is a
+  permission `TransientSolver.solve` grants for one march, commit
+  included, and withdraws on exit, failure included; withdrawing drops
+  every bypass answer from the evaluation caches. A device answers a bias
+  inside the SPICE window (voltage and current tests) of its last full
+  forward evaluation, measured from that anchor, with the anchor's tangent
+  plane. A bypass answer never moves the anchor, never replaces values
+  cached at a bias, and never answers the lagged-Jacobian acceptance read.
+  The pseudo-transient DC fallback does not grant it.
 
 ### AC
 
@@ -297,12 +306,12 @@ Classify every optimization before enabling it:
   accuracy re-gate clears it.
 
 Keep CPU, flags-off execution as the scored contract. Autoregressive caching,
-the batched NN Jacobian, the lagged transient Jacobian and batched device
-evaluation are opt-in and each requires its focused numerical-equivalence
-gate under `tests/perf/`. Batched device evaluation fills device caches
-before the unchanged per-device stamps: the solver decides when, the model
-groups by network, and a device that already caches values at its bias
-keeps them. A
+the batched NN Jacobian, the lagged transient Jacobian, batched device
+evaluation and transient device bypass are opt-in and each requires its
+focused numerical-equivalence gate under `tests/perf/`. Batched device
+evaluation fills device caches before the unchanged per-device stamps:
+the solver decides when, the model groups by network, and a device that
+already caches values at its bias keeps them. A
 Jacobian-only change is not Newton-path-only: AC reads the Jacobian directly
 (V7.7.9). Any change that
 can alter a nonlinear solution basin must first pass the latch-basin contract

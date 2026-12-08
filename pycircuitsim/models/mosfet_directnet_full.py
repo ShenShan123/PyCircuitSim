@@ -55,6 +55,12 @@ LAGGED_JACOBIAN_ENV = "PYCIRCUITSIM_NN_LAGGED_JACOBIAN"
 #: row differs from a batch-1 evaluation in float32 rounding, values
 #: included, so it stays off until a full re-gate.
 BATCHED_DEVICES_ENV = "PYCIRCUITSIM_NN_BATCHED_DEVICES"
+#: V7.7.9 opt-in transient device bypass (plan P5, second technique): while
+#: the transient solver permits it, a device whose source-relative inputs
+#: all lie inside the SPICE voltage window of its last full evaluation
+#: answers with that evaluation's tangent plane instead of a forward pass.
+#: It replaces model values, so it stays off until a full re-gate.
+DEVICE_BYPASS_ENV = "PYCIRCUITSIM_NN_DEVICE_BYPASS"
 #: Drift bound for a lagged Jacobian, as a companion factor.
 #: ``lagged_prediction_holds`` scales its tolerance by the stamped (stale)
 #: companion, so an unbounded stale Jacobian could widen its own acceptance
@@ -293,6 +299,20 @@ class _FullTerminalNNBase(Component):
         # Node voltages (cache-key order) the last Jacobians were computed at.
         self._last_jacobian_key: Optional[Tuple[float, ...]] = None
         self._lagged_stamp: Optional[Tuple[np.ndarray, ...]] = None
+        # V7.7.9 device bypass (see permit_bypass); never with the limiter,
+        # whose clamped evaluation bias the window test does not know.
+        self._bypass = (
+            os.environ.get(DEVICE_BYPASS_ENV, "0") == "1"
+            and not self._nr_limit_enabled)
+        # (reltol, vntol, abstol) while the transient solver permits bypass.
+        self._bypass_tolerances: Optional[Tuple[float, float, float]] = None
+        # (key, currents, current Jacobian, charges, charge Jacobian) of the
+        # last full forward evaluation; a bypass answer never replaces it.
+        self._bypass_anchor: Optional[Tuple[
+            Tuple[float, ...], np.ndarray, np.ndarray, np.ndarray,
+            Optional[np.ndarray]]] = None
+        # Cache key of the bypass answer held in the evaluation cache.
+        self._bypass_key: Optional[Tuple[float, ...]] = None
 
     def _forward_model(
         self, x: torch.Tensor, tech_codes: Optional[torch.Tensor] = None,
@@ -467,11 +487,54 @@ class _FullTerminalNNBase(Component):
         """Whether ``_eval`` would answer at ``key`` without a forward pass."""
         cached = self._eval_cache
         if self._cache_voltages != key or cached is None:
-            return False
+            return self._bypass_answer(key) is not None
         if cached[1] is not None and (
                 not self._caps_required or cached[3] is not None):
             return True
         return not jacobian or self._lag_available(key)
+
+    def _bypass_answer(
+        self, key: Tuple[float, ...],
+    ) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+        """The bypass anchor's tangent plane at ``key``, if bypass may answer.
+
+        SPICE device bypass (BSIM ``*ld.c``), against the last full forward
+        evaluation rather than step by step, so a chain of bypassed steps
+        cannot walk away from where the model was evaluated:
+
+        - every source-relative input (Vds, Vgs, Vbs) lies within
+          ``reltol*max(|x|, |x0|) + vntol`` of the anchor's, the window the
+          solver's own voltage test accepts;
+        - every predicted terminal-current change ``G0 @ dV`` lies within
+          ``reltol*max(|i0 + G0 @ dV|, |i0|) + abstol``.
+
+        The answer is ``(i0 + G0 @ dV, G0, q0 + C0 @ dV, C0)``. Stamped at
+        ``key`` it is exactly the companion linearized about the anchor;
+        values cached at ``key`` (a commit) would then equal the stamp's.
+        Transient charge consumers only: ``None`` without a permission
+        (``permit_bypass``), an anchor, or charge Jacobians.
+        """
+        tolerances, anchor = self._bypass_tolerances, self._bypass_anchor
+        if tolerances is None or anchor is None or not self._caps_required:
+            return None
+        anchor_key, currents, current_jacobian, charges, charge_jacobian = (
+            anchor)
+        if charge_jacobian is None:
+            return None
+        reltol, vntol, abstol = tolerances
+        for terminal, _ in _VOLTAGE_INPUTS:
+            x = key[terminal] - key[2]
+            x0 = anchor_key[terminal] - anchor_key[2]
+            if abs(x - x0) > reltol * max(abs(x), abs(x0)) + vntol:
+                return None
+        delta = np.asarray(key) - np.asarray(anchor_key)
+        change = current_jacobian @ delta
+        predicted = currents + change
+        if np.any(np.abs(change) > reltol * np.maximum(
+                np.abs(predicted), np.abs(currents)) + abstol):
+            return None
+        return (predicted, current_jacobian,
+                charges + charge_jacobian @ delta, charge_jacobian)
 
     def _normalized_input(self, raw: np.ndarray) -> np.ndarray:
         """Return the float32 network input row for raw inputs ``raw``."""
@@ -539,6 +602,10 @@ class _FullTerminalNNBase(Component):
         if self._lag_jacobian and current_jacobian is not None:
             self._last_jacobians = (current_jacobian, charge_jacobian)
             self._last_jacobian_key = key
+        if self._bypass and current_jacobian is not None:
+            self._bypass_anchor = (
+                key, currents, current_jacobian, charges, charge_jacobian)
+        self._bypass_key = None
         return self._eval_cache
 
     def _eval(
@@ -548,7 +615,9 @@ class _FullTerminalNNBase(Component):
 
         ``jacobian=False`` is a value consumer. Only with the lagged-Jacobian
         knob may it skip the backward passes; the result then caches the
-        Jacobians as ``None``.
+        Jacobians as ``None``. While the transient solver permits device
+        bypass, a bias the cache does not hold may be answered by
+        ``_bypass_answer`` instead of a forward pass.
         """
         key = self._cache_key(voltages)
         cached = self._eval_cache
@@ -569,6 +638,17 @@ class _FullTerminalNNBase(Component):
                 self._eval_cache = (
                     cached[0], current_jacobian, cached[2], charge_jacobian)
                 return self._eval_cache
+        else:
+            # Values already cached at this bias are never replaced by a
+            # bypass answer: the charges a step stamps must be the ones its
+            # commit stored there.
+            answer = self._bypass_answer(key)
+            if answer is not None:
+                self._check_support(self._raw_inputs(voltages))
+                self._cache_voltages = key
+                self._eval_cache = answer
+                self._bypass_key = key
+                return answer
 
         raw = self._raw_inputs(voltages)
         self._check_support(raw)
@@ -649,6 +729,27 @@ class _FullTerminalNNBase(Component):
         self._jacobian_lagged = False
         self._lagged_stamp = None
 
+    def permit_bypass(
+        self, tolerances: Optional[Tuple[float, float, float]],
+    ) -> None:
+        """Allow device bypass with ``(reltol, vntol, abstol)``, or end it.
+
+        Transient solver only, for a whole march. While permitted, a request
+        at a bias the cache does not hold is answered by ``_bypass_answer``
+        when that applies, without a forward pass; the certified-support
+        check still runs. Ending the permission (``None``) drops a bypass
+        answer from the evaluation cache, so no later analysis (AC reads the
+        Jacobian directly) can read a surrogate. A no-op without the knob.
+        """
+        self._bypass_tolerances = tolerances if self._bypass else None
+        if tolerances is not None:
+            return
+        if (self._bypass_key is not None
+                and self._cache_voltages == self._bypass_key):
+            self._cache_voltages = None
+            self._eval_cache = None
+        self._bypass_key = None
+
     def lagged_prediction_holds(
         self,
         voltages: Dict[str, float],
@@ -667,13 +768,19 @@ class _FullTerminalNNBase(Component):
         (``vntol + reltol*|V|`` on every terminal) drives through the
         stamped companion, plus ``abstol``: the error is then smaller than
         what the solver's own voltage test already accepts. The value
-        evaluation is cached, so the transient commit reuses it.
+        evaluation is cached, so the transient commit reuses it. It always
+        reaches the network: a bypass answer would compare two
+        linearizations instead of testing one against the model.
         """
         stamp = self._lagged_stamp
         if stamp is None:
             return True
         currents_0, current_jacobian, charges_0, charge_jacobian, v_0 = stamp
-        currents, _, charges, _ = self._eval(voltages, jacobian=False)
+        bypass, self._bypass_tolerances = self._bypass_tolerances, None
+        try:
+            currents, _, charges, _ = self._eval(voltages, jacobian=False)
+        finally:
+            self._bypass_tolerances = bypass
         v_new = np.asarray([float(voltages.get(node, 0.0)) for node in self.nodes])
         delta = v_new - v_0
         error = currents - (currents_0 + current_jacobian @ delta)
@@ -792,6 +899,8 @@ class _FullTerminalNNBase(Component):
         self._last_jacobian_key = None
         self._lagged_stamp = None
         self._jacobian_lagged = False
+        self._bypass_anchor = None
+        self._bypass_key = None
 
 
 def prefetch_batched(

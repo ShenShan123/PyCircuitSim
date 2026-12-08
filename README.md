@@ -8,7 +8,7 @@ Current release: **V7.7.9**.
 
 V7.7.9 has three parts, from the [speed plan](docs/plans/2026-12-05-nn-inference-speed.md):
 - **Faster NN evaluation, on by default.** The default NN evaluation is faster and bit-identical to V7.7.8.
-- **Three opt-in speed knobs, off by default.** A batched Jacobian (`PYCIRCUITSIM_NN_BATCHED_VJP=1`), a lagged transient Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`) and batched evaluation of devices that share a checkpoint (`PYCIRCUITSIM_NN_BATCHED_DEVICES=1`). Each needs a full accuracy re-gate before it can be enabled.
+- **Four opt-in speed knobs, off by default.** A batched Jacobian (`PYCIRCUITSIM_NN_BATCHED_VJP=1`), a lagged transient Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`), batched evaluation of devices that share a checkpoint (`PYCIRCUITSIM_NN_BATCHED_DEVICES=1`) and transient device bypass (`PYCIRCUITSIM_NN_DEVICE_BYPASS=1`). Each needs a full accuracy re-gate before it can be enabled.
 - **Purge, pending.** The planned deletion of stale experiment artifacts has not run yet.
 
 The [changelog](docs/CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)
@@ -880,6 +880,7 @@ and campaign manifests record each one:
 | `PYCIRCUITSIM_NN_BATCHED_VJP=1` (V7.7.9) | changes Jacobian rounding, which moves AC results and the Newton path |
 | `PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1` (V7.7.9) | transient only, and ignored while the NN limiter is on; changes the Newton path |
 | `PYCIRCUITSIM_NN_BATCHED_DEVICES=1` (V7.7.9) | ignored while the NN limiter is on; batch rows change float32 rounding of values and Jacobians, so operating points and AC move |
+| `PYCIRCUITSIM_NN_DEVICE_BYPASS=1` (V7.7.9) | transient only, and ignored while the NN limiter is on; replaces model values with a tangent plane inside the SPICE voltage window |
 | `PYCIRCUITSIM_NN_NR_LIMIT=1` (V7.7.6) | changes the Newton path whenever an NN trial state leaves the certified box |
 
 Each perturbing knob has a focused gate under `tests/perf/`. Training may use

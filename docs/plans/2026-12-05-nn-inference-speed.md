@@ -1,9 +1,10 @@
 # Faster NN compact-model inference
 
-Status: **P1, P2, P4 and P5 implemented in V7.7.9 (2026-12-06).** P1 ships
-enabled; P2–P5 are opt-in. A post-commit review added a P5 drift bound,
-fixed the manifest and completed the BSIM-AR P5 measurements. The re-gate
-arm is deferred (user, 2026-12-06); P6 belongs to the next training cycle.
+Status: **P1, P2, P4 and P5 implemented in V7.7.9 (2026-12-06); P5's
+device bypass added 2026-12-08.** P1 ships enabled; P2–P5 are opt-in. A
+post-commit review added a P5 drift bound, fixed the manifest and completed
+the BSIM-AR P5 measurements. The re-gate arm is deferred (user,
+2026-12-06); P6 belongs to the next training cycle.
 No accuracy claim. Under the AGENTS.md performance rules, any lever that changes float32 summation order
 is **perturbing**: it ships disabled and is enabled only after a full
 accuracy re-gate. A bit-identical lever may ship after its focused gates
@@ -22,6 +23,7 @@ reliable than absolute times.
 | P3 AR cache | `PYCIRCUITSIM_NN_AR_CACHE=1` | off | `verify_ar_cache.py` 10/10 | unchanged |
 | P5 lagged Jacobian | `PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1` | off | `verify_lagged_jacobian.py` 11/11; latch march | see below |
 | P4 batched devices | `PYCIRCUITSIM_NN_BATCHED_DEVICES=1` | off | `verify_batched_devices.py` 22/22; latch march, alone and with P5 | see below |
+| P5 device bypass | `PYCIRCUITSIM_NN_DEVICE_BYPASS=1` | off | `verify_device_bypass.py` 19/19; latch march, alone, with P5, with P4 and with both | see below |
 
 - **P1.** Byte-identical evidence:
   - the `_eval` arrays cover both families, NMOS and PMOS, DC and transient
@@ -145,6 +147,70 @@ reliable than absolute times.
   - DirectNet with P5 on gains little (SRAM hold 1.16×, write 0.98×, NAND
     1.3×): its forward pass is cheap, so batching overhead offsets most of
     the saving.
+- **P5 device bypass (2026-12-08).** P5's second technique, added when
+  asked to continue the plan. Off by default, transient only, and ignored
+  while the NN limiter is on.
+  - **Mechanism.** SPICE device bypass. Take the device's last full forward
+    evaluation as the anchor. If every source-relative input lies within
+    `RELTOL·max(|x|,|x0|) + VNTOL` of the anchor's, and every predicted
+    current change `G0·ΔV` within `RELTOL·max(|i|) + ABSTOL` (SPICE's
+    current test), the device answers with the anchor's tangent plane
+    `(i0 + G0·ΔV, G0, q0 + C0·ΔV, C0)` and runs no forward pass.
+  - **No acceptance test.** Stamped at the new bias, that answer is the
+    companion linearized about the anchor. The window is the solver's own
+    voltage tolerance (15–70 µV here). The linearization error therefore
+    stays inside P5's acceptance tolerance unless the conductance doubles
+    within the window: the same device-physics heuristic as the drift
+    bound, not a guarantee for an NN surface.
+  - **Rules.**
+    - The permission covers one march, Newton stamps and commit alike.
+      `TransientSolver.solve` withdraws it on exit, failure included, and
+      that drops every bypass answer from the caches.
+    - The window is measured from the anchor, and only a real full
+      evaluation moves the anchor.
+    - Values already cached at a bias are never replaced, so the charge a
+      step commits is the one the next step first stamps there. A retry
+      after a failed attempt that moved the anchor restamps that bias
+      afresh; the two differ only as much as at any window edge, where a
+      tangent plane hands over to the model.
+    - The P5 acceptance read always reaches the network.
+    - The support check still runs.
+    - The pseudo-transient DC fallback does not grant bypass.
+  - **Engagement estimated first.** On the shipped path, 28% (ring) to
+    85% (SRAM hold) of DirectNet forwards fell inside the window
+    (`count_window.py`).
+  - **Outside a transient: byte-identical.**
+    - Raw `_eval`: 256 arrays, flag off and on.
+    - Flag off: 17 DirectNet catalog archives.
+    - Flag on: every DC, OP and AC archive is byte-identical. Transients
+      stay within 0.11 µV, and statuses and ERROR rows are unchanged
+      (`decks/`).
+
+  Bypass off versus on, TSMC5 small, one process per cell, same time grid
+  in every pair (`results/v779_work/bypass/meas/`):
+
+  | Cell | DirectNet wall | BSIM-AR wall | Forward calls | Max \|ΔV\| |
+  |---|---:|---:|---:|---:|
+  | SRAM hold | 4.0× | **11×** (667 → 60 s) | 0.09–0.14× | 36 nV |
+  | SRAM read, write (DirectNet: both states) | 3.8–4.4× | write 4.9× | 0.13–0.20× | 0.10 µV |
+  | Inverter | 2.3× | 4.0× | 0.27–0.35× | 70 nV |
+  | NAND, NOR, unity buffer | 1.8–2.0× | 2.2–2.4× | 0.41–0.48× | 0.15 µV; NOR `v(pint)` 5.0 / 19 µV |
+  | 5-stage ring | 1.3× | 1.5× (2,093 → 1,395 s) | 0.72× | 1.35 / 2.5 µV |
+
+  - **NOR `v(pint)`** moves less than under the batched VJP alone (6.8 and
+    26 µV), the same Newton-path noise on a node held by two off devices.
+  - **Unchanged ERROR rows.** Three DirectNet cells (`ota_5t_buffer`,
+    `multistage_buffer_12t`, `ldo_regulator`) end in the same ERROR in
+    both arms.
+  - **With P5 in both arms.**
+    - BSIM-AR SRAM hold: 793 → 60 s (13×). P5 alone is slower than stock
+      there; bypass recovers it.
+    - BSIM-AR inverter: 1.7×.
+    - DirectNet gains only 1.0–1.3×. Its P5 prediction test passes, and
+      the acceptance read evaluates the model at every step's candidate,
+      so a hold leaves bypass nothing to skip.
+  - **With P4 in both arms.** SRAM write: 3.3× (BSIM-AR, 309 → 94 s),
+    2.3× (DirectNet). DirectNet NAND 1.6×, hold 1.4×.
 - **Manifest.** Campaign manifests did not record
   `PYCIRCUITSIM_NN_AR_CACHE`, so an AR-cache arm would have shared the
   scored digest. 7231291 recorded it and the batched VJP but missed
@@ -411,7 +477,9 @@ transients, where most devices are idle at most steps.
    (V7.7.9)**, opt-in. Measured above.
 4. P4. **Done (V7.7.9)**, opt-in. Measured above; it joins the same
    re-gate arm.
-5. P6 belongs to the next training cycle.
+5. P5's device bypass. **Done (V7.7.9, 2026-12-08)**, opt-in. Measured
+   above; it joins the same re-gate arm.
+6. P6 belongs to the next training cycle.
 
 ## Reproduction
 
@@ -435,3 +503,12 @@ V7.7.9 gates and measurements are in `results/v779_work/gates/`:
   `p4meas/`.
 - `p4/scratch/f64_floor.py`: batch and batch-1 rows against a float64
   evaluation.
+
+Device-bypass evidence is in `results/v779_work/bypass/`:
+- `count_window.py`: in-window forwards on the shipped path.
+- `measure_bypass.py`: off/on marches from the frozen `bypass_src`
+  worktree, toggling any knob (`meas/`).
+- `decks/` with `cmp_decks.py`: catalog archives and gate rows, flag off
+  and on.
+- `eval_off.npz`, `eval_on.npz`: raw `_eval` tuples, compared with
+  `p4/eval_p4off.npz`.
