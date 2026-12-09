@@ -34,6 +34,9 @@ owns the status and evidence.
 - **Speed knobs.** The device-level rows of the P2, P4, P5 and bypass gates
   pass on encoder–decoder bundles. The P3 AR cache never runs on an
   encoder–decoder model, and a collected test pins that.
+- **BSIM-AR flags-off catalog** (closes the V7.7.9 item). On TSMC5 small,
+  against V7.7.8, all 16 BSIM-AR archives are byte-identical and all 21
+  gate rows are equal, in the six cases the DirectNet check covered.
 - **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
   fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
 - **Purge run (2026-12-09).** This closes the V7.7.9 "Purge, pending" item.
