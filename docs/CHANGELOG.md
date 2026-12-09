@@ -37,10 +37,9 @@ owns the status and evidence.
 - **BSIM-AR flags-off catalog** (closes the V7.7.9 item). On TSMC5 small,
   against V7.7.8, all 16 BSIM-AR archives are byte-identical and all 21
   gate rows are equal, in the six cases the DirectNet check covered.
-- **Scope.** DirectNet at all four sizes, decoder-only at small to large,
-  encoder–decoder at all four sizes. XL decoder-only is deferred to the next
-  round. XL encoder–decoder was deferred, then re-added once retraining
-  stopped (user, 2026-12-09).
+- **Scope.** All three families at all four sizes. XL decoder-only is
+  evaluated from its V7.7.2 bundles, not retrained. XL encoder–decoder was
+  deferred, then re-added once retraining stopped (user, 2026-12-09).
 - **No DirectNet or decoder-only retraining** (user, 2026-12-09). Retrained
   small bundles reproduced V7.7.2: weights and normalization bit-identical
   for 10/10 DirectNet and 8/10 decoder-only. The V7.7.2 bundles are
