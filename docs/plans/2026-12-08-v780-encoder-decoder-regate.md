@@ -1,6 +1,6 @@
 # V7.8.0 — encoder–decoder merge, full re-run and speed re-gate
 
-Status: **merge done; campaign not started.** Started 2026-12-08.
+Status: **merged to `main` at `c617d9c`; campaign running.** Started 2026-12-08.
 
 ## Scope (user, 2026-12-08)
 
@@ -31,15 +31,16 @@ Evidence: `results/v780_work/` (not in Git).
 
 ## Campaign
 
-Single source: the V7.8.0 commit, frozen worktree
-`results/v780_campaign/source`. Data, training and evaluation all run there, so
+Single source: the V7.8.0 commit `c617d9c`, frozen worktree
+`results/v780_campaign/source`; tools, job lists, state and logs in
+`results/v780_campaign/`. Data, training and evaluation all run there, so
 no distinct-arm provenance is needed.
 
 | Step | What | Status |
 |---|---|---|
-| C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | pending |
-| C2 | Train 120 bundles, clean recipe (seed 42, EMA), GPUs 0/2/3/4: DirectNet 40 and decoder-only 40 in `checkpoints/`, encoder–decoder 40 in `checkpoints_ed/` | pending |
-| C3 | Evaluate each size as its bundles finish: 780 cells per family (clean 300, simple-v2 460, canary 20), three families, two arms | pending |
+| C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
+| C2 | Train 120 bundles, clean recipe (seed 42, EMA), GPUs 0/2/3/4: DirectNet 40 and decoder-only 40 in `checkpoints/`, encoder–decoder 40 in `checkpoints_ed/` | running since 2026-12-09 03:26Z (a 03:22Z start put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell; killed after 3 min, nothing written; slots now pin A100 UUIDs); 7 slots (two each on GPUs 0/2/3, one on GPU 4, which another user saturates); small first, then medium, then longest-first (`tools/train_queue.py`) |
+| C3 | Evaluate each size as its bundles finish: 780 cells per family (clean 300, simple-v2 460, canary 20), three families, two arms | queued; `tools/eval_queue.py` starts each size's off/fast pair when its bundles validate |
 | C4 | Report: scoreboard, ED versus DO, arm comparison | pending |
 
 Arms, same commit, same bundles, run concurrently:
@@ -62,4 +63,7 @@ Cost estimate from the 2026-10-10 campaign and V7.7.6:
 
 ## Purge
 
-Runs last. Pending.
+Done 2026-12-09, ahead of the campaign: it touches nothing the campaign
+reads, and the V7.7.9 purge was lost once when a session ended. Script:
+`results/v780_campaign/tools/purge.sh`; the [changelog](../CHANGELOG.md#v780--encoderdecoder-merge-and-full-re-run)
+lists what was deleted.

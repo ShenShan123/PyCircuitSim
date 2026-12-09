@@ -36,6 +36,28 @@ owns the status and evidence.
   encoder–decoder model, and a collected test pins that.
 - **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
   fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
+- **Purge run (2026-12-09).** This closes the V7.7.9 "Purge, pending" item.
+  The approved "everything stale" list was deleted, including files the
+  gitignored `paper/` draft cites (user, 2026-12-08). Docs that cite these
+  paths now point at deleted evidence.
+  - Deleted `results/`: `nn_accuracy_20261001`, `nn_accuracy_20261003`,
+    `nn_accuracy_20261003_next`, `nn_accuracy_next_cycle`,
+    `nn_accuracy_retry_20261005` (C seed checkpoints included),
+    `nn_accuracy_kcl_{diagnostic,closure,split}`, `nn_accuracy_source_basis`,
+    `amplifier_gds_20261204`, `ac_triage_20261204`, the three
+    `plan_review_*`, `research_review_20261004`,
+    `research_pipeline_kcl_20261004`, `merge_backup_20261205` and
+    `v778_work/tmp`.
+  - Deleted from `encoder_decoder_20261010`: the frozen worktree, bundles
+    and logs. Kept: `tools/`, `STATUS.md`, the four verdict JSONs and the
+    twelve `data.json` reports.
+  - Removed the `PyCircuitSim-retry` worktree. Its branch is merged and stays.
+  - Deleted the branches `codex/directnet-full-regate-20260827`,
+    `codex/v764-eval` and `codex/v764-terminal-l`, each first tagged
+    `archive/codex-*`. Also deleted the merged `release/v7.7.1` and
+    `release/v7.7.2`, which remain on origin.
+  - Kept, because the approved list does not name them: `recipe_bench` and
+    the empty `v771_r2_training`.
 
 ## V7.7 — full-terminal-only NN stack
 
