@@ -207,7 +207,11 @@ For LEVEL=75/76:
 - Read an explicit checkpoint environment pin before automatic resolution.
   Raise when the pinned path is missing.
 - Resolve per-tech stems large-first before considering a universal fallback.
-- Require architecture sidecars where the family loader needs them.
+- Require architecture sidecars where the family loader needs them. A
+  LEVEL=76 sidecar without an `architecture` field is decoder-only; an
+  unknown name fails. Both architectures write `tff` stems, so never share a
+  checkpoint directory between them. The AR prefix cache re-implements the
+  decoder-only stack and must never run on an encoder–decoder model.
 - Compute source current and `qs = -(qg + qd + qb)` analytically to preserve
   KCL and charge conservation.
 - Reject NaN/Inf, any terminal current over 1 A, and failed PyCMG internal-node solves during

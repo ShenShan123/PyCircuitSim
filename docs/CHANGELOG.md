@@ -15,6 +15,28 @@ Detailed chronology and superseded prose remain in Git history.
 - V7.7.8 cut simple-v2 from 30 to 23 cases (1,200 → 920 cells for 40
   checkpoint groups). The clean pool and the simple-v1 `/20` are unchanged.
 
+## V7.8 — encoder–decoder BSIM-AR option
+
+### V7.8.0 — encoder–decoder merge and full re-run
+
+2026-12-08. No checkpoint promoted; published scores remain V7.7.6 until the
+re-run completes. The [plan](plans/2026-12-08-v780-encoder-decoder-regate.md)
+owns the status and evidence.
+
+- **Merged** `experiment/encoder-decoder-transformer` (`18e44d1`): an opt-in
+  LEVEL=76 encoder–decoder (`--transformer-architecture encoder-decoder`),
+  parameter-matched to the decoder-only model within 1%. The configuration
+  sidecar selects it; bundles without the field load as decoder-only. The
+  [2026-10-10 comparison](accuracy/2026-10-10-encoder-decoder-transformer.md)
+  rejected it, and the default stays decoder-only.
+- **Neutral.** Raw `_eval` arrays are bit-identical to `18e44d1` for both
+  architectures and to `b23d892` for the V7.7.2 bundles.
+- **Speed knobs.** The device-level rows of the P2, P4, P5 and bypass gates
+  pass on encoder–decoder bundles. The P3 AR cache never runs on an
+  encoder–decoder model, and a collected test pins that.
+- **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
+  fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
+
 ## V7.7 — full-terminal-only NN stack
 
 ### V7.7.9 — faster NN inference and stale-artifact purge

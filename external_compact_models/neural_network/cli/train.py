@@ -22,6 +22,7 @@ from neural_network.data.contracts import dataset_filename
 from neural_network.data.dataset import validate_canonical_dataset
 from neural_network.training.trainer import train_directnet, train_transformer
 from neural_network.utils.seed import set_seed
+from neural_network.models.encoder_decoder import parameter_matched_config
 
 _ALL_TECH_NAMES = ("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16", "asap7")
 
@@ -109,6 +110,8 @@ def _make_save_prefix(args: argparse.Namespace) -> str:
 
 
 def _run(args: argparse.Namespace) -> None:
+    if args.transformer_architecture != "decoder-only" and args.model != "transformer":
+        raise SystemExit("--transformer-architecture requires --model transformer")
     if args.lam_worst_group and args.model != "transformer":
         raise SystemExit("--lam-worst-group (W_bounded) is supported only by the BSIM-AR-Full trainer")
     if args.worst_group_bound_labels and not args.lam_worst_group:
@@ -207,9 +210,12 @@ def _run(args: argparse.Namespace) -> None:
             str(data_path), config=DirectNetConfig(**preset), **common,
         )
         return
+    config = TransformerConfig(**preset)
+    if args.transformer_architecture == "encoder-decoder":
+        config = parameter_matched_config(config, args.num_tech_codes)
     train_transformer(
         str(data_path),
-        config=TransformerConfig(**preset),
+        config=config,
         full_terminal_ar_target_dim=args.full_terminal_ar_targets,
         autoregressive_training=args.autoregressive_training,
         subthresh=args.subthresh,

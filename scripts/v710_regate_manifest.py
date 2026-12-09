@@ -58,6 +58,7 @@ def validate_dataset_source(
     root: Path, dataset_commits: Set[str], source_commit: str,
     declared_dataset_commit: Optional[str] = None,
     evaluation_runtime_commit: Optional[str] = None,
+    training_source_commit: Optional[str] = None,
 ) -> Dict[str, object]:
     """Permit an explicit older data source only for identical numerical code."""
     if evaluation_runtime_commit is not None:
@@ -69,7 +70,7 @@ def validate_dataset_source(
                 or not re.fullmatch(r"[0-9a-f]{40}", declared_dataset_commit)
                 or dataset_commits != {declared_dataset_commit}):
             raise ValueError("a distinct evaluation arm requires one explicit dataset source")
-        return {
+        identity = {
             "source_relationship": "distinct-evaluation-arm",
             "dataset_source_commit": declared_dataset_commit,
             "evaluation_runtime_commit": evaluation_runtime_commit,
@@ -78,6 +79,17 @@ def validate_dataset_source(
             "model_source_paths": list(MODEL_SOURCE_PATHS),
             "model_source_excludes": ["*.md"],
         }
+        if training_source_commit is not None:
+            if not re.fullmatch(r"[0-9a-f]{40}", training_source_commit):
+                raise ValueError("training source pin must be a full Git commit")
+            identity.update({
+                "training_source_commit": training_source_commit,
+                "dataset_source_sha256": _model_source_hash(root, declared_dataset_commit),
+                "training_source_sha256": _model_source_hash(root, training_source_commit),
+            })
+        return identity
+    if training_source_commit is not None:
+        raise ValueError("a training source pin requires a distinct evaluation arm")
     if not dataset_commits or dataset_commits == {source_commit}:
         if declared_dataset_commit not in (None, source_commit):
             raise ValueError("declared dataset source does not match the bundles")
@@ -247,6 +259,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="explicit source for bundles with identical model/runtime/template code")
     parser.add_argument("--evaluation-runtime-commit",
                         help="pin HEAD for a distinct evaluation arm; requires an explicit dataset source")
+    parser.add_argument("--training-source-commit",
+                        help="actual training source for freshly trained bundles on preserved data")
     parser.add_argument(
         "--verify-group", nargs=3, metavar=("TAG", "VARIANT", "TECH"),
     )
@@ -287,13 +301,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     except ValueError as exc:
         raise SystemExit(f"campaign provenance error: {exc}") from exc
     source_commit = _git(root, "rev-parse", "HEAD")
+    if args.training_source_commit is not None:
+        for tag, variant, tech in groups:
+            for device in ("nmos", "pmos"):
+                marker = json.loads((args.checkpoints / f"{tech}_{tag}_{variant}_{device}_best.pt.complete").read_text())
+                training = marker.get("training", {})
+                if (training.get("training_commit") != args.training_source_commit
+                        or training.get("training_dirty") is not False):
+                    raise SystemExit("checkpoint training source does not match its explicit pin")
     dataset_commits = {
         entry["dataset_source_commit"] for entry in dataset_provenance.values()
     }
     try:
         source_identity = validate_dataset_source(
             root, dataset_commits, source_commit, args.dataset_source_commit,
-            args.evaluation_runtime_commit)
+            args.evaluation_runtime_commit, args.training_source_commit)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     manifest = {

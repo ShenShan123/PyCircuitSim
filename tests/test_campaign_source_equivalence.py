@@ -112,3 +112,20 @@ def test_distinct_arm_report_does_not_claim_source_equivalence(
     assert "a" * 40 in text and "b" * 40 in text
     assert "c" * 64 in text and "d" * 64 in text
     assert "identical model/runtime/template" not in text
+
+
+def test_fresh_training_on_preserved_data_keeps_generation_and_training_separate(
+    source_repo: tuple[Path, str],
+) -> None:
+    root, generation = source_repo
+    (root / "external_compact_models/neural_network/config.py").write_text("new architecture\n")
+    training = commit(root, "test: new model trained on preserved data")
+    identity = validate_dataset_source(
+        root, {generation}, training, generation, training, training,
+    )
+    assert identity["dataset_source_commit"] == generation
+    assert identity["training_source_commit"] == training
+    assert identity["training_source_sha256"] == identity["evaluation_source_sha256"]
+    assert identity["dataset_source_sha256"] != identity["training_source_sha256"]
+    with pytest.raises(ValueError, match="requires a distinct"):
+        validate_dataset_source(root, {training}, training, training, None, training)

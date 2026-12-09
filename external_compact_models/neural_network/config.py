@@ -235,6 +235,10 @@ class TransformerConfig:
     num_layers: int = 6
     dim_feedforward: int = 1024
     dropout: float = 0.2
+    architecture: str = "decoder-only"
+    num_encoder_layers: int | None = None
+    num_decoder_layers: int | None = None
+    parameter_budget: int | None = None
     # Optimization
     batch_size: int = 1024
     max_epochs: int = 500

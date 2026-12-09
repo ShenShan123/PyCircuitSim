@@ -4,16 +4,20 @@ PyCircuitSim is a pure-Python, SPICE-like circuit simulator for BSIM-CMG and
 neural compact models. NGSPICE running the identical BSIM-CMG OSDI model is
 ground truth for every accuracy claim.
 
-Current release: **V7.7.9**.
+Current release: **V7.8.0**.
 
-V7.7.9 has three parts, from the [speed plan](docs/plans/2026-12-05-nn-inference-speed.md):
-- **Faster NN evaluation, on by default.** The default NN evaluation is faster and bit-identical to V7.7.8.
-- **Four opt-in speed knobs, off by default.** A batched Jacobian (`PYCIRCUITSIM_NN_BATCHED_VJP=1`), a lagged transient Jacobian (`PYCIRCUITSIM_NN_LAGGED_JACOBIAN=1`), batched evaluation of devices that share a checkpoint (`PYCIRCUITSIM_NN_BATCHED_DEVICES=1`) and transient device bypass (`PYCIRCUITSIM_NN_DEVICE_BYPASS=1`). Each needs a full accuracy re-gate before it can be enabled.
-- **Purge, pending.** The planned deletion of stale experiment artifacts has not run yet.
+V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR-Full (LEVEL=76),
+parameter-matched to the default decoder-only model. A full re-run of data,
+training and evaluation is in progress; the
+[plan](docs/plans/2026-12-08-v780-encoder-decoder-regate.md) tracks it. Until it
+finishes, published NN scores belong to the V7.7.6 campaign. This release
+promotes no checkpoint.
 
-The [changelog](docs/CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)
-records the evidence. Published NN scores still belong to the V7.7.6
-campaign. This release promotes no checkpoint.
+V7.7.9 made NN evaluation faster by default (bit-identical) and added four
+opt-in speed knobs: `PYCIRCUITSIM_NN_BATCHED_VJP`,
+`PYCIRCUITSIM_NN_LAGGED_JACOBIAN`, `PYCIRCUITSIM_NN_BATCHED_DEVICES` and
+`PYCIRCUITSIM_NN_DEVICE_BYPASS`. Each needs a full accuracy re-gate before it
+can be enabled. The [changelog](docs/CHANGELOG.md) records the evidence.
 
 ## Documentation map
 
@@ -35,7 +39,7 @@ campaign. This release promotes no checkpoint.
 |---:|---|---|
 | 72 | BSIM-CMG through PyCMG/OSDI | Ground-truth reference adapter |
 | 75 | DirectNet-Full | Default six-surface NN (an MLP) |
-| 76 | BSIM-AR-Full | Six-surface autoregressive NN (a Transformer) |
+| 76 | BSIM-AR-Full | Six-surface autoregressive NN (a Transformer; decoder-only by default, encoder–decoder opt-in) |
 
 Supported analyses are `.op`, `.dc`, `.ac`, and `.tran`. Components include
 resistors, capacitors, inductors in DC/AC, independent sources, PULSE sources,
@@ -232,6 +236,13 @@ Two model types are available:
   It embeds voltage, geometry and technology as three context tokens, then
   generates the six surfaces autoregressively, each conditioned on the ones
   before it. Training is teacher-forced; validation uses the deployed rollout.
+  An encoder–decoder variant (V7.8.0) encodes the three context tokens
+  bidirectionally and decodes the six surfaces through cross-attention. Each
+  size matches the decoder-only model's trainable parameters within 1%. Select
+  it with `python main.py train --model transformer --transformer-architecture
+  encoder-decoder`. Both variants write `tff` bundles, so keep them in separate
+  `--run-dir`s. The configuration sidecar records the variant; older bundles
+  load as decoder-only.
 
 Train each type for TSMC5 on GPU 0:
 
@@ -531,6 +542,7 @@ training-ready.
 | Experimental drain transform | `--id-asinh-scale` (positive constant in amperes; refits drain mean/std on the training partition; train from scratch) |
 | Schedule and snapshots | `--cosine-epochs` (horizon ≥ budget), `--save-epoch-snapshots` |
 | Technology embeddings | `--num-tech-codes`, `--p-unknown` |
+| Transformer architecture | `--transformer-architecture decoder-only\|encoder-decoder` (default decoder-only) |
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
 | Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
 | Subthreshold auxiliary loss | `--subthresh`, `--lam-subthresh`, `--subthresh-s2`, `--subthresh-upper`, `--subthresh-floor`, `--subthresh-off-floor`, `--subthresh-ceiling-k`, `--subthresh-ceiling-w` |
