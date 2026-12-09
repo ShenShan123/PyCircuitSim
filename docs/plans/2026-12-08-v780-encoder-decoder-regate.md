@@ -11,6 +11,8 @@ Status: **merged to `main` at `c617d9c`; campaign running.** Started 2026-12-08.
 - Close the V7.7.9 open items: the deferred speed re-gate, BSIM-AR measured at
   TSMC5 small only, the BSIM-AR flags-off catalog comparison, and the purge.
 - Re-run data, training, tests and evaluation with the V7.7.9 runtime.
+- XL decoder-only and XL encoder–decoder are deferred to the next round
+  (user, 2026-12-09). DirectNet XL stays.
 - Purge: delete everything in the approved "everything stale" list, including
   files the gitignored `paper/` draft cites. From
   `results/encoder_decoder_20261010`, keep `tools/`, `STATUS.md`, the verdict
@@ -39,8 +41,8 @@ no distinct-arm provenance is needed.
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train 120 bundles, clean recipe (seed 42, EMA), GPUs 0/2/3/4: DirectNet 40 and decoder-only 40 in `checkpoints/`, encoder–decoder 40 in `checkpoints_ed/` | running since 2026-12-09 03:26Z (a 03:22Z start put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell; killed after 3 min, nothing written; slots now pin A100 UUIDs); 7 slots (two each on GPUs 0/2/3, one on GPU 4, which another user saturates); small first, then medium, then longest-first (`tools/train_queue.py`) |
-| C3 | Evaluate each size as its bundles finish: 780 cells per family (clean 300, simple-v2 460, canary 20), three families, two arms | queued; `tools/eval_queue.py` starts each size's off/fast pair when its bundles validate |
+| C2 | Train 100 bundles, clean recipe (seed 42, EMA), GPUs 0/2/3/4: DirectNet 40 and decoder-only 30 (no XL) in `checkpoints/`, encoder–decoder 30 (no XL) in `checkpoints_ed/` | running since 2026-12-09 03:26Z (a 03:22Z start put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell; killed after 3 min, nothing written; slots now pin A100 UUIDs); 7 slots (two each on GPUs 0/2/3, one on GPU 4, which another user saturates); small first, then medium, then longest-first (`tools/train_queue.py`) |
+| C3 | Evaluate each size as its bundles finish: 1,950 cells per arm (DirectNet 780, decoder-only 585, encoder–decoder 585), two arms | queued; `tools/eval_queue.py` starts each size's off/fast pair when its bundles validate (21 units) |
 | C4 | Report: scoreboard, ED versus DO, arm comparison | pending |
 
 Arms, same commit, same bundles, run concurrently:
@@ -52,14 +54,13 @@ Arms, same commit, same bundles, run concurrently:
 Report convergence flips separately from numeric changes. Attribute each flip
 by re-running only that cell one knob at a time.
 
-Cost estimate from the 2026-10-10 campaign and V7.7.6:
+Cost estimate from the 2026-10-10 campaign and V7.7.6, without XL
+Transformers:
 
-- Training: about 1,030 GPU-hours (DirectNet 23, each Transformer
-  architecture about 500). At four concurrent jobs this took 13 days in
-  October.
-- Evaluation: about 3,000 cell-hours for the off arm (each Transformer
-  family about 1,500), plus the fast arm. Single BSIM-AR XL cells take up to
-  46 h.
+- Training: about 435 GPU-hours (DirectNet 23, decoder-only 238,
+  encoder–decoder 174).
+- Evaluation: about 1,480 cell-hours for the off arm, plus the fast arm.
+  The longest V7.7.6 cells at these sizes take 20–26 h.
 
 ## Purge
 

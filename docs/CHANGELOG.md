@@ -37,6 +37,9 @@ owns the status and evidence.
 - **BSIM-AR flags-off catalog** (closes the V7.7.9 item). On TSMC5 small,
   against V7.7.8, all 16 BSIM-AR archives are byte-identical and all 21
   gate rows are equal, in the six cases the DirectNet check covered.
+- **Scope.** The re-run trains and evaluates DirectNet at all four sizes and
+  both Transformer architectures at small to large. XL decoder-only and XL
+  encoder–decoder are deferred to the next round (user, 2026-12-09).
 - **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
   fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
 - **Purge run (2026-12-09).** This closes the V7.7.9 "Purge, pending" item.
