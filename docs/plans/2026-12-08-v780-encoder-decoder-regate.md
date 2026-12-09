@@ -11,8 +11,9 @@ Status: **merged to `main` at `c617d9c`; campaign running.** Started 2026-12-08.
 - Close the V7.7.9 open items: the deferred speed re-gate, BSIM-AR measured at
   TSMC5 small only, the BSIM-AR flags-off catalog comparison, and the purge.
 - Re-run data, training, tests and evaluation with the V7.7.9 runtime.
-- XL decoder-only and XL encoder–decoder are deferred to the next round
-  (user, 2026-12-09). DirectNet XL stays.
+- XL decoder-only is deferred to the next round (user, 2026-12-09).
+  XL encoder–decoder was deferred too, then re-added once retraining
+  stopped. DirectNet XL stays.
 - DirectNet and decoder-only are not retrained (user, 2026-12-09). The
   V7.7.2 bundles in `results/v771_r2_checkpoints` are scored as a distinct
   evaluation arm (dataset source `6be8334`, runtime `c617d9c`). Only the
@@ -58,8 +59,8 @@ Why the V7.7.2 bundles (verified 2026-12-09, `results/v780_work/r2_probe/`):
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train the encoder–decoder: 30 bundles (small to large) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | small 10/10 done; medium and large running since 2026-12-09 13:34Z, longest first (`tools/train_queue.py`). The first start, at 03:22Z, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
-| C3 | Evaluate, off and fast arms together: `r2` (DirectNet at all four sizes, decoder-only small to large; 1,365 cells per arm), `ed` (small to large; 585) and the `main` small cross-check (390) | running; 5/24 units done (`tools/eval_queue.py`) |
+| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | small 10/10 done; large running since 2026-12-09 13:34Z; XL, added at 14:05Z, goes next, then medium, longest first (`tools/train_queue.py`). The first start, at 03:22Z, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
+| C3 | Evaluate, off and fast arms together: `r2` (DirectNet at all four sizes, decoder-only small to large; 1,365 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | running; 6/27 units done (`tools/eval_queue.py`) |
 | C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check | pending |
 
 Arms, same commit, same bundles, run concurrently:
@@ -73,9 +74,9 @@ by re-running only that cell one knob at a time.
 
 Cost estimate (2026-10-10 campaign and V7.7.6):
 
-- Training: about 150 GPU-hours of encoder–decoder medium and large.
-- Evaluation: about 1,480 cell-hours for the off arm, plus the fast arm
-  and the small cross-check. The longest cells take 20–26 h.
+- Training: about 400 GPU-hours of encoder–decoder medium to XL.
+- Evaluation: about 2,240 cell-hours for the off arm, plus the fast arm
+  and the small cross-check. XL cells take up to 46 h.
 
 ## Purge
 
