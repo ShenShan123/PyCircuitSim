@@ -13,6 +13,10 @@ Status: **merged to `main` at `c617d9c`; campaign running.** Started 2026-12-08.
 - Re-run data, training, tests and evaluation with the V7.7.9 runtime.
 - XL decoder-only and XL encoder–decoder are deferred to the next round
   (user, 2026-12-09). DirectNet XL stays.
+- DirectNet and decoder-only are not retrained (user, 2026-12-09). The
+  V7.7.2 bundles in `results/v771_r2_checkpoints` are scored as a distinct
+  evaluation arm (dataset source `6be8334`, runtime `c617d9c`). Only the
+  encoder–decoder, whose October bundles were purged, is trained.
 - Purge: delete everything in the approved "everything stale" list, including
   files the gitignored `paper/` draft cites. From
   `results/encoder_decoder_20261010`, keep `tools/`, `STATUS.md`, the verdict
@@ -33,17 +37,30 @@ Evidence: `results/v780_work/` (not in Git).
 
 ## Campaign
 
-Single source: the V7.8.0 commit `c617d9c`, frozen worktree
+Runtime: the V7.8.0 commit `c617d9c`, frozen worktree
 `results/v780_campaign/source`; tools, job lists, state and logs in
-`results/v780_campaign/`. Data, training and evaluation all run there, so
-no distinct-arm provenance is needed.
+`results/v780_campaign/`. Encoder–decoder data, training and evaluation run
+there. DirectNet and decoder-only use the V7.7.2 bundles as a distinct
+evaluation arm.
+
+Why the V7.7.2 bundles (verified 2026-12-09, `results/v780_work/r2_probe/`):
+
+- Retrained small bundles reproduced them: DirectNet 10/10 and decoder-only
+  8/10 have bit-identical weights and normalization. The configuration
+  sidecar only gains `architecture` and `parameter_count`. Two decoder-only
+  weight sets differ, probably from nondeterministic GPU kernels.
+- All 80 V7.7.2 bundles load at `c617d9c`; the distinct-arm manifest
+  builds at every size.
+- One canary cell per family, run through that arm, gives gate rows
+  identical to the retrained bundles' (12/12, apart from the manifest
+  digest).
 
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train 100 bundles, clean recipe (seed 42, EMA), GPUs 0/2/3/4: DirectNet 40 and decoder-only 30 (no XL) in `checkpoints/`, encoder–decoder 30 (no XL) in `checkpoints_ed/` | running since 2026-12-09 03:26Z (a 03:22Z start put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell; killed after 3 min, nothing written; slots now pin A100 UUIDs); 7 slots (two each on GPUs 0/2/3, one on GPU 4, which another user saturates); small first, then medium, then longest-first (`tools/train_queue.py`) |
-| C3 | Evaluate each size as its bundles finish: 1,950 cells per arm (DirectNet 780, decoder-only 585, encoder–decoder 585), two arms | queued; `tools/eval_queue.py` starts each size's off/fast pair when its bundles validate (21 units) |
-| C4 | Report: scoreboard, ED versus DO, arm comparison | pending |
+| C2 | Train the encoder–decoder: 30 bundles (small to large) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | small 10/10 done; medium and large running since 2026-12-09 13:34Z, longest first (`tools/train_queue.py`). The first start, at 03:22Z, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
+| C3 | Evaluate, off and fast arms together: `r2` (DirectNet at all four sizes, decoder-only small to large; 1,365 cells per arm), `ed` (small to large; 585) and the `main` small cross-check (390) | running; 5/24 units done (`tools/eval_queue.py`) |
+| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check | pending |
 
 Arms, same commit, same bundles, run concurrently:
 
@@ -54,13 +71,11 @@ Arms, same commit, same bundles, run concurrently:
 Report convergence flips separately from numeric changes. Attribute each flip
 by re-running only that cell one knob at a time.
 
-Cost estimate from the 2026-10-10 campaign and V7.7.6, without XL
-Transformers:
+Cost estimate (2026-10-10 campaign and V7.7.6):
 
-- Training: about 435 GPU-hours (DirectNet 23, decoder-only 238,
-  encoder–decoder 174).
-- Evaluation: about 1,480 cell-hours for the off arm, plus the fast arm.
-  The longest V7.7.6 cells at these sizes take 20–26 h.
+- Training: about 150 GPU-hours of encoder–decoder medium and large.
+- Evaluation: about 1,480 cell-hours for the off arm, plus the fast arm
+  and the small cross-check. The longest cells take 20–26 h.
 
 ## Purge
 
