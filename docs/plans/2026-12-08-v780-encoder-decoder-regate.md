@@ -1,6 +1,6 @@
 # V7.8.0 — encoder–decoder merge, full re-run and speed re-gate
 
-Status: **merged to `main` at `c617d9c`; campaign running.** Started 2026-12-08.
+Status: **merged to `main` at `c617d9c`; campaign about half done, paused for a server shutdown on 2026-12-10.** Started 2026-12-08.
 
 ## Scope (user, 2026-12-08)
 
@@ -59,8 +59,8 @@ Why the V7.7.2 bundles (verified 2026-12-09, `results/v780_work/r2_probe/`):
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | small 10/10 done; large running since 2026-12-09 13:34Z; XL, added at 14:05Z, goes next, then medium, longest first (`tools/train_queue.py`). The first start, at 03:22Z, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
-| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | running; 6/27 units done (`tools/eval_queue.py`) |
+| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | 15/40 done at 2026-12-10 07:20Z: small 10/10, large 5/10. Running: large 2, XL 5. Pending: large 3, XL 5, medium 10, longest first (`tools/train_queue.py`). The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
+| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | 12/27 units done, 6 running, 9 pending (`tools/eval_queue.py`). Done: all small units except `r2` simple-v2; `r2` canaries at every size; `r2` large clean |
 | C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check | pending |
 
 Arms, same commit, same bundles, run concurrently:
@@ -77,6 +77,72 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 - Training: about 400 GPU-hours of encoder–decoder medium to XL.
 - Evaluation: about 3,000 cell-hours for the off arm, plus the fast arm
   and the small cross-check. XL cells take up to 46 h.
+
+## Progress report (2026-12-10 07:20Z)
+
+Interim and diagnostic. Twelve of 27 units are complete, so nothing here is a
+scored result; the report waits for one complete pass. Numbers come from
+`results/v780_campaign/analysis/interim.py` (output in `interim.json`).
+
+**Fast arm against off arm** (five knobs on, same cells, same host load):
+
+| Unit | Gate rows | Convergence flips | Pass/fail changes | Median / max \|ΔNRMSE\| (pp) | Cell-hours off → fast |
+|---|---:|---|---|---|---|
+| `r2` large clean | 958 | 3 ok→ERROR | 3 pass→ERROR | 9e-7 / 13.9 | 106 → 16 (6.5×) |
+| `r2` small clean | 958 | none | none | 8e-7 / 0.28 | 40 → 6.2 (6.5×) |
+| `main` small clean | 958 | none | none | 8e-7 / 0.02 | 24 → 3.7 (6.6×) |
+| `main` small simple-v2 | 720 | 9 ERROR→ok | — | 1e-5 / 0.44 | 94 → 13 (7.3×) |
+| `ed` small clean | 479 | none | none | 6e-15 / 0.07 | 28 → 5.9 (4.8×) |
+| `ed` small simple-v2 | 360 | 1 ERROR→ok | — | 1e-5 / 0.30 | 29 → 6.0 (4.8×) |
+| canaries (5 units) | 30–60 each | none | none | ≤ 5e-6 max | 1.3–2.2× |
+
+- **Speed.** The fast arm cuts clean and simple-v2 cell-hours 4.8–7.3×. The
+  encoder–decoder gains less (4.8×). That fits P3 never running on it, but
+  the cause is not isolated.
+- **The three pass→ERROR rows are one cell, repeated at OMP 1/2/4:**
+  DirectNet large TSMC6, scored `opamp` gate, `transfer` analysis. With the
+  knobs on, the DC solve visits `Vbs = −0.906 V` on `Mn1`, outside the
+  certified box (lower bound about −0.89 V), and the runtime rejects it.
+  Since the analysis is DC, P2 or P4 is the cause, not P5 or bypass.
+  One-knob reruns are still to do.
+- **The 13.9 pp outlier is DirectNet large TSMC12 `nn_subckt` AC.** NRMSE is
+  79% off and 93% fast, so the row is already ill-conditioned. AC reads the
+  Jacobian, which P2 perturbs.
+- **Numeric change elsewhere is negligible.** Medians are 1e-5 pp or less.
+
+**Retrained versus V7.7.2 bundles** (small, off arm, gate rows):
+
+- Canary: 54/60 rows identical. Clean: 832/958 identical.
+- Every differing row is in decoder-only TSMC7 or TSMC12, the two groups whose
+  retrained weights differ. This supports scoring the V7.7.2 bundles.
+
+**Not yet available:** the medium, large and XL encoder–decoder units (still
+training) and the `r2` medium and XL clean units and every `r2` simple-v2
+unit (running). Also pending: the October comparison, one-knob attribution of
+the flips, and per-family scoreboards.
+
+### Resume after the shutdown
+
+A shutdown kills both supervisors, every trainer (an XL encoder–decoder job
+loses up to about 35 h) and every running cell. Nothing completed is lost:
+validated bundles, collected units and finished cell logs all stay on disk.
+
+```bash
+cd /data2/home/shenshan/PyCircuitSim/results/v780_campaign
+git -C source status --porcelain           # must print nothing (frozen c617d9c)
+nvidia-smi                                 # A100s 0/2/3/4; never GPU 1
+PY=/data2/home/shenshan/.conda/envs/pycircuitsim/bin/python
+setsid nohup $PY -u tools/train_queue.py --slots 1 --gpus 0 0 2 2 3 3 4 >> logs/train_queue.log 2>&1 < /dev/null &
+setsid nohup $PY -u tools/eval_queue.py --par 8 --units 8 >> logs/eval_queue.log 2>&1 < /dev/null &
+```
+
+- **Training.** A `running` record whose trainer is gone is checked first. A
+  validating bundle is marked complete. Otherwise its partial `_best.pt` is
+  parked under `train_state/interrupted/`, because the trainer refuses to
+  overwrite it, and the job is requeued.
+- **Evaluation.** A `running` unit with no live process is relaunched.
+  `v710_regate.sh` skips every cell whose log already carries `V710_DONE`.
+- **Status:** `tools/train_queue.py --status`, `tools/eval_queue.py --status`.
 
 ## Purge
 
