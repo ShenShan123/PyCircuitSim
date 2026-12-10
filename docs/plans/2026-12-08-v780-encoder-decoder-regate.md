@@ -1,6 +1,6 @@
 # V7.8.0 — encoder–decoder merge, full re-run and speed re-gate
 
-Status: **merged to `main` at `c617d9c`; campaign about half done, paused for a server shutdown on 2026-12-10.** Started 2026-12-08.
+Status: **merged to `main` at `c617d9c`; campaign resumed 2026-12-10 12:30Z after a server shutdown.** Started 2026-12-08.
 
 ## Scope (user, 2026-12-08)
 
@@ -59,9 +59,9 @@ Why the V7.7.2 bundles (verified 2026-12-09, `results/v780_work/r2_probe/`):
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | 15/40 done at 2026-12-10 07:20Z: small 10/10, large 5/10. Running: large 2, XL 5. Pending: large 3, XL 5, medium 10, longest first (`tools/train_queue.py`). The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
-| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | 12/27 units done, 6 running, 9 pending (`tools/eval_queue.py`). Done: all small units except `r2` simple-v2; `r2` canaries at every size; `r2` large clean |
-| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check | pending |
+| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | 15/40 done: small 10/10, large 5/10. The shutdown killed seven trainers: two large jobs near epoch 170 of 300, and five XL jobs at up to epoch 60. The trainer can only warm-start from weights, so all seven restart from scratch. Their partial files are parked in `train_state/interrupted/`. Resumed 12:30Z: 7 XL running; pending: XL 3, large 5, medium 10, longest first (`tools/train_queue.py`). For the five restarted XL jobs that were checked, the first 2–3 epoch losses match the pre-shutdown logs at the printed five decimals. Each ED trainer uses about 2.7 GB of GPU memory. The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
+| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | 12/27 units done (`tools/eval_queue.py`). Done: all small units except `r2` simple-v2; `r2` canaries at every size; `r2` large clean. Resumed 12:45Z: the six running `r2` units relaunched. Each skipped exactly its finished cells. Every fast arm was already complete, so only off-arm cells rerun: XL clean 8, XL simple-v2 8, small simple-v2 8, medium 3, large 1. Nine ED units wait for bundles |
+| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z until it settles) | pending |
 
 Arms, same commit, same bundles, run concurrently:
 
@@ -177,6 +177,18 @@ setsid nohup $PY -u tools/eval_queue.py --par 8 --units 8 >> logs/eval_queue.log
   shutdown death, move the record into the matching `interrupted/` folder
   and restart.
 - **Status:** `tools/train_queue.py --status`, `tools/eval_queue.py --status`.
+  The training status call reloads every complete bundle, which took over
+  10 min on the saturated disk after the reboot. Reading the record JSONs
+  is faster.
+- **Watchdog (added 2026-12-10).** `tools/watchdog.sh` runs every 20 min
+  from the user crontab (`13,33,53 * * * *`). It relaunches a dead
+  supervisor with the commands above only when all of these hold: no
+  supervisor process exists, the lock is free, the worktree is clean, no
+  record needs diagnosis, and work remains. It logs to
+  `logs/watchdog.log`. `pre_shutdown.sh` pauses it until the next boot.
+  Tested: a killed eval supervisor was relaunched, and the new one adopted
+  all six live units. To remove it:
+  `crontab -l | grep -v v780_campaign/tools/watchdog.sh | crontab -`.
 
 ## Purge
 
