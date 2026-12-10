@@ -94,7 +94,7 @@ scored result; the report waits for one complete pass. Numbers come from
 | `main` small simple-v2 | 720 | 9 ERROR→ok | — | 1e-5 / 0.44 | 94 → 13 (7.3×) |
 | `ed` small clean | 479 | none | none | 6e-15 / 0.07 | 28 → 5.9 (4.8×) |
 | `ed` small simple-v2 | 360 | 1 ERROR→ok | — | 1e-5 / 0.30 | 29 → 6.0 (4.8×) |
-| canaries (5 units) | 30–60 each | none | none | ≤ 5e-6 max | 1.3–2.2× |
+| canaries (6 units) | 30–60 each | none | none | ≤ 5e-6 max | 1.3–2.2× |
 
 - **Speed.** The fast arm cuts clean and simple-v2 cell-hours 4.8–7.3×. The
   encoder–decoder gains less (4.8×). That fits P3 never running on it, but
@@ -103,8 +103,11 @@ scored result; the report waits for one complete pass. Numbers come from
   DirectNet large TSMC6, scored `opamp` gate, `transfer` analysis. With the
   knobs on, the DC solve visits `Vbs = −0.906 V` on `Mn1`, outside the
   certified box (lower bound about −0.89 V), and the runtime rejects it.
-  Since the analysis is DC, P2 or P4 is the cause, not P5 or bypass.
-  One-knob reruns are still to do.
+  One-knob reruns attribute it to **P4 (batched devices)**: P4 alone
+  reproduces the ERROR, while P2, P3, the P5 lagged Jacobian and bypass
+  each pass alone (`results/v780_campaign/analysis/knob_attr/`). P4's
+  batch rows depart from batch-1 values by float32 rounding, which moved
+  the Newton path out of the box.
 - **The 13.9 pp outlier is DirectNet large TSMC12 `nn_subckt` AC.** NRMSE is
   79% off and 93% fast, so the row is already ill-conditioned. AC reads the
   Jacobian, which P2 perturbs.
@@ -116,16 +119,37 @@ scored result; the report waits for one complete pass. Numbers come from
 - Every differing row is in decoder-only TSMC7 or TSMC12, the two groups whose
   retrained weights differ. This supports scoring the V7.7.2 bundles.
 
+**Encoder–decoder against October** (small, off arm, against the kept
+2026-10-10 `data.json`):
+
+- All 869 shared gate rows are identical in status and metrics: canary
+  30, clean 479, simple-v2 360. The 35 October-only rows belong to
+  simple-v2 cases deleted in V7.7.8.
+- Training on the merged trainer therefore reproduces the October small
+  bundles in every scored detail.
+
 **Not yet available:** the medium, large and XL encoder–decoder units (still
 training) and the `r2` medium and XL clean units and every `r2` simple-v2
-unit (running). Also pending: the October comparison, one-knob attribution of
-the flips, and per-family scoreboards.
+unit (running). Also pending: one-knob attribution of the simple-v2 flips,
+the October comparison at medium to XL, and per-family scoreboards.
 
 ### Resume after the shutdown
 
 A shutdown kills both supervisors, every trainer (an XL encoder–decoder job
 loses up to about 35 h) and every running cell. Nothing completed is lost:
 validated bundles, collected units and finished cell logs all stay on disk.
+
+Before the shutdown, stop only the supervisors:
+
+```bash
+bash /data2/home/shenshan/PyCircuitSim/results/v780_campaign/tools/pre_shutdown.sh
+```
+
+Otherwise a worker that dies before its supervisor gets recorded at
+shutdown. Signal deaths (exit −15/−9, 143/137) are already read as
+interruptions, not failures.
+
+After the reboot:
 
 ```bash
 cd /data2/home/shenshan/PyCircuitSim/results/v780_campaign
@@ -140,8 +164,18 @@ setsid nohup $PY -u tools/eval_queue.py --par 8 --units 8 >> logs/eval_queue.log
   validating bundle is marked complete. Otherwise its partial `_best.pt` is
   parked under `train_state/interrupted/`, because the trainer refuses to
   overwrite it, and the job is requeued.
-- **Evaluation.** A `running` unit with no live process is relaunched.
-  `v710_regate.sh` skips every cell whose log already carries `V710_DONE`.
+- **Evaluation.** A `running` or `interrupted` unit with no live process is
+  relaunched. `v710_regate.sh` skips every cell whose log already carries
+  one valid `V710_DONE` with the same campaign digest. Tested in place on
+  the finished `small_main_canary`: both arms exited 0, 10/10 cells were
+  skipped, no log changed, and all 36 manifest digests were unchanged
+  (`analysis/manifest_digests_before_resume.txt`).
+- **Duplicates.** Each supervisor holds a `flock` on
+  `{train,eval}_state/supervisor.lock`; a second copy exits.
+- **A remaining `failed` or `needs_review` record** is a real failure, so
+  the supervisor refuses to start. Inspect its log. If it records a
+  shutdown death, move the record into the matching `interrupted/` folder
+  and restart.
 - **Status:** `tools/train_queue.py --status`, `tools/eval_queue.py --status`.
 
 ## Purge
