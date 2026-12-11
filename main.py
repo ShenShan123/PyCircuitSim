@@ -345,7 +345,9 @@ def check_outputs(args: argparse.Namespace) -> None:
             if getattr(args, "data_finetune_size", 0):
                 fine = path.with_name(f"finetune_{path.name}")
                 paths.extend((fine, fine.with_suffix(".npz.complete")))
-    if args.stage in ("train", "flow") and not getattr(args, "train_overwrite", False):
+    # A resumed run continues its own partial bundle, so those files must exist.
+    if (args.stage in ("train", "flow") and not getattr(args, "train_overwrite", False)
+            and not getattr(args, "train_resume", False)):
         for stem, _ in training_commands(args):
             paths.extend(args.checkpoint_dir / f"{stem}{suffix}" for suffix in (
                 "_best.pt", "_norm.npz", "_config.npz", "_best.pt.complete"))

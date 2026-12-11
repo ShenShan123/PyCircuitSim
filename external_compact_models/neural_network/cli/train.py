@@ -124,6 +124,8 @@ def _run(args: argparse.Namespace) -> None:
             raise SystemExit("--worst-group-floors requires six positive numbers") from exc
         if len(floors) != 6 or any(not math.isfinite(value) or value <= 0 for value in floors):
             raise SystemExit("--worst-group-floors requires six finite positive numbers")
+    if args.resume and args.overwrite:
+        raise SystemExit("--resume continues a run; it cannot be combined with --overwrite")
     data_path = _resolve_data_path(args)
     if not data_path.exists():
         raise SystemExit(f"Dataset not found: {data_path}")
@@ -200,6 +202,7 @@ def _run(args: argparse.Namespace) -> None:
         "id_asinh_scale": args.id_asinh_scale,
         "cosine_epochs": args.cosine_epochs,
         "save_epoch_snapshots": args.save_epoch_snapshots,
+        "resume": args.resume,
     }
     print(
         f"\n=== Training {args.model} ({args.size}, full-terminal) "
