@@ -1,6 +1,6 @@
 # V7.8.0 — encoder–decoder merge, full re-run and speed re-gate
 
-Status: **merged to `main` at `c617d9c`; campaign resumed 2026-12-10 12:30Z after a server shutdown.** Started 2026-12-08.
+Status: **merged to `main` at `c617d9c`; campaign paused for a second server shutdown on 2026-12-11 (supervisors stopped 04:40Z). A crontab watchdog resumes it after the reboot.** Started 2026-12-08.
 
 ## Scope (user, 2026-12-08)
 
@@ -59,9 +59,9 @@ Why the V7.7.2 bundles (verified 2026-12-09, `results/v780_work/r2_probe/`):
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | 15/40 done: small 10/10, large 5/10. The shutdown killed seven trainers: two large jobs near epoch 170 of 300, and five XL jobs at up to epoch 60. The trainer can only warm-start from weights, so all seven restart from scratch. Their partial files are parked in `train_state/interrupted/`. Resumed 12:30Z: 7 XL running; pending: XL 3, large 5, medium 10, longest first (`tools/train_queue.py`). For the five restarted XL jobs that were checked, the first 2–3 epoch losses match the pre-shutdown logs at the printed five decimals. Each ED trainer uses about 2.7 GB of GPU memory. The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
-| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | 12/27 units done (`tools/eval_queue.py`). Done: all small units except `r2` simple-v2; `r2` canaries at every size; `r2` large clean. Resumed 12:45Z: the six running `r2` units relaunched. Each skipped exactly its finished cells. Every fast arm was already complete, so only off-arm cells rerun: XL clean 8, XL simple-v2 8, small simple-v2 8, medium 3, large 1. Nine ED units wait for bundles |
-| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z until it settles) | pending |
+| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | 15/40 done: small 10/10, large 5/10. No bundle has finished since 2026-12-10 05:54Z; the [2026-12-11 report](#progress-report-2026-12-11-0500z) lists the interruptions. After the reboot, 25 jobs remain: XL 10, large 5, medium 10, longest first (`tools/train_queue.py`). The trainer can only warm-start from weights, so every interrupted job restarts from scratch, with its partial files parked in `train_state/interrupted/`. Restarted jobs repeat their first epochs: in five XL restarts that were checked, the first 2–3 epoch losses match the earlier logs at the printed five decimals. Each ED trainer uses about 2.7 GB of GPU memory. The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
+| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | 14/27 units done (`tools/eval_queue.py`): every small unit, the `r2` canaries at every size, and `r2` large clean and simple-v2. At the second shutdown, four `r2` units were still running their off arms (every fast arm is complete): XL clean 8/150 cells, XL simple-v2 4/230, medium clean 148/150, medium simple-v2 229/230. Nine ED units wait for bundles. A relaunched unit skips exactly its finished cells; this was verified at the first resume. Evaluation runs on CPU, so the GPU fault does not affect it. No cell finished after the first reboot shows an NGSPICE timeout or a reference error |
+| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z; still 96% at 17:17Z, under 1% at 19:17Z, so treat 19:17Z as the end). The `r2` small simple-v2 cell-hour ratio is not a speed measurement: 217 of its 230 off-arm cells ran after the reboot, mostly during the saturation, while its fast arm ran before the shutdown | pending |
 
 Arms, same commit, same bundles, run concurrently:
 
@@ -77,6 +77,79 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 - Training: about 400 GPU-hours of encoder–decoder medium to XL.
 - Evaluation: about 3,000 cell-hours for the off arm, plus the fast arm
   and the small cross-check. XL cells take up to 46 h.
+
+## Progress report (2026-12-11 05:00Z)
+
+This report is interim and diagnostic. Fourteen of 27 units are complete, and
+none of the encoder–decoder bundles have been evaluated beyond small. Numbers
+come from `analysis/interim.py`. Its output is `interim.json`; the 07:20Z
+output is kept as `interim_20261210T0720Z.json`.
+
+**Interruptions since the last report:**
+
+| When (UTC) | Event | Lost |
+|---|---|---|
+| 12-10 ~10:05Z | Server shutdown | 7 trainers: two large near epoch 170, five XL at up to epoch 60; 28 off-arm cells |
+| 12-10 12:00–19:17Z | After the reboot, other users' jobs kept the data disk (`/dev/sdd`) about 95% busy | Inflated cell wall times; no timeouts |
+| 12-10 14:10Z | GPU 2 fell off the bus, and new CUDA processes have failed box-wide since then | 2 XL trainers (1.7 h); no new training job could start |
+| 12-11 ~05:40Z | Second server shutdown | 5 XL trainers at epochs 80–150, about 17 h each; about 20 running cells, 7 of them about 16 h old |
+
+In total, about 160 trainer-hours were lost. The trainer has no full-state
+resume, so any interruption costs a job's entire run.
+
+**Training rate.** An XL encoder–decoder epoch takes about 11.5 min with two
+jobs on a GPU, and 6.5 min with one. A run stops at epoch 300, or 80 epochs
+after its best. All five XL jobs were still improving when killed:
+`tsmc6` nmos last improved at epoch 144 of 150, and the other four at their
+last printed epoch, 80–86. So one XL job needs at least 30 h, and two to a GPU
+plausibly 45–55 h. With 25 jobs left on 7 slots, training needs about 4
+uninterrupted days. The encoder–decoder XL evaluation then needs up to 2 more,
+because its cells take up to 46 h.
+
+**Two new units, fast arm against off arm.** Neither has pass/fail rows,
+which the 07:20Z table shows as "—".
+
+| Unit | Gate rows | Convergence flips | Median / max \|ΔNRMSE\| (pp) | Cell-hours off → fast |
+|---|---:|---|---|---|
+| `r2` large simple-v2 | 720 | 8 ERROR→ok, 5 ok→ERROR | 1e-5 / 1.96 | 167 → 26 (6.3×) |
+| `r2` small simple-v2 | 720 | 8 ERROR→ok | 1e-5 / 0.44 | 132 → 17 (no speed claim: the off arm ran after the reboot) |
+
+- **Large simple-v2: the fast arm newly fails five rows.** Decoder-only
+  TSMC6 and TSMC7 `diode_load` fail `supply_down` and `supply_ramp`, and
+  DirectNet TSMC12 `nand2` fails `input_b`. These are the first ok→ERROR
+  flips outside the DirectNet TSMC6 opamp `transfer` cell, which was
+  attributed to P4.
+- **Rows the fast arm newly solves:**
+  - Large: DirectNet TSMC6 `opamp_rejection` (4 analyses) and
+    `beta_multiplier` `supply_down`; decoder-only `diode_load` `load_high`
+    at TSMC6, TSMC7 and TSMC16.
+  - Small: DirectNet TSMC12 `sram6t_modes` write margins, TSMC16
+    `ota_5t_buffer` and TSMC5 `unity_gain_buffer` transfer; decoder-only
+    TSMC5 `ldo_regulator` (4 analyses).
+- **One-knob attribution is still pending** for every flip except the opamp
+  `transfer` cell.
+- The earlier units' rows and the retrained-versus-V7.7.2 cross-check are
+  unchanged from the 07:20Z report.
+
+**Resume after this shutdown.** It is automatic:
+
+- `pre_shutdown.sh` stopped both supervisors at 04:40Z and paused the
+  watchdog for the current boot only. Trainers and cells kept running until
+  power-off.
+- Within 20 min of the reboot, the crontab watchdog relaunches both
+  supervisors. It does so only if the worktree is clean and no record needs
+  diagnosis.
+- Training uses `--gpus 0 0 2 2 3 3 4` if GPU 2 is a healthy A100 again, and
+  `0 0 3 3 4 4` if not.
+- Training is not relaunched while `nvidia-smi -L` reports a fault. In that
+  case an admin must reset the GPU.
+- Check progress with `tail logs/watchdog.log logs/*_queue.log`. The manual
+  commands under "Resume after the shutdown" still work.
+
+**Option.** A full-state checkpoint and resume (weights, optimizer, EMA,
+scheduler and RNG) would cap what each interruption costs. It would change
+the trainer on the frozen `c617d9c`, though, so it would need its own
+reproducibility gate before campaign use.
 
 ## Progress report (2026-12-10 07:20Z)
 
