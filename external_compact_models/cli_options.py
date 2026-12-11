@@ -252,6 +252,10 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
     parser.add_argument("--exp-name", type=str)
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument(
+        "--resume", action="store_true",
+        help="Continue an interrupted run from {stem}_resume.pt; refuses if the commit, seed, data, split or any training argument changed",
+    )
+    parser.add_argument(
         "--swa-mode", choices=["none", "ema", "swa"], default="none",
     )
     parser.add_argument("--ema-decay", type=float, default=0.999)

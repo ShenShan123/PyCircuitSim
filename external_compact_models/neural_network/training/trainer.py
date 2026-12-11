@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import copy
 import os
+import random
 import time
 import hashlib
 import json
 import subprocess
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Optional, Sequence, Set, Tuple
 
@@ -98,6 +100,13 @@ def _full_terminal_dataset_provenance(data_path: str) -> Dict[str, object]:
     }
 
 
+def _dataset_resume_identity(provenance: Dict[str, object]) -> Dict[str, object]:
+    """The dataset fields a resumed run must share with the run it continues."""
+    return {key: provenance.get(key) for key in (
+        "dataset", "dataset_sha256", "dataset_completion_marker_sha256",
+        "dataset_source_commit")}
+
+
 # ── Batch iteration (V7.0.2) ───────────────────────────────────────────────
 
 class _DeviceBatches:
@@ -150,14 +159,16 @@ def _device_resident_bytes(tensors: Sequence[torch.Tensor]) -> int:
 
 def _pick_loader(
     tensors: Sequence[torch.Tensor], batch_size: int, shuffle: bool,
-    device: torch.device, label: str,
+    device: torch.device, label: str, force: Optional[str] = None,
 ):
     """Return a GPU-resident iterator when it fits, else a ``DataLoader``.
 
     Override with ``BSIMAR_LOADER=torch`` to force the legacy path (e.g.
     to reproduce a historical run) or ``=device`` to force residency.
+    ``force`` (a resumed run's saved kind) takes precedence over both, since
+    the two kinds shuffle from different generators.
     """
-    choice = os.environ.get("BSIMAR_LOADER", "auto").lower()
+    choice = force or os.environ.get("BSIMAR_LOADER", "auto").lower()
     if choice not in ("auto", "torch", "device"):
         raise ValueError(
             f"BSIMAR_LOADER must be auto|torch|device, got {choice!r}")
@@ -183,6 +194,88 @@ def _pick_loader(
     return DataLoader(
         TensorDataset(*tensors), batch_size=batch_size, shuffle=shuffle,
         num_workers=_NUM_WORKERS, pin_memory=True, persistent_workers=True)
+
+
+# ── Full-state resume (V7.8.0) ─────────────────────────────────────────────
+#
+# A run writes ``{prefix}_resume.pt`` after every epoch; ``resume=True``
+# continues from it so an interrupted job finishes bit-identically to an
+# uninterrupted one. The state captures everything the next epoch reads:
+# model, fused AdamW, cosine schedule, EMA, selection counters, the exact
+# ``_best.pt``/``_norm.npz`` bytes, and every RNG. Only the device-resident
+# loader is resumable: a recreated ``DataLoader`` draws a worker base seed
+# from the CPU generator that the uninterrupted run drew once, at epoch 1.
+
+# Metadata that may legitimately differ between the original run and a resume.
+_RESUME_VOLATILE_METADATA = frozenset({"visible_devices", "resumes"})
+
+
+def resume_state_path(save_prefix: str) -> Path:
+    """Return the per-epoch resume file of one checkpoint stem."""
+    return CHECKPOINT_DIR / f"{save_prefix}_resume.pt"
+
+
+def _resume_unsupported(
+    swa_mode: str, save_epoch_snapshots: bool, worst_group_loss: Optional[nn.Module],
+) -> Optional[str]:
+    """Name the active mode that resume does not cover, if any."""
+    if swa_mode == "swa":
+        return "SWA (--swa-mode swa)"
+    if save_epoch_snapshots:
+        return "epoch snapshots (--save-epoch-snapshots)"
+    if worst_group_loss is not None:
+        return "the worst-group loss (--lam-worst-group)"
+    return None
+
+
+def _capture_rng(device: torch.device) -> Dict[str, object]:
+    kind, keys, position, has_gauss, cached = np.random.get_state()
+    state: Dict[str, object] = {
+        "python": random.getstate(),
+        "numpy": {"kind": kind, "keys": torch.from_numpy(keys.astype(np.int64)),
+                  "position": int(position), "has_gauss": int(has_gauss),
+                  "cached_gaussian": float(cached)},
+        "torch": torch.get_rng_state(),
+    }
+    if device.type == "cuda":
+        state["cuda"] = torch.cuda.get_rng_state(device)
+    return state
+
+
+def _restore_rng(state: Dict[str, object], device: torch.device) -> None:
+    random.setstate(state["python"])
+    numpy_state = state["numpy"]
+    np.random.set_state((
+        numpy_state["kind"], numpy_state["keys"].numpy().astype(np.uint32),
+        numpy_state["position"], numpy_state["has_gauss"],
+        numpy_state["cached_gaussian"]))
+    torch.set_rng_state(state["torch"])
+    if device.type == "cuda":
+        torch.cuda.set_rng_state(state["cuda"], device)
+
+
+def _bytes_tensor(data: bytes) -> torch.Tensor:
+    return torch.frombuffer(bytearray(data), dtype=torch.uint8)
+
+
+def _write_resume_state(path: Path, state: Dict[str, object]) -> None:
+    """Atomically replace the resume file, durable across a power cut."""
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("wb") as handle:
+        torch.save(state, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def discard_resume_state(save_prefix: str) -> None:
+    """Remove the resume file once the bundle's completion marker exists."""
+    resume_state_path(save_prefix).unlink(missing_ok=True)
 
 
 # ── Pre-flight checks ──────────────────────────────────────────────────────
@@ -403,6 +496,8 @@ def _train_loop(
     worst_group_loss: Optional[nn.Module] = None,
     worst_group_ids: Optional[np.ndarray] = None,
     worst_group_coefficient: float = 0.0,
+    resume: bool = False,
+    resume_identity: Optional[Dict[str, object]] = None,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     horizon = epochs if cosine_epochs is None else cosine_epochs
     if epochs < 1 or horizon < epochs or horizon < 1:
@@ -433,6 +528,48 @@ def _train_loop(
         split_digest.update(name.encode())
         split_digest.update(np.asarray(ds.row_ids, dtype=np.int64).tobytes())
     metadata["split_order_sha256"] = split_digest.hexdigest()
+
+    # Everything that must match for a resumed run to continue this one:
+    # commit, dirty flag, seed, split order, dataset hash (entry point) and
+    # every training argument. The GPU UUID may differ; the GPU model may not.
+    unsupported = _resume_unsupported(swa_mode, save_epoch_snapshots, worst_group_loss)
+    identity = json.dumps({
+        "metadata": {key: value for key, value in metadata.items()
+                     if key not in _RESUME_VOLATILE_METADATA},
+        "loop": {
+            "epochs": epochs, "cosine_epochs": horizon, "batch_size": batch_size,
+            "lr": lr, "weight_decay": weight_decay, "patience": patience,
+            "save_prefix": save_prefix, "is_transformer": is_transformer,
+            "class_weights": class_weights, "subthresh": subthresh,
+            "lam_subthresh": lam_subthresh, "subthresh_s2": subthresh_s2,
+            "subthresh_upper": subthresh_upper, "subthresh_floor": subthresh_floor,
+            "subthresh_off_floor": subthresh_off_floor,
+            "subthresh_ceiling_k": subthresh_ceiling_k,
+            "subthresh_ceiling_w": subthresh_ceiling_w, "clip_grad": clip_grad,
+            "autoregressive_validation": autoregressive_validation,
+            "autoregressive_training": autoregressive_training,
+        },
+        "entry": resume_identity or {},
+    }, sort_keys=True, default=str)
+    resume_path = resume_state_path(save_prefix)
+    resume_state: Optional[Dict[str, object]] = None
+    if resume:
+        if unsupported is not None:
+            raise ValueError(f"resume is not supported with {unsupported}")
+        if not resume_path.is_file():
+            raise FileNotFoundError(f"no resume state to continue from: {resume_path}")
+        resume_state = torch.load(str(resume_path), map_location="cpu", weights_only=True)
+        if resume_state.get("identity") != identity:
+            saved = json.loads(str(resume_state.get("identity", "{}")))
+            current = json.loads(identity)
+            differing = sorted(
+                f"{part}.{key}" for part in current
+                for key in set(current[part]) | set(saved.get(part, {}))
+                if current[part].get(key) != saved.get(part, {}).get(key))
+            raise ValueError(
+                f"refusing to resume {save_prefix}: the run identity changed "
+                f"({', '.join(differing) or 'format'})")
+        print(f"  Resuming after epoch {resume_state['epoch']} from {resume_path.name}")
     if amp:
         print("  AMP: bf16 autocast ON (train + validation)")
     if autoregressive_validation and not is_transformer:
@@ -522,14 +659,20 @@ def _train_loop(
         # Raw labels stay canonical float64; group IDs are row-aligned.
         train_tensors += (torch.as_tensor(train_ds.raw_outputs, dtype=torch.float64),
                           torch.as_tensor(worst_group_ids, dtype=torch.long))
+    forced = resume_state["loader_kinds"] if resume_state is not None else {}
     train_loader = _pick_loader(
-        train_tensors, batch_size, True, device, "train")
+        train_tensors, batch_size, True, device, "train", forced.get("train"))
     val_loader = _pick_loader(
         (val_ds.inputs, val_ds.outputs, val_ds.tech_codes),
-        batch_size, False, device, "val")
+        batch_size, False, device, "val", forced.get("val"))
     test_loader = _pick_loader(
         (test_ds.inputs, test_ds.outputs, test_ds.tech_codes),
-        batch_size, False, device, "test")
+        batch_size, False, device, "test", forced.get("test"))
+    loader_kinds = {
+        label: "device" if isinstance(loader, _DeviceBatches) else "torch"
+        for label, loader in (("train", train_loader), ("val", val_loader),
+                              ("test", test_loader))}
+    resumable = unsupported is None and set(loader_kinds.values()) == {"device"}
 
     # V7.0.2 — fused AdamW folds the whole parameter update into one
     # kernel. At these model sizes the step is launch-overhead-bound, so
@@ -614,7 +757,7 @@ def _train_loop(
     best_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"
 
-    if best_path.exists() and not overwrite:
+    if best_path.exists() and not overwrite and resume_state is None:
         raise SystemExit(
             f"Refusing to overwrite {best_path}. "
             "Pass --overwrite or pick a unique --exp-name.")
@@ -633,8 +776,37 @@ def _train_loop(
           f"(patience={patience})")
     t0 = time.time()
     epoch = 0
+    prior_wall = 0.0
+    best_bytes: Optional[bytes] = None
+    norm_bytes: Optional[bytes] = None
+    resumes: list = []
+    if resume_state is not None:
+        model.load_state_dict(resume_state["model"])
+        optimizer.load_state_dict(resume_state["optimizer"])
+        scheduler.load_state_dict(resume_state["scheduler"])
+        if avg_model is not None:
+            avg_model.load_state_dict(resume_state["average_model"])
+        best_val = float(resume_state["best_val"])
+        selected_epoch = int(resume_state["selected_epoch"])
+        bad = int(resume_state["bad"])
+        epoch = int(resume_state["epoch"])
+        prior_wall = float(resume_state["wall_seconds"])
+        # The loop saves _best.pt before the resume file, so a kill between
+        # the two leaves a newer _best.pt; restore the one this state selected.
+        best_bytes = resume_state["best_checkpoint"].numpy().tobytes()
+        norm_bytes = resume_state["normalization"].numpy().tobytes()
+        best_path.write_bytes(best_bytes)
+        norm_path.write_bytes(norm_bytes)
+        resumes = json.loads(str(resume_state["resumes"])) + [{
+            "after_epoch": epoch, "at": datetime.now(timezone.utc).isoformat(),
+            "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")}]
+        metadata["resumes"] = resumes
+        _restore_rng(resume_state["rng"], device)  # last: nothing may draw after it
+    # A resumed run that had already stopped goes straight to the final phase.
+    stopped = resume_state is not None and bad >= patience
+    remaining = range(0) if stopped else range(epoch + 1, epochs + 1)
 
-    for epoch in range(1, epochs + 1):
+    for epoch in remaining:
         train_loss, train_aux = _epoch_train(
             model, train_loader, criterion, optimizer, device, is_transformer,
             ema_model=avg_model if swa_mode == "ema" else None,
@@ -674,6 +846,8 @@ def _train_loop(
             state_src = avg_model.module if avg_active else model
             torch.save(state_src.state_dict(), str(best_path))
             normalizer.stats.save(str(norm_path))
+            if resumable:
+                best_bytes, norm_bytes = best_path.read_bytes(), norm_path.read_bytes()
             marker = " *best*"
         else:
             bad += 1
@@ -686,11 +860,30 @@ def _train_loop(
             print(f"  {epoch:4d} | train={train_loss:.5f}{extra} "
                   f"val={val_loss:.5f} lr={lr_now:.2e}{marker}")
 
+        # Written after _best.pt, so the file always names an epoch whose
+        # best checkpoint it carries; nothing below draws from any RNG.
+        if resumable and best_bytes is not None:
+            _write_resume_state(resume_path, {
+                "format": 1, "identity": identity, "epoch": epoch,
+                "model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "average_model": avg_model.state_dict() if avg_model is not None else {},
+                "best_val": best_val, "selected_epoch": selected_epoch, "bad": bad,
+                "wall_seconds": prior_wall + time.time() - t0,
+                "loader_kinds": loader_kinds,
+                "best_checkpoint": _bytes_tensor(best_bytes),
+                "normalization": _bytes_tensor(norm_bytes),
+                "resumes": json.dumps(resumes),
+                "rng": _capture_rng(device),
+            })
+
         if bad >= patience:
             print(f"  Early stop at epoch {epoch}")
             break
+    if stopped:
+        print(f"  Resumed run had already stopped at epoch {epoch}")
 
-    elapsed = time.time() - t0
+    elapsed = prior_wall + time.time() - t0
     metadata.update({
         "epochs_run": epoch, "selected_epoch": selected_epoch,
         "early_stop_epoch": epoch if bad >= patience else None,
@@ -765,6 +958,7 @@ def train_directnet(
     id_asinh_scale: Optional[float] = None,
     cosine_epochs: Optional[int] = None,
     save_epoch_snapshots: bool = False,
+    resume: bool = False,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface DirectNet-Full checkpoint bundle."""
     from neural_network.models.direct_net import DirectNet
@@ -843,6 +1037,8 @@ def train_directnet(
         run_metadata=run_metadata,
         cosine_epochs=cosine_epochs,
         save_epoch_snapshots=save_epoch_snapshots,
+        resume=resume,
+        resume_identity=_dataset_resume_identity(dataset_provenance),
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"
@@ -857,6 +1053,7 @@ def train_directnet(
         **dataset_provenance,
         "training": run_metadata,
     }, sort_keys=True, indent=2) + "\n")
+    discard_resume_state(save_prefix)
     return trained
 
 
@@ -901,6 +1098,7 @@ def train_transformer(
     worst_group_min_count: int = 64,
     worst_group_weight_cap: float = 4.0,
     worst_group_bound_labels: bool = False,
+    resume: bool = False,
 ) -> Tuple[nn.Module, _NormalizerBase]:
     """Train a six-surface BSIM-AR-Full checkpoint bundle.
 
@@ -1098,6 +1296,8 @@ def train_transformer(
         save_epoch_snapshots=save_epoch_snapshots,
         worst_group_loss=worst_loss, worst_group_ids=worst_ids,
         worst_group_coefficient=lam_worst_group,
+        resume=resume,
+        resume_identity=_dataset_resume_identity(dataset_provenance),
     )
     checkpoint_path = CHECKPOINT_DIR / f"{save_prefix}_best.pt"
     norm_path = CHECKPOINT_DIR / f"{save_prefix}_norm.npz"
@@ -1123,4 +1323,5 @@ def train_transformer(
         ),
         **dataset_provenance,
     }, sort_keys=True, indent=2) + "\n")
+    discard_resume_state(save_prefix)
     return trained
