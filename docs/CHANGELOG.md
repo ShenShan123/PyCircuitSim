@@ -69,6 +69,22 @@ owns the status and evidence.
     `release/v7.7.2`, which remain on origin.
   - Kept, because the approved list does not name them: `recipe_bench` and
     the empty `v771_r2_training`.
+- **Full-state trainer resume** (2026-12-11, `8bf8d88`, merged at `4f4c67f`).
+  - After every epoch, the trainer atomically writes `{prefix}_resume.pt`:
+    model, fused AdamW, cosine schedule, EMA, selection counters, the exact
+    `_best.pt`/`_norm.npz` bytes and every RNG.
+  - `--resume` continues the run and must select the byte-identical
+    checkpoint. It refuses a changed commit, seed, dataset, split or
+    argument.
+  - SWA, epoch snapshots, the worst-group loss and DataLoader runs offer no
+    resume point. A recreated DataLoader draws an extra CPU seed.
+  - Large and XL encoder–decoder jobs use it, because two server shutdowns
+    cost about 160 trainer-hours.
+  - The collected CPU test passes. The CUDA gates run after the next reboot.
+- **Project moved to `/data3`** (2026-12-11). Eval manifests record resolved
+  paths, so `results/v771_r2_checkpoints` and the OSDI `build/` directory stay
+  real at their old `/data2` paths until the campaign ends. The plan has the
+  details.
 
 ## V7.7 — full-terminal-only NN stack
 

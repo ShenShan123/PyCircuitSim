@@ -1,6 +1,11 @@
 # V7.8.0 — encoder–decoder merge, full re-run and speed re-gate
 
-Status: **merged to `main` at `c617d9c`; campaign paused for a second server shutdown on 2026-12-11 (supervisors stopped 04:40Z). A crontab watchdog resumes it after the reboot.** Started 2026-12-08.
+Status: **merged to `main` at `c617d9c`.**
+- The project moved to `/data3` on 2026-12-11. Evaluation resumed there at 13:13Z.
+- GPU training waits for the next reboot, because GPU 2 has faulted again.
+- The trainer resume is at `8bf8d88`, merged to `main` at `4f4c67f`; its CPU gate passes. After the reboot, the watchdog runs CUDA gates 1–3, then starts large and XL if they pass.
+
+Started 2026-12-08.
 
 ## Scope (user, 2026-12-08)
 
@@ -59,8 +64,8 @@ Why the V7.7.2 bundles (verified 2026-12-09, `results/v780_work/r2_probe/`):
 | Step | What | Status |
 |---|---|---|
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
-| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/2/3/4 | 15/40 done: small 10/10, large 5/10. No bundle has finished since 2026-12-10 05:54Z; the [2026-12-11 report](#progress-report-2026-12-11-0500z) lists the interruptions. After the reboot, 25 jobs remain: XL 10, large 5, medium 10, longest first (`tools/train_queue.py`). The trainer can only warm-start from weights, so every interrupted job restarts from scratch, with its partial files parked in `train_state/interrupted/`. Restarted jobs repeat their first epochs: in five XL restarts that were checked, the first 2–3 epoch losses match the earlier logs at the printed five decimals. Each ED trainer uses about 2.7 GB of GPU memory. The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
-| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | 14/27 units done (`tools/eval_queue.py`): every small unit, the `r2` canaries at every size, and `r2` large clean and simple-v2. At the second shutdown, four `r2` units were still running their off arms (every fast arm is complete): XL clean 8/150 cells, XL simple-v2 4/230, medium clean 148/150, medium simple-v2 229/230. Nine ED units wait for bundles. A relaunched unit skips exactly its finished cells; this was verified at the first resume. Evaluation runs on CPU, so the GPU fault does not affect it. No cell finished after the first reboot shows an NGSPICE timeout or a reference error |
+| C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/3/4 (GPU 2 excluded, user 2026-12-11) | **2026-12-11 14:05Z: 18/40 done**: small 10/10, large 5/10, medium 4/10 (`tsmc6` nmos installed from the [move](#project-move-to-data3-2026-12-11)), and `tsmc12` medium pmos installed at 14:03Z. 22 remain: medium 6, large 5, XL 10. Medium uses the `c617d9c` trainer; large and XL use the resume trainer, after its CUDA gates. *Earlier status:* 15/40 done: small 10/10, large 5/10. No bundle has finished since 2026-12-10 05:54Z; the [2026-12-11 report](#progress-report-2026-12-11-0500z) lists the interruptions. After the reboot, 25 jobs remain: XL 10, large 5, medium 10, longest first (`tools/train_queue.py`). The trainer can only warm-start from weights, so every interrupted job restarts from scratch, with its partial files parked in `train_state/interrupted/`. Restarted jobs repeat their first epochs: in five XL restarts that were checked, the first 2–3 epoch losses match the earlier logs at the printed five decimals. Each ED trainer uses about 2.7 GB of GPU memory. The first start, at 03:22Z on 12-09, put two jobs on GPU 1, because CUDA's default index 0 is the Blackwell. Those jobs were killed after 3 min with nothing written, and slots now pin A100 UUIDs. Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check. Seven medium decoder-only jobs were stopped when retraining ended |
+| C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780) and the `main` small cross-check (390) | **2026-12-11 13:13Z:** relaunched from `/data3`. About 20 in-flight cells were lost to the move. The relaunch skipped exactly the finished cells: medium clean 148/150, medium simple-v2 229/230, XL clean 11/150 and XL simple-v2 4/230, plus every fast-arm cell. *Earlier status:* 14/27 units done (`tools/eval_queue.py`): every small unit, the `r2` canaries at every size, and `r2` large clean and simple-v2. At the second shutdown, four `r2` units were still running their off arms (every fast arm is complete): XL clean 8/150 cells, XL simple-v2 4/230, medium clean 148/150, medium simple-v2 229/230. Nine ED units wait for bundles. A relaunched unit skips exactly its finished cells; this was verified at the first resume. Evaluation runs on CPU, so the GPU fault does not affect it. No cell finished after the first reboot shows an NGSPICE timeout or a reference error |
 | C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z; still 96% at 17:17Z, under 1% at 19:17Z, so treat 19:17Z as the end). The `r2` small simple-v2 cell-hour ratio is not a speed measurement: 217 of its 230 off-arm cells ran after the reboot, mostly during the saturation, while its fast arm ran before the shutdown | pending |
 
 Arms, same commit, same bundles, run concurrently:
@@ -150,6 +155,105 @@ which the 07:20Z table shows as "—".
   case an admin must reset the GPU.
 - Check progress with `tail logs/watchdog.log logs/*_queue.log`. The manual
   commands under "Resume after the shutdown" still work.
+
+## Project move to `/data3` (2026-12-11)
+
+The user moved the project from `/data2/home/shenshan/PyCircuitSim` to
+`/data3/home/shenshan/PyCircuitSim`. The copy ran 11:43–12:40Z, and the originals
+were deleted while every post-reboot process kept running, so those processes
+wrote into deleted files from then on. Evidence and the tool backups are in
+`results/v780_campaign/analysis/move_20261211/`.
+
+- **Two paths stay real at `/data2` until the campaign ends.** Each eval unit's
+  manifest records the *resolved* checkpoint directory and OSDI path, and a
+  drifted manifest refuses to resume. The unfinished `r2` units pin these two
+  paths, so both are byte-identical copies (`diff -r`):
+  - `/data2/.../results/v771_r2_checkpoints`
+  - `/data2/.../external_compact_models/bsim_cmg/build`
+
+  `/data2/.../PDKs/TSMC*` link to `/data3`; the manifest stores PDK paths as
+  relative keys. Do not put a symlink anywhere in a pinned path's ancestry.
+- **Manifest gate** (`move_20261211/manifest_gate.txt`):
+  - All 24 `r2` manifests regenerate byte-identically.
+  - The 12 `main`/`ed` small manifests differ only in `checkpoint_dir`. Their
+    units are complete and are never re-dispatched.
+  - New ED units record `/data3` checkpoint paths.
+- **Evaluation:**
+  - The old tree was stopped at about 13:00Z: the supervisor and 32 processes,
+    with about 20 in-flight cells lost.
+  - It was relaunched from `/data3` at 13:13Z, and the skips matched the
+    finished cells exactly (C3).
+- **Training:**
+  - Recreating the two live medium trainers' checkpoint directory at the old
+    path let them finish.
+  - `tsmc6` nmos ended at 13:04Z (early stop 126, selected 86). Its marker
+    hashes, `training_commit` `c617d9c` and clean flag were verified, and its
+    bundle and full log were installed on `/data3`. Its `/data3` record still
+    says `running`; the next supervisor validates and settles it.
+  - Three medium jobs that died of CUDA faults were parked in
+    `train_state/interrupted/20261211T131500Z/` with notes:
+    - `tsmc16` nmos and pmos: GPU 2 fell off the bus at 08:16Z.
+    - `tsmc5` pmos: it had early-stopped at epoch 68, then its final test pass
+      on GPU 3 raised `CUDA error: unknown error`.
+- **GPU 2 fell off the bus again at about 08:16Z, and no new CUDA process can
+  start anywhere on the box.** This was checked at 12:55Z. GPU work resumes
+  only after a reboot or an admin GPU reset. GPU 2 is excluded for now (user).
+- **Repairs:**
+  - `git worktree repair` relinked every moved worktree.
+  - `eval.sh`, `watchdog.sh`, `pre_shutdown.sh` and the crontab entry now use
+    `/data3`.
+  - The main checkout shows 282 mode-only changes (100644→100755) from the
+    copy; content is unchanged and the frozen worktree is clean.
+
+## Trainer resume: implemented 2026-12-11
+
+Branch `feat/v780-trainer-resume`, commit `8bf8d88` (merged at `4f4c67f`),
+worktree `results/v780_campaign/trainer_src`. It follows the design below, with three
+additions:
+- The state carries the exact `_best.pt` and `_norm.npz` bytes. The npz bytes
+  embed write times, so restoring the bytes keeps the marker hashes true.
+- Only the device-resident loader is resumable. A recreated `DataLoader` draws
+  a worker seed from the CPU generator, which the uninterrupted run drew only
+  at epoch 1. Campaign jobs force `BSIMAR_LOADER=device`.
+- `main.py`'s pre-flight lets `--train-resume` past an existing partial bundle.
+
+| Gate | Result |
+|---|---|
+| 4 (collected CPU test) | `tests/test_trainer_resume.py`, 8 passed. Removing the RNG restore or the `_best.pt` restore fails it. Full suite: 1,430 passed once the gitignored OSDI and TSMC links exist in the worktree |
+| 1–3 (CUDA) | Scripted in `analysis/trainer_resume/cuda_gates.py`. The runs are ED small, tsmc5 nmos, the campaign command at 8 epochs and 500k rows, two per GPU. Cases: control ×2, the frozen `c617d9c` trainer, a SIGKILL mid-epoch, an in-process SIGKILL between a best save and its state write (`gate_hook.py`), and both in one run. Each resumed bundle must also load in the frozen `c617d9c` runtime; a resumed CPU bundle does. A CUDA fault, an OOM or a mistimed kill yields no verdict and the gate reruns; after three such runs the watchdog alerts. The watchdog launches the gate on the GPU-4 A100, by UUID, once CUDA works. On PASS it trains `--only medium large xl`; on FAIL it alerts and holds large and XL. The CPU smoke (`--smoke-cpu`, real dataset at 20k rows) passed every case |
+
+Queue wiring (`tools/train_queue.py`, backup in `analysis/trainer_resume/`):
+- Large and XL run from `trainer_src` with `BSIMAR_LOADER=device`.
+- `validate()` accepts `c617d9c` or `8bf8d88` against the one dataset commit.
+- An interrupted resumable job keeps its bundle and relaunches with `--resume`.
+- A trainer that exits with a CUDA-fault signature in its log is recorded as
+  `interrupted`, not `failed`. The signature check flagged all three of
+  today's faults. The watchdog then waits for CUDA and relaunches it, with no
+  manual parking.
+- GPU slots name the three healthy A100s by UUID (`watchdog.sh`), because
+  indices shift if GPU 2 drops out of the PCI scan.
+- `/data2/home/shenshan/PyCircuitSim/README.md` marks that tree as
+  load-bearing.
+
+## Schedule (2026-12-11 13:30Z)
+
+1. **Until the shutdown, expected around 2026-12-12 05:00Z (user): CPU only.**
+   - Evaluation runs: the four unfinished `r2` units. Cells still running at
+     the shutdown are rerun after it; XL cells take up to 46 h.
+   - `tools/pre_shutdown.sh` runs at 04:00Z via `at` job 8. Cancel it with
+     `atrm 8` if the shutdown moves. It stops the supervisors and pauses the
+     watchdog for this boot only, so if the shutdown is late, no new eval unit
+     starts.
+   - Done at 14:03Z: the `tsmc12` medium pmos bundle is installed.
+2. **After the reboot (automatic, within 20 min):**
+   - The watchdog relaunches evaluation and the medium supervisor (6 jobs,
+     about 5 h, GPUs 0/3/4 two per GPU).
+   - It runs the CUDA gates on GPU 4 alongside (well under 1 h).
+3. **When the medium supervisor exits and the gates passed:**
+   - The watchdog relaunches training with large (5) and XL (10). At two jobs
+     per GPU that is about 4 days.
+   - The ED medium, large and XL eval units start as each size completes. ED
+     XL cells take up to 46 h.
 
 ## Trainer resume (user decision 2026-12-11)
 
@@ -281,7 +385,7 @@ validated bundles, collected units and finished cell logs all stay on disk.
 Before the shutdown, stop only the supervisors:
 
 ```bash
-bash /data2/home/shenshan/PyCircuitSim/results/v780_campaign/tools/pre_shutdown.sh
+bash /data3/home/shenshan/PyCircuitSim/results/v780_campaign/tools/pre_shutdown.sh
 ```
 
 Otherwise a worker that dies before its supervisor gets recorded at
@@ -291,11 +395,11 @@ interruptions, not failures.
 After the reboot:
 
 ```bash
-cd /data2/home/shenshan/PyCircuitSim/results/v780_campaign
+cd /data3/home/shenshan/PyCircuitSim/results/v780_campaign   # moved 2026-12-11
 git -C source status --porcelain           # must print nothing (frozen c617d9c)
-nvidia-smi                                 # A100s 0/2/3/4; never GPU 1
+nvidia-smi                                 # A100s 0/3/4; never GPU 1 or 2
 PY=/data2/home/shenshan/.conda/envs/pycircuitsim/bin/python
-setsid nohup $PY -u tools/train_queue.py --slots 1 --gpus 0 0 2 2 3 3 4 >> logs/train_queue.log 2>&1 < /dev/null &
+setsid nohup $PY -u tools/train_queue.py --slots 1 --gpus 0 0 3 3 4 4 --only medium >> logs/train_queue.log 2>&1 < /dev/null &
 setsid nohup $PY -u tools/eval_queue.py --par 8 --units 8 >> logs/eval_queue.log 2>&1 < /dev/null &
 ```
 
