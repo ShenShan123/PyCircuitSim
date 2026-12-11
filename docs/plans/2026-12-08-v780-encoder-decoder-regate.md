@@ -141,15 +141,81 @@ which the 07:20Z table shows as "—".
   diagnosis.
 - Training uses `--gpus 0 0 2 2 3 3 4` if GPU 2 is a healthy A100 again, and
   `0 0 3 3 4 4` if not.
+- **Training resumes with `--only medium`** (user decision, 2026-12-11).
+  Large and XL wait for the resume-capable trainer described in
+  [Trainer resume](#trainer-resume-user-decision-2026-12-11), because a job
+  started on `c617d9c` can never be resumed. The watchdog counts only medium
+  jobs toward "done" (`TRAIN_ONLY` in `tools/watchdog.sh`).
 - Training is not relaunched while `nvidia-smi -L` reports a fault. In that
   case an admin must reset the GPU.
 - Check progress with `tail logs/watchdog.log logs/*_queue.log`. The manual
   commands under "Resume after the shutdown" still work.
 
-**Option.** A full-state checkpoint and resume (weights, optimizer, EMA,
-scheduler and RNG) would cap what each interruption costs. It would change
-the trainer on the frozen `c617d9c`, though, so it would need its own
-reproducibility gate before campaign use.
+## Trainer resume (user decision 2026-12-11)
+
+Add a full-state resume to the trainer. Large and XL encoder–decoder jobs
+train with it, and the evaluation runtime stays at `c617d9c`. The default
+manifest path binds only the dataset commit, so bundles from the new
+training commit evaluate unchanged. Each bundle's marker keeps its own
+training commit.
+
+**Design** (`_train_loop`, `neural_network/cli/train.py --resume`):
+
+- Write `{prefix}_resume.pt` after every epoch, through a temp file and
+  `os.replace`. It holds:
+  - the model, optimizer (fused AdamW), scheduler and EMA `AveragedModel`
+    states;
+  - the best weights and the normalization statistics;
+  - `best_val`, `selected_epoch`, `bad`, epoch and accumulated wall time;
+  - the loader kind;
+  - the CPU and CUDA RNG states.
+- On resume:
+  - Refuse unless commit, dirty flag, seed, dataset SHA-256,
+    `split_order_sha256` and the training arguments all match.
+  - Force the saved loader kind. Otherwise free GPU memory can pick a
+    different loader, which shuffles from a different RNG.
+  - Rewrite `_best.pt` and the normalization file from the resume state.
+    `_best.pt` is written non-atomically, before the resume file.
+  - Restore the RNG last.
+  - Record every resume in the completion marker.
+  - Delete the resume file after completion.
+- Refuse `--resume` in modes that are not gated: SWA, epoch snapshots and
+  the worst-group loss.
+
+**Gates**, on CUDA with the encoder–decoder, EMA and the device loader, at the
+exact commit the campaign trains at:
+
+1. **Control:** two uninterrupted runs are bit-identical. Two decoder-only
+   retrains have not been.
+2. **Neutrality:** the new trainer, never interrupted, matches the
+   `c617d9c` trainer.
+3. **Resume:** `SIGKILL` mid-epoch, between a best save and the state write,
+   and twice in one run; each final `_best.pt` hash equals the
+   uninterrupted run's.
+4. **Collected test:** a CPU test of the same logic.
+
+Build in a fresh worktree on a branch, because the main checkout's mode bits
+would record `training_dirty: true`.
+
+**Campaign wiring:**
+
+- Split `tools/train_queue.py` so trainer code comes from the new worktree,
+  while data and checkpoints stay under `source/`.
+- `validate()` accepts the two training commits against the one dataset
+  commit.
+- `interrupted()` keeps `{stem}_*` and relaunches with `--resume` when a
+  resume file exists.
+
+**Verified 2026-12-11:**
+
+- `_full_terminal_dataset_provenance` accepts a dataset from any clean
+  commit.
+- `v710_regate_manifest.py` hashes only the explicit `_best.pt`,
+  `_norm.npz` and `_best.pt.complete` names.
+- The runtime resolver in `pycircuitsim/parser.py` builds explicit
+  `_best.pt` paths and never globs.
+
+So a `_resume.pt` file is never read by evaluation.
 
 ## Progress report (2026-12-10 07:20Z)
 
