@@ -141,6 +141,29 @@ configuration SHA-256 (checked at 03:20Z; `validate()` does not hash them).
 | large `tsmc16` pmos | 4 | 8 | 8 (0.00770) | 106–153 (up to 300) | 12-16 12:00–17:00Z (12-17 07:00Z at 300) |
 | large `tsmc6` pmos | — | queued | — | 106–153 (up to 300) | 12-16 19:00Z to 12-17 01:30Z (12-17 13:30Z at 300) |
 
+**State at 12:59Z** (last logged epoch; best epoch and val). No job has
+finished since 03:10Z, so `released_checkpoints/v780_ed` still holds all 29
+complete bundles and evaluation is still 21/27.
+
+| Job | Logged epoch | Best epoch (val) |
+|---|---:|---|
+| XL `tsmc6` pmos | 53 | 53 (0.00469) |
+| XL `tsmc6` nmos | 210 | 206 (0.00225) |
+| XL `tsmc12` nmos | 280 | 275 (0.00274) |
+| XL `tsmc16` nmos (seed 43) | 136 | 136 (0.00282) |
+| large `tsmc12` pmos | 72 | 72 (0.00421) |
+| large `tsmc16` pmos | 72 | 72 (0.00405) |
+
+- Seed 43 broke its plateau: 0.00282 at epoch 136 is below seed 42's
+  0.002902, so it no longer early-stops near epoch 133. Under the rule below,
+  seed 43 is scored unless its final best rises above seed 42's, which a best
+  value cannot do. No swap is needed.
+- Every campaign GPU is now shared with other users' jobs (12:59Z
+  `nvidia-smi`): a vLLM engine on GPU 0 (24.6 GB) and GPU 3 (20.6 GB), a
+  32 GB training run on GPU 4, and small jobs on GPUs 0, 3 and 4. XL `tsmc6`
+  pmos averaged about 12 min per epoch instead of 9.5, and the large pmos jobs
+  reached only epoch 72, so the 12-17 estimate below slips.
+
 **Estimate.** This replaces the 12-15 simulation, which assumed that four
 short XL tails still competed for slots.
 
