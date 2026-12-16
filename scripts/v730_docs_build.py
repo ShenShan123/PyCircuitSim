@@ -161,11 +161,11 @@ README_REQUIRED_CLEAN_TAGS = ("dnf", "tff")
 
 # A preserved report digest is allowed only when its raw campaign is absent.
 PRESERVED_REPORT_SHA256: Dict[str, str] = {
-    "dnf": "1f07d0495903f9bee3fc6c6505bfd4abc845d11cedfe30ca4c102d1c5b2fac44",
-    "tff": "1aa211c67c8ce411404c281a1361cae807a52ce5a633263fd3c55be8f5d3cbd5",
+    "dnf": "ba232d8b3904d03316d15b61ff5b97933ecef6ff41c4b032ed80aed3ef5e5f36",
+    "tff": "672c1cb2cfecc59ed82dd86ddd54cf72b1489e36170277b07e5bbf9f6de927ec",
 }
 PRESERVED_README_SHA256 = (
-    "2608bdb7a6a783c2da04b804224fe3eaea4b85d3d7e87df71742c7cb7d63db88"
+    "857701cb3dc58f2afbb6794cd4bdab6b0ab8f35a4a4b5816d88b08f9dd6e0cb9"
 )
 
 
