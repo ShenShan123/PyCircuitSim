@@ -1084,7 +1084,6 @@ def train_transformer(
     amp: bool = False,
     split_mode: str = "combo",
     training_overlay_classes: Optional[Set[str]] = None,
-    full_terminal_ar_target_dim: Optional[int] = None,
     autoregressive_training: bool = False,
     id_asinh_scale: Optional[float] = None,
     cosine_epochs: Optional[int] = None,
@@ -1135,16 +1134,8 @@ def train_transformer(
         print(f"  Excluding techs: {exclude_techs}")
 
     dataset_provenance = _full_terminal_dataset_provenance(data_path)
-    ar_target_dim = (
-        len(BSIMAR_FULL_TERMINAL_COLUMN_ORDER)
-        if full_terminal_ar_target_dim is None
-        else int(full_terminal_ar_target_dim)
-    )
-    if ar_target_dim not in (3, 6):
-        raise ValueError(
-            "BSIM-AR supports 3 or 6 autoregressive targets, got "
-            f"{ar_target_dim}"
-        )
+    # Recorded in the sidecar and marker; every target is autoregressive.
+    ar_target_dim = len(BSIMAR_FULL_TERMINAL_COLUMN_ORDER)
     target_columns = list(BSIMAR_FULL_TERMINAL_COLUMN_ORDER)
 
     train_ds, val_ds, test_ds, normalizer = load_and_split_bsimar(
@@ -1183,7 +1174,6 @@ def train_transformer(
         tech_embed_dropout=p_unknown,
         # Rule 16: UNKNOWN at the tail of the (possibly local) vocab.
         unknown_code_id=num_tech_codes - 1,
-        ar_target_dim=ar_target_dim,
         **architecture_kwargs,
     ).to(device)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)

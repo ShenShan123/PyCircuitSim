@@ -169,10 +169,10 @@ its opt-in status requires.
 
 ### P6 — model-level changes (new checkpoints and a campaign)
 
-- **Fewer AR steps.** The `ar3` recipe already trains a three-step charge
-  chain with a parallel current tail, and the runtime accepts it. It halves
-  the sequential encoder passes, so expect about 1.6–2×. Its accuracy at full
-  scale is unmeasured.
+- **Fewer AR steps.** A three-step charge chain with a parallel current tail
+  (the former `ar3` recipe, removed in V7.8.1; the last tree with it is
+  `efdda92`) halves the sequential encoder passes, so expect about 1.6–2×.
+  Its accuracy at full scale was never measured.
 - **Instance-constant prefix.** Order the tokens as geometry, technology,
   voltage, so the first two have K/V that is constant per instance and
   cacheable across all Newton iterations. This is exact in real arithmetic

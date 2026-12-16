@@ -33,14 +33,13 @@ def test_generation_controls_are_forwarded_to_the_backend(tmp_path: Path) -> Non
 def test_training_loss_and_rollout_options_reach_the_existing_trainer(tmp_path: Path) -> None:
     args = cli.parse_args([
         "train", "--dry-run", "--run-dir", str(tmp_path), "--model", "transformer",
-        "--recipe", "ar3roll", "--subthresh", "--lam-subthresh", "0.2",
+        "--recipe", "sub", "--autoregressive-training", "--lam-subthresh", "0.2",
         "--class-weights", "subvt_off=3", "--swa-mode", "swa",
         "--lr", "0.0002", "--patience", "12", "--split-mode", "random",
     ])
     stem, command = cli.training_commands(args)[0]
-    assert stem == "tsmc5_tff_ar3roll_small_nmos"
+    assert stem == "tsmc5_tff_sub_small_nmos"
     assert "--autoregressive-training" in command and "--subthresh" in command
-    assert command[command.index("--full-terminal-ar-targets") + 1] == "3"
     assert command[command.index("--lam-subthresh") + 1] == "0.2"
     assert command[command.index("--swa-mode") + 1] == "swa"
 
@@ -75,7 +74,7 @@ _BACKEND_SAMPLES = {
         "tech_scope": "tsmc7", "exp_name": "custom", "overwrite": True, "resume": True,
         "swa_mode": "swa",
         "ema_decay": "0.9", "class_weights": "subvt_off=3", "training_overlay_classes": "traj_corridor",
-        "init_from": "/tmp/initial.pt", "full_terminal_ar_targets": "3", "autoregressive_training": True,
+        "init_from": "/tmp/initial.pt", "autoregressive_training": True,
         "subthresh": True, "lam_subthresh": "0.2", "subthresh_s2": "2e-9",
         "subthresh_upper": "2e-6", "subthresh_floor": "2e-12", "subthresh_off_floor": "2e-10",
         "subthresh_ceiling_k": "2.0", "subthresh_ceiling_w": "3.0",
@@ -201,15 +200,15 @@ def test_named_job_lists_keep_recipe_identity_and_selected_denominators(tmp_path
 
     assert jobs.main([
         str(tmp_path), "--tag", "tff", "--size", "small", "--tech", "TSMC5", "--omp", "1",
-        "--recipe", "ar3", "ar3roll", "--case", "ring_osc", "current_mirror", "nn_multi_tech_dc",
+        "--recipe", "sub", "s7", "--case", "ring_osc", "current_mirror", "nn_multi_tech_dc",
     ]) == 0
     clean = (tmp_path / "jobs_clean.txt").read_text().splitlines()
     diagnostic = (tmp_path / "jobs_simple_v2.txt").read_text().splitlines()
     assert set(clean) == {
         f"tff {recipe}_small TSMC5 {suite} 1"
-        for recipe in ("ar3", "ar3roll") for suite in ("verify_circuit_ring_osc", "verify_nn_multi_tech_dc")}
+        for recipe in ("sub", "s7") for suite in ("verify_circuit_ring_osc", "verify_nn_multi_tech_dc")}
     assert set(diagnostic) == {
-        f"tff {recipe}_small TSMC5 verify_circuit_topologies__current_mirror 1" for recipe in ("ar3", "ar3roll")}
+        f"tff {recipe}_small TSMC5 verify_circuit_topologies__current_mirror 1" for recipe in ("sub", "s7")}
     assert not (tmp_path / "jobs_canary.txt").exists()
 
 

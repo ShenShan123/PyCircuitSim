@@ -10,8 +10,6 @@ TRAINING_RECIPES = {
     "clean": {},
     "s7": {"seed": 7}, "s17": {"seed": 17}, "s123": {"seed": 123},
     "sub": {"subthresh": True},
-    "ar3": {"full_terminal_ar_targets": 3},
-    "ar3roll": {"full_terminal_ar_targets": 3, "autoregressive_training": True},
     "corridor": {"training_overlay_classes": "traj_corridor",
                  "class_weights": "traj_corridor=3.0"},
 }
@@ -262,9 +260,6 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
     parser.add_argument("--class-weights", type=str)
     parser.add_argument("--training-overlay-classes", type=str)
     parser.add_argument("--init-from", type=str)
-    parser.add_argument(
-        "--full-terminal-ar-targets", type=int, choices=[3, 6],
-    )
     parser.add_argument("--autoregressive-training", action="store_true")
     parser.add_argument("--subthresh", action="store_true")
     parser.add_argument("--lam-subthresh", type=float, default=0.05)

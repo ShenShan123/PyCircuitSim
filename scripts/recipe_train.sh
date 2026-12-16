@@ -12,7 +12,7 @@ Usage: [ENV=VALUE ...] bash scripts/recipe_train.sh [--force]
 
 Environment:
   MODEL        direct | transformer (default: direct)
-  RECIPES      clean | s7 | s17 | s123 | sub | ar3 | ar3roll | corridor
+  RECIPES      clean | s7 | s17 | s123 | sub | corridor
   TECHS        space-separated lowercase technology names
   SIZES        space-separated small | medium | large | xl
   DEVS         space-separated nmos | pmos
@@ -80,18 +80,6 @@ if [ "${1:-}" = "_one" ]; then
         echo "[train] recipe sub requires MODEL=transformer" >&2; exit 2;
       }
       extra+=(--subthresh)
-      ;;
-    ar3)
-      [ "$MODEL" = "transformer" ] || {
-        echo "[train] recipe ar3 requires MODEL=transformer" >&2; exit 2;
-      }
-      extra+=(--full-terminal-ar-targets 3)
-      ;;
-    ar3roll)
-      [ "$MODEL" = "transformer" ] || {
-        echo "[train] recipe ar3roll requires MODEL=transformer" >&2; exit 2;
-      }
-      extra+=(--full-terminal-ar-targets 3 --autoregressive-training)
       ;;
     corridor)
       dataset="$DATA/${tech}_dnf_corridor_${dev}.npz"

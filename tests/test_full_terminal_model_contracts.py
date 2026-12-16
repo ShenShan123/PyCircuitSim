@@ -114,7 +114,6 @@ def _write_checkpoint(
             num_tech_codes=2,
             tech_embed_dropout=0.0,
             unknown_code_id=1,
-            ar_target_dim=len(TFF_COLUMNS),
         )
 
     checkpoint = root / f"{stem}_best.pt"
@@ -1170,11 +1169,9 @@ def test_transformer_defaults_to_the_six_surface_contract() -> None:
     assert model(inputs, torch.zeros((2, 6)), tech_codes=codes).shape == (2, 6)
 
 
-@pytest.mark.parametrize("ar_targets", (3, 6))
 @pytest.mark.parametrize("current", ("i_d", "i_g", "i_b"))
 def test_ar_cache_gate_detects_current_gradient_only_corruption(
     monkeypatch: pytest.MonkeyPatch,
-    ar_targets: int,
     current: str,
 ) -> None:
     """Unchanged values and charges cannot excuse a wrong DC Jacobian."""
@@ -1184,7 +1181,7 @@ def test_ar_cache_gate_detects_current_gradient_only_corruption(
         torch.manual_seed(770)
         model = TransformerEncoderModel(
             d_model=8, nhead=2, num_layers=1, dim_feedforward=16,
-            dropout=0.0, num_tech_codes=2, ar_target_dim=ar_targets,
+            dropout=0.0, num_tech_codes=2,
         ).eval()
     monkeypatch.setattr(gate, "STEMS", ["test"])
     monkeypatch.setattr(gate, "_load", lambda _stem: (model, 2))

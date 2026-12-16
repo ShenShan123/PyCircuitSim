@@ -148,10 +148,6 @@ def _run(args: argparse.Namespace) -> None:
         raise SystemExit(
             "--autoregressive-training requires --model transformer"
         )
-    if args.full_terminal_ar_targets is not None and args.model != "transformer":
-        raise SystemExit(
-            "--full-terminal-ar-targets requires --model transformer"
-        )
 
     if args.tech_scope != "universal":
         auto_excluded = {
@@ -219,7 +215,6 @@ def _run(args: argparse.Namespace) -> None:
     train_transformer(
         str(data_path),
         config=config,
-        full_terminal_ar_target_dim=args.full_terminal_ar_targets,
         autoregressive_training=args.autoregressive_training,
         subthresh=args.subthresh,
         lam_subthresh=args.lam_subthresh,

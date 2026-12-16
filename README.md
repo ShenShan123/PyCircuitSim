@@ -449,7 +449,7 @@ or duplicate entries fail.
 | `--data-dir PATH` | all stages | Explicit dataset root; default `<run-dir>/data` |
 | `--model direct transformer` | train, evaluate, flow | LEVEL=75 and LEVEL=76 families |
 | `--size small medium large xl` | train, evaluate, flow | Training size presets |
-| `--recipe clean ar3roll` | train, evaluate, flow | Named strategies; use the same selection for training and evaluation |
+| `--recipe clean sub` | train, evaluate, flow | Named strategies; use the same selection for training and evaluation |
 | `--checkpoint-dir PATH` | train, evaluate, flow | Explicit bundle root; default `<run-dir>/checkpoints` |
 | `--device nmos` | data, train | One polarity; `flow` and evaluation require both |
 | `--workers 8` | data, flow | Generator processes per dataset |
@@ -498,7 +498,7 @@ python main.py train --help
 python main.py flow --run-dir results/custom_nn --tech tsmc5 \
   --data-sampler grid --data-grid-per-axis 30 --data-vbs-levels 5 \
   --data-temperatures 248.15,300.15,398.15 --data-seed 17 \
-  --model transformer --size small --recipe ar3roll --gpus 0 \
+  --model transformer --size small --recipe clean --gpus 0 \
   --train-subthresh --train-lam-subthresh 0.1 --train-swa-mode ema \
   --train-class-weights subvt_off=3.0 --train-seed 42 \
   --device-suite nn_multi_tech_dc terminal_integrity \
@@ -544,30 +544,26 @@ training-ready.
 | Technology embeddings | `--num-tech-codes`, `--p-unknown` |
 | Transformer architecture | `--transformer-architecture decoder-only\|encoder-decoder` (default decoder-only) |
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
-| Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
+| Autoregressive training rollout | `--autoregressive-training` |
 | Subthreshold auxiliary loss | `--subthresh`, `--lam-subthresh`, `--subthresh-s2`, `--subthresh-upper`, `--subthresh-floor`, `--subthresh-off-floor`, `--subthresh-ceiling-k`, `--subthresh-ceiling-w` |
 | Experimental W_bounded loss (BSIM-AR) | `--lam-worst-group` with `--worst-group-bound-labels`, `--worst-group-floors`, `--worst-group-min-count`, `--worst-group-weight-cap` |
 | Output naming and replacement | `--exp-name`, `--overwrite` |
 
 The base loss is class-weighted BNI-MAE. BSIM-AR also supports the
 subthreshold auxiliary term and the opt-in W_bounded term, which was not
-promoted. The default Transformer autoregresses all six surfaces. The
-three-target mode autoregresses the charges and emits the currents through a
-parallel tail.
+promoted. Both Transformer architectures autoregress all six surfaces.
 
 | Recipe | Strategy |
 |---|---|
 | `clean` | Baseline; seed 42 and EMA |
 | `s7`, `s17`, `s123` | Alternative seed |
 | `sub` | BSIM-AR with the subthreshold auxiliary loss |
-| `ar3` | BSIM-AR with three autoregressive charge targets |
-| `ar3roll` | Three-target BSIM-AR with autoregressive training rollout |
 | `corridor` | Prepared trajectory-overlay data and class weighting; standalone training |
 
 ```bash
 python main.py train --run-dir results/strategy_compare \
   --data-dir results/my_first_nn/data --model transformer \
-  --recipe clean sub ar3 ar3roll --size small medium --gpus 0 1 \
+  --recipe clean sub --size small medium --gpus 0 1 \
   --lr 0.0008 --patience 30 --swa-mode swa --dry-run
 ```
 

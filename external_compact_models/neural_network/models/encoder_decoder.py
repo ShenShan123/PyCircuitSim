@@ -36,7 +36,6 @@ class TransformerEncoderDecoderModel(TransformerEncoderModel):
         num_tech_codes: int = 5,
         tech_embed_dropout: float = 0.0,
         unknown_code_id: int | None = None,
-        ar_target_dim: int = 6,
     ) -> None:
         if num_encoder_layers < 1 or num_decoder_layers < 1:
             raise ValueError("encoder and decoder must each have at least one layer")
@@ -48,7 +47,7 @@ class TransformerEncoderDecoderModel(TransformerEncoderModel):
             dim_feedforward=dim_feedforward, dropout=dropout,
             num_tech_codes=num_tech_codes,
             tech_embed_dropout=tech_embed_dropout,
-            unknown_code_id=unknown_code_id, ar_target_dim=ar_target_dim,
+            unknown_code_id=unknown_code_id,
         )
         self.num_layers = num_layers
         self.num_encoder_layers = num_encoder_layers
@@ -99,21 +98,20 @@ class TransformerEncoderDecoderModel(TransformerEncoderModel):
         if y is not None:
             if y.shape != (x.size(0), self.target_dim):
                 raise ValueError("teacher targets must have shape (batch, target_dim)")
-            scalars = torch.cat([start, y[:, :self.ar_target_dim - 1]], dim=1)
+            scalars = torch.cat([start, y[:, :self.target_dim - 1]], dim=1)
             hidden = self._decode(scalars, memory)
             predictions = self._project_outputs(hidden, start_idx=0)
         else:
             scalars = start
             outputs = []
-            for index in range(self.ar_target_dim):
+            for index in range(self.target_dim):
                 hidden = self._decode(scalars, memory)
                 prediction = self.output_heads[index](hidden[:, -1]).squeeze(-1)
                 outputs.append(prediction)
-                if index + 1 < self.ar_target_dim:
+                if index + 1 < self.target_dim:
                     scalars = torch.cat([scalars, prediction[:, None]], dim=1)
             predictions = torch.stack(outputs, dim=1)
-        tail = self._parallel_tail_head(hidden[:, -1])
-        return torch.cat([predictions, tail], dim=1)
+        return predictions
 
 
 def parameter_matched_config(
@@ -134,7 +132,7 @@ def parameter_matched_config(
     common = dict(
         d_model=baseline.d_model, nhead=baseline.nhead,
         num_layers=baseline.num_layers, dropout=baseline.dropout,
-        num_tech_codes=num_tech_codes, target_dim=6, ar_target_dim=6,
+        num_tech_codes=num_tech_codes, target_dim=6,
     )
     with torch.random.fork_rng(devices=[]):
         reference = TransformerEncoderModel(

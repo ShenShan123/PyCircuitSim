@@ -303,7 +303,6 @@ def test_training_cli_routes_full_terminal_transformer(
     monkeypatch.setattr(sys, "argv", [
         "train", "--model", "transformer", "--size", "small",
         "--device-type", "nmos", "--data", str(data_path),
-        "--full-terminal-ar-targets", "3",
         "--autoregressive-training",
         "--training-overlay-classes", "traj_corridor,hot",
         "--subthresh", "--amp",
@@ -314,7 +313,6 @@ def test_training_cli_routes_full_terminal_transformer(
 
     assert "output_columns" not in observed
     assert "apply_filter" not in observed
-    assert observed["full_terminal_ar_target_dim"] == 3
     assert observed["autoregressive_training"] is True
     assert observed["subthresh"] is True
     assert observed["amp"] is True
@@ -540,7 +538,7 @@ def test_full_terminal_transformer_writes_verified_bundle(
         ),
         save_prefix="tff_smoke", device_str="cpu", overwrite=True,
         num_tech_codes=2, p_unknown=0.0, split_mode="random",
-        full_terminal_ar_target_dim=3, subthresh=True,
+        subthresh=True,
         autoregressive_training=True,
     )
 
@@ -551,12 +549,12 @@ def test_full_terminal_transformer_writes_verified_bundle(
     assert marker["target_columns"] == [
         "qg", "qb", "qd", "i_d", "i_g", "i_b",
     ]
-    assert marker["ar_target_dim"] == 3
+    assert marker["ar_target_dim"] == 6
     assert marker["training_mode"] == "autoregressive"
     assert len(marker["configuration_sha256"]) == 64
     with np.load(tmp_path / "tff_smoke_config.npz") as config:
         assert config["output_contract"].item() == "full-terminal"
-        assert config["ar_target_dim"].item() == 3
+        assert config["ar_target_dim"].item() == 6
         assert config["validation_mode"].item() == "autoregressive"
         assert config["training_mode"].item() == "autoregressive"
 

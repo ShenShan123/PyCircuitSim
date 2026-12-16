@@ -139,10 +139,12 @@ def _load_artifacts(checkpoint: Path) -> _ArtifactBundle:
 
     if kwargs["target_dim"] != len(_TARGET_COLUMNS):
         raise ValueError("Full-terminal BSIM-AR target_dim must be 6")
-    if kwargs["ar_target_dim"] not in (3, len(_TARGET_COLUMNS)):
+    # Every bundle records ar_target_dim; all six targets are autoregressive.
+    ar_target_dim = kwargs.pop("ar_target_dim")
+    if ar_target_dim != len(_TARGET_COLUMNS):
         raise ValueError(
-            "Full-terminal BSIM-AR must autoregress 3 or all 6 targets")
-    if marker_data.get("ar_target_dim") != kwargs["ar_target_dim"]:
+            "Full-terminal BSIM-AR must autoregress all 6 targets")
+    if marker_data.get("ar_target_dim") != ar_target_dim:
         raise ValueError(
             "Full-terminal BSIM-AR completion marker ar_target_dim does "
             "not match its configuration")

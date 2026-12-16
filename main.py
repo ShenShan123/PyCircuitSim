@@ -224,9 +224,9 @@ Use <command> --help for stage-specific options.
         if train_options.get("exp_name") and (len(args.tech) * len(args.model) * len(args.size) * len(args.recipe) != 1):
             parser.error("--train-exp-name requires one technology/model/size/recipe")
         if "direct" in args.model and (
-            any(recipe in ("sub", "ar3", "ar3roll") for recipe in args.recipe)
+            any(recipe == "sub" for recipe in args.recipe)
             or any(train_options.get(name) for name in (
-                "subthresh", "autoregressive_training", "full_terminal_ar_targets"))
+                "subthresh", "autoregressive_training"))
             or any(name.startswith(("subthresh_", "lam_subthresh")) for name in train_options)
         ):
             parser.error("subthreshold and autoregressive strategies require --model transformer")

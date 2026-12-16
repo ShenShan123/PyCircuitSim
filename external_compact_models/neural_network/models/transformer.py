@@ -15,7 +15,6 @@ Transformer, followed by AR target tokens with causal masking.
 Design choices (paper + v3 sprint findings):
 
 - **Grouped input tokens (A2)** — always on.
-- **Optional parallel current tail** — configured by ``ar_target_dim``.
 - **Scalar projection + learned token-type embedding (B1)**.
 - **Pre-LN encoder layers (B2)** — ``norm_first=True``.
 - **GELU feed-forward activation (B5)**.
@@ -57,8 +56,6 @@ class TransformerEncoderModel(nn.Module):
     Args:
         input_dim:  7 — continuous features [V(4), NFIN_log, L, T].
         target_dim: Number of predicted targets.
-        ar_target_dim: Number of targets generated autoregressively. Remaining
-            targets use the parallel tail. The default generates all six.
         d_model:    Transformer hidden dimension.
         nhead:      Number of attention heads.
         num_layers: Number of Transformer encoder layers.
@@ -93,7 +90,6 @@ class TransformerEncoderModel(nn.Module):
         num_tech_codes: int = 22,
         tech_embed_dropout: float = 0.0,
         unknown_code_id: int | None = None,
-        ar_target_dim: int = 6,
     ) -> None:
         super().__init__()
 
@@ -104,10 +100,6 @@ class TransformerEncoderModel(nn.Module):
         )
         if target_dim <= 0:
             raise ValueError(f"target_dim must be positive, got {target_dim}")
-        if not 1 <= ar_target_dim <= target_dim:
-            raise ValueError(
-                "ar_target_dim must be in [1, target_dim], got "
-                f"{ar_target_dim} for target_dim={target_dim}")
 
         self.target_dim = target_dim
         self.d_model = d_model
@@ -116,11 +108,6 @@ class TransformerEncoderModel(nn.Module):
 
         # A2 — 3 context tokens.
         self.input_dim = self.N_GROUPED_INPUT_TOKENS
-
-        # Full-terminal BSIM-AR records either a six-target AR chain or a
-        # three-charge AR chain plus three parallel currents in its sidecar.
-        self.ar_target_dim = int(ar_target_dim)
-        self.parallel_target_dim = target_dim - self.ar_target_dim
 
         # Scalar projection for start token + AR target tokens.
         self.input_projection = nn.Linear(1, d_model)
@@ -235,22 +222,6 @@ class TransformerEncoderModel(nn.Module):
             head = self.output_heads[start_idx + k]
             outs.append(head(hidden[:, k]).squeeze(-1))
         return torch.stack(outs, dim=1)
-
-    def _parallel_tail_head(
-        self, last_hidden: torch.Tensor
-    ) -> torch.Tensor:
-        """Emit the configured non-AR tail from one hidden state."""
-        if self.parallel_target_dim == 0:
-            return last_hidden.new_empty((last_hidden.size(0), 0))
-        device = last_hidden.device
-        cap_token_ids = torch.arange(
-            self.input_dim + 1 + self.ar_target_dim,
-            self.input_dim + 1 + self.target_dim,
-            device=device,
-        )
-        cap_te = self.token_type_emb(cap_token_ids)
-        cap_h = last_hidden.unsqueeze(1) + cap_te.unsqueeze(0)
-        return self._project_outputs(cap_h, start_idx=self.ar_target_dim)
 
     # ── V7.0.4: autoregressive prefix cache (plan lever I4) ──────────
     #
@@ -392,10 +363,10 @@ class TransformerEncoderModel(nn.Module):
 
         next_pos = primer.size(1)
         predictions = []
-        for i in range(self.ar_target_dim):
+        for i in range(self.target_dim):
             next_pred = self.output_heads[i](last_hidden).squeeze(-1)
             predictions.append(next_pred)
-            if i == self.ar_target_dim - 1:
+            if i == self.target_dim - 1:
                 break
             token = self._embed_ar_scalars(next_pred.unsqueeze(1))
             token = token + self.token_type_emb(
@@ -403,9 +374,7 @@ class TransformerEncoderModel(nn.Module):
             last_hidden = self._encoder_append(token, cache)[:, -1, :]
             next_pos += 1
 
-        pred_tail = self._parallel_tail_head(last_hidden)
-        pred_qic = torch.stack(predictions, dim=1)
-        return torch.cat([pred_qic, pred_tail], dim=1)
+        return torch.stack(predictions, dim=1)
 
     def forward(
         self,
@@ -435,7 +404,7 @@ class TransformerEncoderModel(nn.Module):
             start_token = torch.zeros(
                 batch_size, 1, device=x.device, dtype=x.dtype)
             y_shifted = torch.cat(
-                [start_token, y[:, :self.ar_target_dim - 1]], dim=1)
+                [start_token, y[:, :self.target_dim - 1]], dim=1)
 
             ar_emb = self._embed_ar_scalars(y_shifted)
             embedded = torch.cat([context_emb, ar_emb], dim=1)
@@ -447,11 +416,8 @@ class TransformerEncoderModel(nn.Module):
             encoder_out = self.transformer_encoder(
                 embedded, mask=causal_mask)
 
-            qic_hidden = encoder_out[:, -self.ar_target_dim:]
-            pred_qic = self._project_outputs(qic_hidden, start_idx=0)
-            pred_tail = self._parallel_tail_head(encoder_out[:, -1, :])
-
-            return torch.cat([pred_qic, pred_tail], dim=1)
+            qic_hidden = encoder_out[:, -self.target_dim:]
+            return self._project_outputs(qic_hidden, start_idx=0)
 
         # Inference: autoregressive generation
         context_emb = self._embed_context(x, tech_codes)
@@ -465,7 +431,7 @@ class TransformerEncoderModel(nn.Module):
         predictions = []
         last_encoder_out: torch.Tensor | None = None
 
-        for i in range(self.ar_target_dim):
+        for i in range(self.target_dim):
             ar_emb = self._embed_ar_scalars(ar_scalars)
             embedded = torch.cat([context_emb, ar_emb], dim=1)
             embedded = self._add_token_type(embedded)
@@ -480,11 +446,9 @@ class TransformerEncoderModel(nn.Module):
             next_pred = head(out[:, -1, :]).squeeze(-1)
             predictions.append(next_pred)
 
-            if i < self.ar_target_dim - 1:
+            if i < self.target_dim - 1:
                 ar_scalars = torch.cat(
                     [ar_scalars, next_pred.unsqueeze(1)], dim=1)
 
         assert last_encoder_out is not None
-        pred_tail = self._parallel_tail_head(last_encoder_out[:, -1, :])
-        pred_qic = torch.stack(predictions, dim=1)
-        return torch.cat([pred_qic, pred_tail], dim=1)
+        return torch.stack(predictions, dim=1)

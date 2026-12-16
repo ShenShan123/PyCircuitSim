@@ -81,7 +81,6 @@ def _load(stem: str) -> Tuple[TransformerEncoderModel, int]:
         dim_feedforward=int(cfg["dim_feedforward"]),
         dropout=float(cfg["dropout"]),
         num_tech_codes=n_vocab,
-        ar_target_dim=int(cfg["ar_target_dim"]),
     )
     model.load_state_dict(
         torch.load(str(ckpt_path), weights_only=True, map_location="cpu"))
