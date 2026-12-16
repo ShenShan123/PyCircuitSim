@@ -714,7 +714,7 @@ def test_run_spec_captures_model_pins_threads_and_campaign(
     spec = RunSpec.from_environment()
 
     assert spec.model_level == 75
-    assert spec.model_family == "DirectNet-Full"
+    assert spec.model_family == "DirectNet"
     assert dict(spec.checkpoint_pins) == {
         "nmos": "nmos-pin",
         "pmos": "pmos-pin",
@@ -725,8 +725,8 @@ def test_run_spec_captures_model_pins_threads_and_campaign(
 
 @pytest.mark.parametrize(
     ("level", "resolved", "excluded"),
-    ((75, "directnet_full", "bsimar_full"),
-     (76, "bsimar_full", "directnet_full")),
+    ((75, "directnet", "bsimar"),
+     (76, "bsimar", "directnet")),
 )
 def test_nn_gate_resolves_only_the_selected_family(
     monkeypatch: pytest.MonkeyPatch,
@@ -775,7 +775,7 @@ def test_nn_gate_resolves_only_the_selected_family(
 def test_run_spec_rejects_a_missing_explicit_checkpoint(tmp_path: Path) -> None:
     spec = RunSpec(
         75,
-        "DirectNet-Full",
+        "DirectNet",
         checkpoint_pins=(("nmos", "missing_nmos"),),
     )
 
@@ -791,7 +791,7 @@ def test_gate_result_carries_explicit_model_provenance() -> None:
         analysis="dc",
         role="diagnostic",
         status="diagnostic",
-        model_family="BSIM-AR-Full",
+        model_family="BSIM-AR",
         model_level=76,
         checkpoint_pins={"nmos": "n-pin", "pmos": "p-pin"},
         campaign_manifest_sha256="b" * 64,
@@ -799,7 +799,7 @@ def test_gate_result_carries_explicit_model_provenance() -> None:
     )
 
     payload = result.payload()
-    assert payload["model_family"] == "BSIM-AR-Full"
+    assert payload["model_family"] == "BSIM-AR"
     assert payload["model_level"] == 76
     assert payload["checkpoint_pins"] == {"nmos": "n-pin", "pmos": "p-pin"}
     assert payload["campaign_manifest_sha256"] == "b" * 64
@@ -1021,7 +1021,7 @@ def test_terminal_integrity_sweeps_the_same_corner_matrix_as_device_integrity(
     # and must produce nothing rather than an unlabelled nominal repeat.
     assert run_terminal_integrity(
         BENCH["TSMC7"], ["nmos", "pmos"], tmp_path,
-        RunSpec(model_level=75, model_family="DirectNet-Full"),
+        RunSpec(model_level=75, model_family="DirectNet"),
         CORNERS["vt_alternate"],
     ) == []
 
@@ -1081,7 +1081,7 @@ def test_collector_rejects_incomplete_catalog_result_markers(
         status="diagnostic",
         metrics={"mre_pct": 0.0, "r2": 1.0,
                  "nrmse_pct": 0.0, "max_err": 0.0},
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={
             "nmos": "tsmc12_dnf_large_nmos",
@@ -1176,7 +1176,7 @@ def test_collector_matches_each_row_to_the_campaign_manifest(
             "bias_node_error_v": 0.0,
             "supply_current_error_pct": 0.0,
         },
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={
             "nmos": "tsmc12_dnf_large_nmos",
@@ -1236,7 +1236,7 @@ def test_collector_rejects_completion_code_that_disagrees_with_rows(
         status="diagnostic",
         metrics={"mre_pct": 0.0, "r2": 1.0,
                  "nrmse_pct": 0.0, "max_err": 0.0},
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={
             "nmos": "tsmc12_dnf_large_nmos",
@@ -1268,7 +1268,7 @@ def test_collector_rejects_characterized_row_without_numeric_evidence(
         analysis="operating_point",
         role="diagnostic",
         status="diagnostic",
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         thread_settings={"omp": 1, "mkl": 1, "torch": 1},
     )
@@ -1298,7 +1298,7 @@ def test_collector_rejects_model_family_that_disagrees_with_campaign_tag(
         status="diagnostic",
         metrics={"mre_pct": 0.0, "r2": 1.0,
                  "nrmse_pct": 0.0, "max_err": 0.0},
-        model_family="BSIM-AR-Full",
+        model_family="BSIM-AR",
         model_level=76,
         thread_settings={"omp": 1, "mkl": 1, "torch": 1},
     )
@@ -1309,6 +1309,46 @@ def test_collector_rejects_model_family_that_disagrees_with_campaign_tag(
     assert entry["result_complete"] is False
     assert "campaign tag" in entry["error"]
     assert not is_verdict(entry)
+
+
+def test_collector_accepts_family_names_written_before_the_rename() -> None:
+    """Logs from every campaign up to V7.8.0, including the frozen V7.8.0
+    runtime still running, record "DirectNet-Full"/"BSIM-AR-Full". The rename
+    must not turn those rows into collection errors, and a legacy name must
+    still be checked against the campaign tag."""
+    from scripts.v710_regate_collect import structured_contract_error
+
+    suite = "verify_circuit_topologies__bias_tree_fanout_17t"
+    current = GateResult(
+        case_id="bias_tree_fanout_17t",
+        tech="TSMC12",
+        corner="nominal",
+        analysis="operating_point",
+        role="diagnostic",
+        status="diagnostic",
+        metrics={
+            "mre_pct": 0.0,
+            "r2": 1.0,
+            "nrmse_pct": 0.0,
+            "max_err": 0.0,
+            "bias_node_error_v": 0.0,
+            "supply_current_error_pct": 0.0,
+        },
+        model_family="DirectNet",
+        model_level=75,
+        checkpoint_pins={
+            "nmos": "tsmc12_dnf_large_nmos",
+            "pmos": "tsmc12_dnf_large_pmos",
+        },
+        thread_settings={"omp": 1, "mkl": 1, "torch": 1},
+    ).payload()
+    kwargs = {"campaign_tag": "dnf", "campaign_variant": "large", "expected_omp": 1}
+
+    assert not structured_contract_error(suite, "TSMC12", [current], **kwargs)
+    legacy = {**current, "model_family": "DirectNet-Full"}
+    assert not structured_contract_error(suite, "TSMC12", [legacy], **kwargs)
+    wrong = {**current, "model_family": "BSIM-AR-Full"}
+    assert "model family" in structured_contract_error(suite, "TSMC12", [wrong], **kwargs)
 
 
 def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
@@ -1329,7 +1369,7 @@ def test_structured_contract_binds_role_metrics_pins_and_threads() -> None:
             "bias_node_error_v": 0.0,
             "supply_current_error_pct": 0.0,
         },
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={
             "nmos": "tsmc12_dnf_large_nmos",
@@ -1390,7 +1430,7 @@ def test_structured_contract_rejects_nonfinite_derived_metric() -> None:
         role="diagnostic",
         status="diagnostic",
         domain={"cmrr_db_error": None},
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         thread_settings={"omp": 1, "mkl": 1, "torch": 1},
     ).payload()
@@ -1494,7 +1534,7 @@ def test_run_case_derives_exact_cmrr_and_psrr_db(
                 f"{stem}_gain_ref": reference_gain,
                 f"{stem}_gain_error_pct": 0.0,
             },
-            model_family="DirectNet-Full",
+            model_family="DirectNet",
             model_level=75,
             thread_settings={"omp": 1, "mkl": 1, "torch": 1},
         )
@@ -1506,7 +1546,7 @@ def test_run_case_derives_exact_cmrr_and_psrr_db(
         BENCH["TSMC12"],
         CORNERS["nominal"],
         tmp_path,
-        run_spec=RunSpec(75, "DirectNet-Full"),
+        run_spec=RunSpec(75, "DirectNet"),
     )
     derived = next(result for result in results if result.analysis == "derived")
 
@@ -2057,7 +2097,7 @@ def test_nn_hierarchy_classifies_only_convergence_as_a_scientific_error(
     monkeypatch.setattr(subckt, "run_candidate_trace", _fail_candidate)
 
     result = subckt.run_nn_subckt_analysis(
-        BENCH["TSMC12"], analysis, tmp_path, RunSpec(75, "DirectNet-Full"),
+        BENCH["TSMC12"], analysis, tmp_path, RunSpec(75, "DirectNet"),
     )
 
     assert result.execution_state == execution_state
@@ -2111,7 +2151,7 @@ def test_explicit_run_spec_owns_rendered_model_family(
 ) -> None:
     monkeypatch.setenv("PYCIRCUITSIM_NN_FORCE_LEVEL", "75")
     case = next(item for item in cases() if item.case_id == "diode_load")
-    run_spec = RunSpec(76, "BSIM-AR-Full")
+    run_spec = RunSpec(76, "BSIM-AR")
 
     candidate, _ = render_case_decks(
         case,
@@ -2143,7 +2183,7 @@ def test_campaign_decks_render_the_selected_model_family(
 
     assert "LEVEL=75" in deck
     assert "FAMILY=" not in deck
-    assert active_nn_contract() == (75, "directnet_full")
+    assert active_nn_contract() == (75, "directnet")
 
 
 def test_topology_cli_prints_derived_rows_without_trace_metrics(
@@ -2163,7 +2203,7 @@ def test_topology_cli_prints_derived_rows_without_trace_metrics(
         role="diagnostic",
         status="diagnostic",
         domain={"cmrr_db_error": 1.25},
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={},
         campaign_manifest_sha256="",
@@ -2200,7 +2240,7 @@ def test_topology_cli_skips_unsupported_cells_without_dropping_valid_ones(
             status="diagnostic",
             metrics={"mre_pct": 0.0, "r2": 1.0,
                      "nrmse_pct": 0.0, "max_err": 0.0},
-            model_family="DirectNet-Full",
+            model_family="DirectNet",
             model_level=75,
             thread_settings={"omp": 1, "mkl": 1, "torch": 1},
         )]
@@ -2332,7 +2372,7 @@ def test_parametric_cli_banner_names_forced_family(
     ])
 
     assert module.main(["--tech", "TSMC12", dimension_flag, dimension]) == 0
-    assert "DirectNet-Full (LEVEL=75)" in capsys.readouterr().out
+    assert "DirectNet (LEVEL=75)" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -2454,7 +2494,7 @@ def test_nn_ac_cli_emits_one_provenance_row_per_requested_device(
         ("nn_ac", "pmos"),
     ]
     assert {(row["model_family"], row["model_level"]) for row in rows} == {
-        ("DirectNet-Full", 75),
+        ("DirectNet", 75),
     }
 
 
@@ -2493,7 +2533,7 @@ def test_parametric_error_row_preserves_candidate_convergence_stage() -> None:
             "candidate_converged": False,
             "error_kind": "candidate",
         }],
-        RunSpec(75, "DirectNet-Full"),
+        RunSpec(75, "DirectNet"),
         case_id="nn_parametric_inverter",
         max_error_unit="mV",
     )
@@ -2543,7 +2583,7 @@ def test_opamp_ac_cli_emits_provenance_bound_result(
     assert len(rows) == 1
     assert rows[0]["case_id"] == "opamp_ac"
     assert rows[0]["analysis"] == "open_loop"
-    assert rows[0]["model_family"] == "DirectNet-Full"
+    assert rows[0]["model_family"] == "DirectNet"
 
 
 def test_ngspice_ac_adapter_rejects_a_truncated_reference_grid(
@@ -2770,7 +2810,7 @@ def _lifted_source_marker(analysis: str, status: str = "pass") -> str:
         metrics={"mre_pct": 1.0, "r2": 0.999, "nrmse_pct": 2.0,
                  "max_err": 1e-6},
         domain={"vs0_v": 0.08, "vs0_fraction": 0.1},
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={
             "nmos": "tsmc12_dnf_large_nmos",
@@ -2916,7 +2956,7 @@ def test_missing_candidate_write_switch_is_scientific_not_infrastructure(
     monkeypatch.setattr(harness, 'run_candidate_trace', lambda *_a, **_k: (candidate, tmp_path / 'candidate.sp'))
     monkeypatch.setenv('PYCIRCUITSIM_TRACE_ARCHIVE', str(tmp_path / 'traces'))
     result = harness.run_case_analysis(case, analysis, bt, CORNERS['nominal'], tmp_path,
-        diagnose_support=False, run_spec=RunSpec(75, 'DirectNet-Full'))
+        diagnose_support=False, run_spec=RunSpec(75, 'DirectNet'))
     assert result.status == 'error'
     assert result.candidate_converged and result.reference_converged
     assert result.metrics == {}

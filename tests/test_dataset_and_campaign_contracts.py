@@ -770,7 +770,7 @@ def _ac_campaign_row(device: str, *, complete_metrics: bool = True) -> GateResul
         role="qualification",
         status="pass",
         metrics=metrics,
-        model_family="DirectNet-Full",
+        model_family="DirectNet",
         model_level=75,
         checkpoint_pins={
             "nmos": "tsmc12_dnf_small_nmos",
@@ -910,7 +910,7 @@ def test_all_error_parametric_denominator_renders_without_numeric_aggregate(
             candidate_converged=False,
             execution_state="nonconverged",
             error_kind="candidate",
-            model_family="DirectNet-Full",
+            model_family="DirectNet",
             model_level=75,
             checkpoint_pins={
                 "nmos": "tsmc12_dnf_small_nmos",

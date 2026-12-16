@@ -49,9 +49,9 @@ from tests.common.simple_circuit_harness import (  # noqa: E402
     render_case_decks, run_candidate_trace,
 )
 from neural_network.config import CHECKPOINT_DIR  # noqa: E402
-import pycircuitsim.models.mosfet_directnet_full as runtime  # noqa: E402
-from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF, PMOS_TFF  # noqa: E402
-from pycircuitsim.models.mosfet_directnet_full import (  # noqa: E402
+import pycircuitsim.models.mosfet_directnet as runtime  # noqa: E402
+from pycircuitsim.models.mosfet_bsimar import NMOS_TFF, PMOS_TFF  # noqa: E402
+from pycircuitsim.models.mosfet_directnet import (  # noqa: E402
     DEVICE_BYPASS_ENV, NMOS_DNF, PMOS_DNF,
 )
 

@@ -29,7 +29,7 @@ from tests.common.circuit_benchmarks import (
     get_baked_modelcard, parse_netlist, run_directnet_dc_sweep,
     run_directnet_transient, run_ngspice_wrdata,
 )
-from tests.common.gate_result import GateResult
+from tests.common.gate_result import MODEL_FAMILIES, GateResult
 from tests.common.trace_archive import archive_trace_pair
 from tests.common.simple_circuit_catalog import (
     AnalysisSpec, CircuitCase, DeviceRoleSpec, DIAGNOSTIC,
@@ -154,12 +154,9 @@ class RunSpec:
     torch_threads: int = 1
 
     def __post_init__(self) -> None:
-        expected = {
-            75: "DirectNet-Full", 76: "BSIM-AR-Full",
-        }
-        if self.model_level not in expected:
+        if self.model_level not in MODEL_FAMILIES:
             raise ValueError(f"unsupported NN model level {self.model_level}")
-        if self.model_family != expected[self.model_level]:
+        if self.model_family != MODEL_FAMILIES[self.model_level]:
             raise ValueError(
                 f"model family/level mismatch: {self.model_family!r} / "
                 f"{self.model_level}"
@@ -580,7 +577,7 @@ def _common_substitutions(
     vdd = bt.vdd
     reverse = corner.body_reverse_frac * vdd
     level = model_level or {
-        "DirectNet-Full": 75, "BSIM-AR-Full": 76,
+        "DirectNet": 75, "BSIM-AR": 76,
     }.get(active_model_label().split(" (")[0], 75)
     vcm = 0.55 * vdd
     if reference:

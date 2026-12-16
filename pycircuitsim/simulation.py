@@ -32,11 +32,11 @@ def _circuit_has_nn(circuit: Circuit) -> bool:
     fast-path NN solve fails. BSIM-CMG (LEVEL=72) circuits never enter
     the retry path so their verification suites stay byte-identical.
 
-    Both LEVEL=75 DirectNet-Full and LEVEL=76 BSIM-AR-Full inherit from the
+    Both LEVEL=75 DirectNet and LEVEL=76 BSIM-AR inherit from the
     same architecture-neutral runtime base.
     """
     # Local import to avoid a top-level circular import via models.
-    from pycircuitsim.models.mosfet_directnet_full import _FullTerminalNNBase
+    from pycircuitsim.models.mosfet_directnet import _FullTerminalNNBase
     for comp in circuit.components:
         if isinstance(comp, _FullTerminalNNBase):
             return True

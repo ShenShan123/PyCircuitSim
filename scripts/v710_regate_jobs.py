@@ -5,7 +5,7 @@ One line per job: ``tag variant TECH suite omp``.
 
 Pools (write one file each so they can be dispatched with different PAR):
 
-* ``clean`` — DirectNet-Full and BSIM-AR-Full S/M/L/XL tiers.
+* ``clean`` — DirectNet and BSIM-AR S/M/L/XL tiers.
 * ``simple_v2`` — nominal held-out topology screen for both families.
 * ``canary`` — the source-relative-frame canary per checkpoint group. It is
   its own pool so the qualification denominator of ``clean`` is unchanged.

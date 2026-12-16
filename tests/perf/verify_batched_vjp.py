@@ -46,8 +46,8 @@ sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models"))
 from tests.common.base import parse_no_options  # noqa: E402
 import neural_network.models.transformer as transformer_mod  # noqa: E402
 from neural_network.config import CHECKPOINT_DIR  # noqa: E402
-from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF, PMOS_TFF  # noqa: E402
-from pycircuitsim.models.mosfet_directnet_full import (  # noqa: E402
+from pycircuitsim.models.mosfet_bsimar import NMOS_TFF, PMOS_TFF  # noqa: E402
+from pycircuitsim.models.mosfet_directnet import (  # noqa: E402
     BATCHED_VJP_ENV, NMOS_DNF, PMOS_DNF,
 )
 
@@ -112,7 +112,7 @@ def level0() -> List[Result]:
     probe = subprocess.run(
         [sys.executable, "-c",
          "import sys; sys.path[:0] = [%r, %r];"
-         "from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF;"
+         "from pycircuitsim.models.mosfet_directnet import NMOS_DNF;"
          "from neural_network.config import CHECKPOINT_DIR;"
          "d = NMOS_DNF('M', list('dgsb'), str(CHECKPOINT_DIR / %r),"
          " L=1.6e-8, NFIN=2.0); print(d._batched_vjp)"

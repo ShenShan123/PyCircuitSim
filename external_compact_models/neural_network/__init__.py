@@ -2,10 +2,10 @@
 
 Unified training + inference package for two complementary architectures:
 
-- **DirectNet-Full** — `neural_network.models.direct_net.DirectNet`
+- **DirectNet** — `neural_network.models.direct_net.DirectNet`
     Fast MLP with a tech-code embedding and six terminal surfaces.
 
-- **BSIM-AR-Full** — `neural_network.models.transformer.TransformerEncoderModel`
+- **BSIM-AR** — `neural_network.models.transformer.TransformerEncoderModel`
     Autoregressive Transformer over the same six terminal surfaces.
 
 Both models share:

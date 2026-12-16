@@ -85,8 +85,8 @@ def active_nn_contract() -> tuple[int, str]:
     """Return the selected family level and filesystem-safe result label."""
     level = active_model_level()
     return level, {
-        75: "directnet_full",
-        76: "bsimar_full",
+        75: "directnet",
+        76: "bsimar",
     }[level]
 
 

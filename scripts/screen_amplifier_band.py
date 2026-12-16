@@ -152,9 +152,9 @@ class _Candidate:
                  L: float, nfin: float, temperature_k: float) -> None:
         from neural_network.config import LOCAL_VARIANT_CODES, local_variant_code
         if level == 75:
-            from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF as N, PMOS_DNF as P
+            from pycircuitsim.models.mosfet_directnet import NMOS_DNF as N, PMOS_DNF as P
         else:
-            from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF as N, PMOS_TFF as P
+            from pycircuitsim.models.mosfet_bsimar import NMOS_TFF as N, PMOS_TFF as P
         scope = "universal"
         for s in LOCAL_VARIANT_CODES:
             if model_path.name.startswith((f"{s}_dnf_", f"{s}_tff_")):

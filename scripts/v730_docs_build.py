@@ -74,7 +74,7 @@ CIRC_LABEL = {
 }
 TIERS = ["small", "medium", "large", "xl"]
 FAM = {
-    "dnf": "DirectNet-Full", "tff": "BSIM-AR-Full",
+    "dnf": "DirectNet", "tff": "BSIM-AR",
 }
 FILE_STEM = {
     "dnf": "DirectNet-L75", "tff": "BSIM-AR-L76",

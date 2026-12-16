@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NN inverter gate: DirectNet-Full / BSIM-AR-Full vs BSIM-CMG.
+"""NN inverter gate: DirectNet / BSIM-AR vs BSIM-CMG.
 
 CMOS inverter VTC and pulse response across the TSMC techs. This is the first
 tier where devices interact, so it is where a model error that cancels in a

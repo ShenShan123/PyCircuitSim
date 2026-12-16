@@ -9,7 +9,7 @@ from typing import Dict, Tuple
 import numpy as np
 import torch
 
-from pycircuitsim.models.mosfet_directnet_full import (
+from pycircuitsim.models.mosfet_directnet import (
     _ArtifactBundle,
     _FullTerminalNNBase,
     _artifact_key,
@@ -169,14 +169,14 @@ class NMOS_TFF(_FullTerminalNNBase):
     """N-channel full-terminal BSIM-AR (LEVEL=76)."""
 
     _artifact_loader = staticmethod(_load_artifacts)
-    _family_label = "BSIM-AR-Full"
+    _family_label = "BSIM-AR"
 
 
 class PMOS_TFF(_FullTerminalNNBase):
     """P-channel full-terminal BSIM-AR (LEVEL=76)."""
 
     _artifact_loader = staticmethod(_load_artifacts)
-    _family_label = "BSIM-AR-Full"
+    _family_label = "BSIM-AR"
 
     def calculate_current(self, voltages: Dict[str, float]) -> float:
         """Return the project PMOS scalar sign for comparison consumers."""

@@ -1,4 +1,4 @@
-"""Losses for six-surface DirectNet-Full and BSIM-AR-Full training."""
+"""Losses for six-surface DirectNet and BSIM-AR training."""
 
 from __future__ import annotations
 

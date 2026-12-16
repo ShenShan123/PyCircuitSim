@@ -156,16 +156,16 @@ def _check_rank_deficient_tail_projector() -> None:
 def _check_nn_ac_banner_tracks_forced_family() -> None:
     """Gate output must identify the NN family actually selected by the parser."""
     with patch.dict(os.environ, {}, clear=True):
-        assert verify_nn_ac.active_model_label() == "DirectNet-Full (LEVEL=75)"
-        assert verify_nn_ac.active_model_name() == "DirectNet-Full"
+        assert verify_nn_ac.active_model_label() == "DirectNet (LEVEL=75)"
+        assert verify_nn_ac.active_model_name() == "DirectNet"
     with patch.dict(os.environ, {"PYCIRCUITSIM_NN_FORCE_LEVEL": "76"}, clear=True):
-        assert verify_nn_ac.active_model_label() == "BSIM-AR-Full (LEVEL=76)"
-        assert verify_nn_ac.active_model_name() == "BSIM-AR-Full"
+        assert verify_nn_ac.active_model_label() == "BSIM-AR (LEVEL=76)"
+        assert verify_nn_ac.active_model_name() == "BSIM-AR"
     with patch.dict(os.environ, {"PYCIRCUITSIM_NN_FORCE_LEVEL": "75"}, clear=True):
         assert verify_nn_ac.active_model_label() == (
-            "DirectNet-Full (LEVEL=75)"
+            "DirectNet (LEVEL=75)"
         )
-        assert verify_nn_ac.active_model_name() == "DirectNet-Full"
+        assert verify_nn_ac.active_model_name() == "DirectNet"
 
     result: dict[str, object] = {
         "tech": "TSMC5", "passed": True, "op_ok": True,
@@ -181,7 +181,7 @@ def _check_nn_ac_banner_tracks_forced_family() -> None:
     with patch.dict(os.environ, {"PYCIRCUITSIM_NN_FORCE_LEVEL": "76"},
                     clear=True), redirect_stdout(printed):
         opamp_ac._print_result(result)
-    assert "BSIM-AR-Full DC OP" in printed.getvalue()
+    assert "BSIM-AR DC OP" in printed.getvalue()
     assert "NN DC OP" not in printed.getvalue()
 
 
@@ -401,7 +401,7 @@ def _check_explicit_circuit_errors_are_complete_failures() -> None:
                     candidate_converged=False,
                     execution_state="error",
                     error_kind="candidate",
-                    model_family="DirectNet-Full",
+                    model_family="DirectNet",
                     model_level=75,
                     checkpoint_pins={
                         "nmos": "tsmc5_dnf_small_nmos",
@@ -422,7 +422,7 @@ def _check_explicit_circuit_errors_are_complete_failures() -> None:
                     candidate_converged=False,
                     execution_state="nonconverged",
                     error_kind="candidate",
-                    model_family="DirectNet-Full",
+                    model_family="DirectNet",
                     model_level=75,
                     checkpoint_pins={
                         "nmos": "tsmc5_dnf_small_nmos",
@@ -541,7 +541,7 @@ def _check_structured_simple_results_survive_collection() -> None:
                     )
                     for name in analysis_metric_vocabulary(analysis)
                 },
-                model_family="DirectNet-Full",
+                model_family="DirectNet",
                 model_level=75,
                 checkpoint_pins={
                     "nmos": "tsmc5_dnf_small_nmos",
@@ -956,7 +956,7 @@ def _coverage_entry(
             candidate_converged=False,
             execution_state="nonconverged",
             error_kind="candidate",
-            model_family="DirectNet-Full",
+            model_family="DirectNet",
             model_level=75,
             checkpoint_pins={
                 "nmos": f"tsmc5_dnf_{variant}_nmos",

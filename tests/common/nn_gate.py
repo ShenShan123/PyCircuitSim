@@ -11,8 +11,8 @@ Compares against BSIM-CMG NGSPICE ground truth.
 Strategy:
   1. BSIM-CMG (LEVEL=72) via NGSPICE as ground truth
   2. BSIM-CMG (LEVEL=72) via PyCircuitSim (sanity check)
-  3. BSIM-AR-Full (LEVEL=76) via PyCircuitSim
-  4. DirectNet-Full (LEVEL=75) via PyCircuitSim
+  3. BSIM-AR (LEVEL=76) via PyCircuitSim
+  4. DirectNet (LEVEL=75) via PyCircuitSim
 
 Metrics: NRMSE (%) and MRE (%).
 
@@ -502,8 +502,8 @@ def _missing_bundle_artifacts(
 
 #: Campaign family -> (result key, env-pin tag, checkpoint stem tag).
 _FAMILY_BY_LEVEL: Dict[int, Tuple[str, str, str]] = {
-    75: ("directnet_full", "DNF", "dnf"),
-    76: ("bsimar_full", "TFF", "tff"),
+    75: ("directnet", "DNF", "dnf"),
+    76: ("bsimar", "TFF", "tff"),
 }
 
 
@@ -710,9 +710,9 @@ def run_pycircuitsim_nn_nmos_dc(
     Args:
         tech: technology config
         work_dir: output directory
-        level: 75 (DirectNet-Full) or 76 (BSIM-AR-Full)
-        model_name: label for this model variant (e.g. "bsimar_full")
-        model_path: explicit checkpoint path (used for DirectNet-Full MODEL_PATH)
+        level: 75 (DirectNet) or 76 (BSIM-AR)
+        model_name: label for this model variant (e.g. "bsimar")
+        model_path: explicit checkpoint path (used for DirectNet MODEL_PATH)
     """
     from pycircuitsim.parser import Parser
     from pycircuitsim.simulation import run_dc_sweep
@@ -730,7 +730,7 @@ def run_pycircuitsim_nn_nmos_dc(
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
     # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
-    # `directnet_full` alias happened to resolve to (bug report B1). A genuine
+    # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
     if model_path is not None and not _cascade_handles_stem(model_path):
         model_params += f" MODEL_PATH={model_path}"
@@ -879,7 +879,7 @@ def run_pycircuitsim_nn_nmos_tran(
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
     # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
-    # `directnet_full` alias happened to resolve to (bug report B1). A genuine
+    # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
     if model_path is not None and not _cascade_handles_stem(model_path):
         model_params += f" MODEL_PATH={model_path}"
@@ -1051,7 +1051,7 @@ def run_pycircuitsim_nn_pmos_dc(
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
     # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
-    # `directnet_full` alias happened to resolve to (bug report B1). A genuine
+    # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
     if model_path is not None and not _cascade_handles_stem(model_path):
         model_params += f" MODEL_PATH={model_path}"
@@ -1325,13 +1325,13 @@ def plot_vtc_comparison_multi(
 
     colors = {
         "cmg_pycircuitsim": "green",
-        "bsimar_full": "red",
-        "directnet_full": "purple",
+        "bsimar": "red",
+        "directnet": "purple",
     }
     linestyles = {
         "cmg_pycircuitsim": "-.",
-        "bsimar_full": "--",
-        "directnet_full": ":",
+        "bsimar": "--",
+        "directnet": ":",
     }
 
     # Panel 1: VTC
@@ -1635,8 +1635,8 @@ def plot_inverter_tran_comparison_multi(
     )
 
     colors = {
-        "bsimar_full": "red",
-        "directnet_full": "purple",
+        "bsimar": "red",
+        "directnet": "purple",
     }
 
     # Panel 1: Input pulse
@@ -1735,13 +1735,13 @@ def plot_dc_comparison_multi(
 
     colors = {
         "cmg_pycircuitsim": "green",
-        "bsimar_full": "red",
-        "directnet_full": "purple",
+        "bsimar": "red",
+        "directnet": "purple",
     }
     linestyles = {
         "cmg_pycircuitsim": "-.",
-        "bsimar_full": "--",
-        "directnet_full": ":",
+        "bsimar": "--",
+        "directnet": ":",
     }
 
     # Linear scale
@@ -1834,8 +1834,8 @@ def plot_tran_comparison_multi(
     )
 
     colors = {
-        "bsimar_full": "red",
-        "directnet_full": "purple",
+        "bsimar": "red",
+        "directnet": "purple",
     }
 
     # Panel 1: Gate pulse
@@ -1989,15 +1989,15 @@ def run_dc_tests(
         if cmg_ok:
             model_results_for_plot["cmg_pycircuitsim"] = (cmg_data, cmg_metrics)
 
-        # 3. BSIM-AR-Full (LEVEL=76, tech-code embedding)
-        if checkpoints.get("bsimar_full") is not None:
-            bsimar_ckpt = checkpoints["bsimar_full"]
-            print(f"  [3/N] Running BSIM-AR-Full (LEVEL=76)...")
+        # 3. BSIM-AR (LEVEL=76, tech-code embedding)
+        if checkpoints.get("bsimar") is not None:
+            bsimar_ckpt = checkpoints["bsimar"]
+            print(f"  [3/N] Running BSIM-AR (LEVEL=76)...")
             print(f"    Checkpoint: {_ckpt_label(bsimar_ckpt)}")
             try:
                 bsimar_data = run_pycircuitsim_nn_nmos_dc(
                     tech, work_dir, level=76,
-                    model_name="bsimar_full",
+                    model_name="bsimar",
                     model_path=bsimar_ckpt,
                 )
                 bsimar_metrics = compare_dc_curves(
@@ -2010,32 +2010,32 @@ def run_dc_tests(
                       f"MRE={bsimar_metrics['mre']:.2f}%  "
                       f"Id_max={bsimar_metrics['max_id_test']:.4e} -> {status}")
                 results.append(TestResult(
-                    tech=tech.name, model="bsimar_full", analysis="dc",
+                    tech=tech.name, model="bsimar", analysis="dc",
                     nrmse_pct=bsimar_metrics["nrmse"],
                     mre_pct=bsimar_metrics["mre"],
                     max_id_ref=bsimar_metrics["max_id_ref"],
                     max_id_test=bsimar_metrics["max_id_test"],
                     passed=passed,
                 ))
-                model_results_for_plot["bsimar_full"] = (bsimar_data, bsimar_metrics)
+                model_results_for_plot["bsimar"] = (bsimar_data, bsimar_metrics)
             except Exception as e:
                 print(f"    ERROR: {e}")
                 results.append(TestResult(
-                    tech=tech.name, model="bsimar_full", analysis="dc",
+                    tech=tech.name, model="bsimar", analysis="dc",
                     nrmse_pct=float("nan"), error=str(e),
                 ))
         else:
-            print(f"  [3/N] BSIM-AR-Full -- SKIPPED (no checkpoint)")
+            print(f"  [3/N] BSIM-AR -- SKIPPED (no checkpoint)")
 
-        # 4. DirectNet-Full (LEVEL=75, tech-code embedding, explicit MODEL_PATH)
-        if checkpoints.get("directnet_full") is not None:
-            dnf_ckpt = checkpoints["directnet_full"]
-            print(f"  [4/N] Running DirectNet-Full (LEVEL=75, tech-code embedding)...")
+        # 4. DirectNet (LEVEL=75, tech-code embedding, explicit MODEL_PATH)
+        if checkpoints.get("directnet") is not None:
+            dnf_ckpt = checkpoints["directnet"]
+            print(f"  [4/N] Running DirectNet (LEVEL=75, tech-code embedding)...")
             print(f"    Checkpoint: {_ckpt_label(dnf_ckpt)}")
             try:
                 dnf_data = run_pycircuitsim_nn_nmos_dc(
                     tech, work_dir, level=75,
-                    model_name="directnet_full",
+                    model_name="directnet",
                     model_path=dnf_ckpt,
                 )
                 dnf_metrics = compare_dc_curves(
@@ -2051,7 +2051,7 @@ def run_dc_tests(
                     print(f"    WARNING: Model appears BROKEN "
                           f"(Id_range={id_range:.2e}, Id_max={id_max:.2e})")
                     results.append(TestResult(
-                        tech=tech.name, model="directnet_full", analysis="dc",
+                        tech=tech.name, model="directnet", analysis="dc",
                         nrmse_pct=dnf_metrics["nrmse"],
                         mre_pct=dnf_metrics["mre"],
                         max_id_ref=dnf_metrics["max_id_ref"],
@@ -2066,22 +2066,22 @@ def run_dc_tests(
                           f"MRE={dnf_metrics['mre']:.2f}%  "
                           f"Id_max={dnf_metrics['max_id_test']:.4e} -> {status}")
                     results.append(TestResult(
-                        tech=tech.name, model="directnet_full", analysis="dc",
+                        tech=tech.name, model="directnet", analysis="dc",
                         nrmse_pct=dnf_metrics["nrmse"],
                         mre_pct=dnf_metrics["mre"],
                         max_id_ref=dnf_metrics["max_id_ref"],
                         max_id_test=dnf_metrics["max_id_test"],
                         passed=passed,
                     ))
-                model_results_for_plot["directnet_full"] = (dnf_data, dnf_metrics)
+                model_results_for_plot["directnet"] = (dnf_data, dnf_metrics)
             except Exception as e:
                 print(f"    ERROR: {e}")
                 results.append(TestResult(
-                    tech=tech.name, model="directnet_full", analysis="dc",
+                    tech=tech.name, model="directnet", analysis="dc",
                     nrmse_pct=float("nan"), error=str(e),
                 ))
         else:
-            print(f"  [4/N] DirectNet-Full -- SKIPPED (no checkpoint)")
+            print(f"  [4/N] DirectNet -- SKIPPED (no checkpoint)")
 
         # Plot multi-model comparison
         if model_results_for_plot:
@@ -2104,8 +2104,8 @@ def run_pmos_dc_tests(
     """Run PMOS DC Id-Vgs tests for all techs and NN models."""
     results: List[TestResult] = []
 
-    has_pmos_ckpt = (checkpoints.get("bsimar_full_pmos") is not None or
-                     checkpoints.get("directnet_full_pmos") is not None)
+    has_pmos_ckpt = (checkpoints.get("bsimar_pmos") is not None or
+                     checkpoints.get("directnet_pmos") is not None)
     if not has_pmos_ckpt:
         print("\n  PMOS DC tests -- SKIPPED (no PMOS checkpoints)")
         return results
@@ -2146,15 +2146,15 @@ def run_pmos_dc_tests(
 
         model_results_for_plot: Dict[str, Tuple[Dict[str, np.ndarray], Dict[str, float]]] = {}
 
-        # 2. BSIM-AR-Full PMOS
-        if checkpoints.get("bsimar_full_pmos") is not None:
-            bsimar_ckpt = checkpoints["bsimar_full_pmos"]
-            print(f"  [2/N] Running BSIM-AR-Full PMOS (LEVEL=76)...")
+        # 2. BSIM-AR PMOS
+        if checkpoints.get("bsimar_pmos") is not None:
+            bsimar_ckpt = checkpoints["bsimar_pmos"]
+            print(f"  [2/N] Running BSIM-AR PMOS (LEVEL=76)...")
             print(f"    Checkpoint: {_ckpt_label(bsimar_ckpt)}")
             try:
                 bsimar_data = run_pycircuitsim_nn_pmos_dc(
                     tech, work_dir, level=76,
-                    model_name="bsimar_full",
+                    model_name="bsimar",
                     model_path=bsimar_ckpt,
                 )
                 bsimar_metrics = compare_dc_curves(
@@ -2167,32 +2167,32 @@ def run_pmos_dc_tests(
                       f"MRE={bsimar_metrics['mre']:.2f}%  "
                       f"|Id|_max={bsimar_metrics['max_id_test']:.4e} -> {status}")
                 results.append(TestResult(
-                    tech=tech.name, model="bsimar_full_pmos", analysis="pmos_dc",
+                    tech=tech.name, model="bsimar_pmos", analysis="pmos_dc",
                     nrmse_pct=bsimar_metrics["nrmse"],
                     mre_pct=bsimar_metrics["mre"],
                     max_id_ref=bsimar_metrics["max_id_ref"],
                     max_id_test=bsimar_metrics["max_id_test"],
                     passed=passed,
                 ))
-                model_results_for_plot["bsimar_full"] = (bsimar_data, bsimar_metrics)
+                model_results_for_plot["bsimar"] = (bsimar_data, bsimar_metrics)
             except Exception as e:
                 print(f"    ERROR: {e}")
                 results.append(TestResult(
-                    tech=tech.name, model="bsimar_full_pmos", analysis="pmos_dc",
+                    tech=tech.name, model="bsimar_pmos", analysis="pmos_dc",
                     nrmse_pct=float("nan"), error=str(e),
                 ))
         else:
-            print(f"  [2/N] BSIM-AR-Full PMOS -- SKIPPED (no checkpoint)")
+            print(f"  [2/N] BSIM-AR PMOS -- SKIPPED (no checkpoint)")
 
-        # 3. DirectNet-Full PMOS
-        if checkpoints.get("directnet_full_pmos") is not None:
-            dnf_ckpt = checkpoints["directnet_full_pmos"]
-            print(f"  [3/N] Running DirectNet-Full PMOS (LEVEL=75)...")
+        # 3. DirectNet PMOS
+        if checkpoints.get("directnet_pmos") is not None:
+            dnf_ckpt = checkpoints["directnet_pmos"]
+            print(f"  [3/N] Running DirectNet PMOS (LEVEL=75)...")
             print(f"    Checkpoint: {_ckpt_label(dnf_ckpt)}")
             try:
                 dnf_data = run_pycircuitsim_nn_pmos_dc(
                     tech, work_dir, level=75,
-                    model_name="directnet_full",
+                    model_name="directnet",
                     model_path=dnf_ckpt,
                 )
                 dnf_metrics = compare_dc_curves(
@@ -2207,7 +2207,7 @@ def run_pmos_dc_tests(
                     print(f"    WARNING: PMOS model appears BROKEN "
                           f"(Id_range={id_range:.2e}, Id_max={id_max:.2e})")
                     results.append(TestResult(
-                        tech=tech.name, model="directnet_full_pmos",
+                        tech=tech.name, model="directnet_pmos",
                         analysis="pmos_dc",
                         nrmse_pct=dnf_metrics["nrmse"],
                         mre_pct=dnf_metrics["mre"],
@@ -2223,7 +2223,7 @@ def run_pmos_dc_tests(
                           f"MRE={dnf_metrics['mre']:.2f}%  "
                           f"|Id|_max={dnf_metrics['max_id_test']:.4e} -> {status}")
                     results.append(TestResult(
-                        tech=tech.name, model="directnet_full_pmos",
+                        tech=tech.name, model="directnet_pmos",
                         analysis="pmos_dc",
                         nrmse_pct=dnf_metrics["nrmse"],
                         mre_pct=dnf_metrics["mre"],
@@ -2231,15 +2231,15 @@ def run_pmos_dc_tests(
                         max_id_test=dnf_metrics["max_id_test"],
                         passed=passed,
                     ))
-                model_results_for_plot["directnet_full"] = (dnf_data, dnf_metrics)
+                model_results_for_plot["directnet"] = (dnf_data, dnf_metrics)
             except Exception as e:
                 print(f"    ERROR: {e}")
                 results.append(TestResult(
-                    tech=tech.name, model="directnet_full_pmos", analysis="pmos_dc",
+                    tech=tech.name, model="directnet_pmos", analysis="pmos_dc",
                     nrmse_pct=float("nan"), error=str(e),
                 ))
         else:
-            print(f"  [3/N] DirectNet-Full PMOS -- SKIPPED (no checkpoint)")
+            print(f"  [3/N] DirectNet PMOS -- SKIPPED (no checkpoint)")
 
         # Plot PMOS comparison
         if model_results_for_plot:
@@ -2300,7 +2300,7 @@ def run_inverter_vtc_tests(
         model_results_for_plot: Dict[str, Tuple[Dict[str, np.ndarray], Dict[str, float]]] = {}
 
         # Test each NN model type that has both NMOS and PMOS checkpoints
-        for model_tag, level in [("bsimar_full", 76), ("directnet_full", 75)]:
+        for model_tag, level in [("bsimar", 76), ("directnet", 75)]:
             nmos_key = f"{model_tag}_nmos"
             pmos_key = f"{model_tag}_pmos"
             nmos_ckpt = checkpoints.get(nmos_key)
@@ -2402,7 +2402,7 @@ def run_inverter_tran_tests(
 
         model_results_for_plot: Dict[str, Tuple[Dict[str, np.ndarray], Dict[str, float]]] = {}
 
-        for model_tag, level in [("bsimar_full", 76), ("directnet_full", 75)]:
+        for model_tag, level in [("bsimar", 76), ("directnet", 75)]:
             nmos_key = f"{model_tag}_nmos"
             pmos_key = f"{model_tag}_pmos"
             nmos_ckpt = checkpoints.get(nmos_key)
@@ -2566,14 +2566,14 @@ def run_tran_tests(
 
         model_results_for_plot: Dict[str, Tuple[Dict[str, np.ndarray], Dict[str, float]]] = {}
 
-        # 2. BSIM-AR-Full transient (LEVEL=76, tech-code embedding)
-        if checkpoints.get("bsimar_full") is not None:
-            print(f"  [2/N] Running BSIM-AR-Full (LEVEL=76) transient...")
+        # 2. BSIM-AR transient (LEVEL=76, tech-code embedding)
+        if checkpoints.get("bsimar") is not None:
+            print(f"  [2/N] Running BSIM-AR (LEVEL=76) transient...")
             try:
                 bsimar_tran = run_pycircuitsim_nn_nmos_tran(
                     tech, work_dir, level=76,
-                    model_name="bsimar_full",
-                    model_path=checkpoints["bsimar_full"],
+                    model_name="bsimar",
+                    model_path=checkpoints["bsimar"],
                 )
                 # Full comparison
                 full_metrics = compare_tran_waveforms(
@@ -2589,30 +2589,30 @@ def run_tran_tests(
                 print(f"    Full NRMSE={full_metrics['nrmse_vdd']:.2f}%  "
                       f"Post-startup NRMSE={post_metrics['nrmse_vdd']:.2f}% -> {status}")
                 results.append(TestResult(
-                    tech=tech.name, model="bsimar_full", analysis="tran",
+                    tech=tech.name, model="bsimar", analysis="tran",
                     nrmse_pct=post_metrics["nrmse_vdd"],
                     passed=passed,
                     extra={"full_nrmse": full_metrics["nrmse_vdd"],
                            "max_err_mv": post_metrics["max_err_v"] * 1e3},
                 ))
-                model_results_for_plot["bsimar_full"] = (bsimar_tran, post_metrics)
+                model_results_for_plot["bsimar"] = (bsimar_tran, post_metrics)
             except Exception as e:
                 print(f"    ERROR: {e}")
                 results.append(TestResult(
-                    tech=tech.name, model="bsimar_full", analysis="tran",
+                    tech=tech.name, model="bsimar", analysis="tran",
                     nrmse_pct=float("nan"), error=str(e),
                 ))
         else:
-            print(f"  [2/N] BSIM-AR-Full transient -- SKIPPED")
+            print(f"  [2/N] BSIM-AR transient -- SKIPPED")
 
-        # 3. DirectNet-Full transient (LEVEL=75)
-        if checkpoints.get("directnet_full") is not None:
-            print(f"  [3/N] Running DirectNet-Full (LEVEL=75) transient...")
+        # 3. DirectNet transient (LEVEL=75)
+        if checkpoints.get("directnet") is not None:
+            print(f"  [3/N] Running DirectNet (LEVEL=75) transient...")
             try:
                 dnf_tran = run_pycircuitsim_nn_nmos_tran(
                     tech, work_dir, level=75,
-                    model_name="directnet_full",
-                    model_path=checkpoints["directnet_full"],
+                    model_name="directnet",
+                    model_path=checkpoints["directnet"],
                 )
                 full_metrics = compare_tran_waveforms(
                     ng_tran, dnf_tran, tech.vdd, t_start=0.0,
@@ -2629,7 +2629,7 @@ def run_tran_tests(
                 if is_broken:
                     print(f"    WARNING: Flat transient output (range={v_range:.4f}V)")
                     results.append(TestResult(
-                        tech=tech.name, model="directnet_full", analysis="tran",
+                        tech=tech.name, model="directnet", analysis="tran",
                         nrmse_pct=post_metrics["nrmse_vdd"],
                         passed=False,
                         error="BROKEN: flat transient output",
@@ -2640,21 +2640,21 @@ def run_tran_tests(
                     print(f"    Full NRMSE={full_metrics['nrmse_vdd']:.2f}%  "
                           f"Post-startup NRMSE={post_metrics['nrmse_vdd']:.2f}% -> {status}")
                     results.append(TestResult(
-                        tech=tech.name, model="directnet_full", analysis="tran",
+                        tech=tech.name, model="directnet", analysis="tran",
                         nrmse_pct=post_metrics["nrmse_vdd"],
                         passed=passed,
                         extra={"full_nrmse": full_metrics["nrmse_vdd"],
                                "max_err_mv": post_metrics["max_err_v"] * 1e3},
                     ))
-                model_results_for_plot["directnet_full"] = (dnf_tran, post_metrics)
+                model_results_for_plot["directnet"] = (dnf_tran, post_metrics)
             except Exception as e:
                 print(f"    ERROR: {e}")
                 results.append(TestResult(
-                    tech=tech.name, model="directnet_full", analysis="tran",
+                    tech=tech.name, model="directnet", analysis="tran",
                     nrmse_pct=float("nan"), error=str(e),
                 ))
         else:
-            print(f"  [3/N] DirectNet-Full transient -- SKIPPED")
+            print(f"  [3/N] DirectNet transient -- SKIPPED")
 
         # Plot multi-model transient comparison
         if model_results_for_plot:
@@ -2892,7 +2892,7 @@ def run_sign_diagnostic(
                 (0.0, -tech.vdd * 0.5, True, ">=0"),
             ]
 
-        for model_tag, level in [("bsimar_full", 76), ("directnet_full", 75)]:
+        for model_tag, level in [("bsimar", 76), ("directnet", 75)]:
             nmos_key = f"{model_tag}_nmos" if f"{model_tag}_nmos" in checkpoints else model_tag
             pmos_key = f"{model_tag}_pmos"
             nmos_ckpt = checkpoints.get(nmos_key) or checkpoints.get(model_tag)
@@ -3044,7 +3044,7 @@ def run_pycircuitsim_nn_nmos_idvds(
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
     # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
-    # `directnet_full` alias happened to resolve to (bug report B1). A genuine
+    # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
     if model_path is not None and not _cascade_handles_stem(model_path):
         model_params += f" MODEL_PATH={model_path}"
@@ -3090,7 +3090,7 @@ def plot_idvds_diagnostic(
     """Plot Id-Vds at Vgs=0 for BSIM-CMG vs NN models."""
     fig, axes = plt.subplots(2, 1, figsize=(12, 8))
 
-    colors = {"bsimar_full": "red", "directnet_full": "purple"}
+    colors = {"bsimar": "red", "directnet": "purple"}
 
     # Linear scale
     ax1 = axes[0]
@@ -3181,7 +3181,7 @@ def run_idvds_diagnostic(
 
         nn_results: Dict[str, Dict[str, np.ndarray]] = {}
 
-        for model_tag, level in [("bsimar_full", 76), ("directnet_full", 75)]:
+        for model_tag, level in [("bsimar", 76), ("directnet", 75)]:
             nmos_key = (f"{model_tag}_nmos"
                         if f"{model_tag}_nmos" in checkpoints
                         else model_tag)
@@ -3298,7 +3298,7 @@ def run_gate(tech_names: List[str], *,
           f"SIGN_DIAG={sign_diag}  IDVDS_DIAG={idvds_diag}")
     print(f"\n  Checkpoint availability:")
     for name, path in checkpoints.items():
-        if name in ("bsimar_full", "directnet_full"):
+        if name in ("bsimar", "directnet"):
             continue  # skip backward-compat aliases
         print(f"    {name:20s}: {path.name if path is not None else 'NOT FOUND'}")
 

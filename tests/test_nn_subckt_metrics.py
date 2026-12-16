@@ -41,7 +41,7 @@ def test_hierarchy_summary_retains_complete_comparison_metrics(
                                        internal: response * rotation * 0.5}), path / "candidate.sp"
 
     monkeypatch.setattr(subckt, "run_candidate_trace", candidate)
-    row = subckt.run_nn_subckt_analysis(BENCH["TSMC12"], analysis, tmp_path, RunSpec(75, "DirectNet-Full"))
+    row = subckt.run_nn_subckt_analysis(BENCH["TSMC12"], analysis, tmp_path, RunSpec(75, "DirectNet"))
     assert row.status == "diagnostic", row.error
     assert row.reference_converged and row.candidate_converged
     assert row.metrics["nrmse_pct"] == pytest.approx(0.0, abs=1e-10)

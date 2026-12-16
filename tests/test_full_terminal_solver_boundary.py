@@ -7,8 +7,8 @@ import pytest
 
 from pycircuitsim import solver
 from pycircuitsim.circuit import Circuit
-from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF
-from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF
+from pycircuitsim.models.mosfet_bsimar import NMOS_TFF
+from pycircuitsim.models.mosfet_directnet import NMOS_DNF
 
 
 class _StampProbe:

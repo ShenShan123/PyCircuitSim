@@ -311,12 +311,12 @@ def _mosfet_types() -> tuple:
     except ImportError:
         pass
     try:
-        from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF, PMOS_DNF
+        from pycircuitsim.models.mosfet_directnet import NMOS_DNF, PMOS_DNF
         types.extend([NMOS_DNF, PMOS_DNF])
     except ImportError:
         pass
     try:
-        from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF, PMOS_TFF
+        from pycircuitsim.models.mosfet_bsimar import NMOS_TFF, PMOS_TFF
         types.extend([NMOS_TFF, PMOS_TFF])
     except ImportError:
         pass
@@ -355,7 +355,7 @@ def _has_nn_device(circuit: Circuit) -> bool:
     cached = getattr(circuit, "_pcs_has_nn_cache", None)
     if cached is not None and cached[0] == key:
         return cached[1]
-    from pycircuitsim.models.mosfet_directnet_full import _FullTerminalNNBase
+    from pycircuitsim.models.mosfet_directnet import _FullTerminalNNBase
     val = any(isinstance(c, _FullTerminalNNBase) for c in circuit.components)
     circuit._pcs_has_nn_cache = (key, val)
     return val
@@ -391,7 +391,7 @@ def _prefetch_nn(
     devices = _nn_batch_devices(circuit)
     if len(devices) < 2:
         return
-    from pycircuitsim.models.mosfet_directnet_full import prefetch_batched
+    from pycircuitsim.models.mosfet_directnet import prefetch_batched
     prefetch_batched([(device, voltages) for device in devices], jacobian)
 
 
@@ -412,8 +412,8 @@ def _has_full_terminal_nn_device(circuit: Circuit) -> bool:
     if cached is not None and cached[0] == key:
         return cached[1]
     try:
-        from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF, PMOS_DNF
-        from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF, PMOS_TFF
+        from pycircuitsim.models.mosfet_directnet import NMOS_DNF, PMOS_DNF
+        from pycircuitsim.models.mosfet_bsimar import NMOS_TFF, PMOS_TFF
         val = any(
             isinstance(component, (NMOS_DNF, PMOS_DNF, NMOS_TFF, PMOS_TFF))
             for component in circuit.components
@@ -448,7 +448,7 @@ def _nn_limiter_clamping(circuit: Circuit) -> bool:
     """
     if not _has_nn_device(circuit):
         return False
-    from pycircuitsim.models.mosfet_directnet_full import _FullTerminalNNBase
+    from pycircuitsim.models.mosfet_directnet import _FullTerminalNNBase
     return any(
         isinstance(c, _FullTerminalNNBase) and c._nr_limited
         for c in circuit.components
@@ -464,7 +464,7 @@ def nn_limiter_note(circuit: Circuit) -> str:
     """
     if not _nn_limiter_clamping(circuit):
         return ""
-    from pycircuitsim.models.mosfet_directnet_full import _FullTerminalNNBase
+    from pycircuitsim.models.mosfet_directnet import _FullTerminalNNBase
     notes = [
         c._nr_clamp_note for c in circuit.components
         if isinstance(c, _FullTerminalNNBase) and c._nr_limited

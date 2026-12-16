@@ -1,4 +1,4 @@
-"""Shared contracts for the DirectNet-Full and BSIM-AR-Full families."""
+"""Shared contracts for the DirectNet and BSIM-AR families."""
 from __future__ import annotations
 
 import hashlib
@@ -24,11 +24,11 @@ from neural_network.models.transformer import (
 )
 
 from pycircuitsim.circuit import Circuit
-from pycircuitsim.models.mosfet_bsimar_full import (
+from pycircuitsim.models.mosfet_bsimar import (
     NMOS_TFF,
     PMOS_TFF,
 )
-from pycircuitsim.models.mosfet_directnet_full import (
+from pycircuitsim.models.mosfet_directnet import (
     NMOS_DNF,
     PMOS_DNF,
     prefetch_batched,
@@ -53,28 +53,33 @@ class FullTerminalFamily:
     slug: str
     level: int
     family_parameter: str
+    # Persisted in every bundle's completion marker; kept with its pre-V7.8.0
+    # "-full" suffix so published and campaign bundles still load.
+    marker_family: str
     nmos_type: type[Any]
     pmos_type: type[Any]
     checksum_artifacts: tuple[str, ...]
 
 
-DIRECTNET_FULL = FullTerminalFamily(
-    "directnet-full",
+DIRECTNET = FullTerminalFamily(
+    "directnet",
     75,
+    "directnet",
     "directnet-full",
     NMOS_DNF,
     PMOS_DNF,
     ("best.pt", "norm.npz"),
 )
-BSIMAR_FULL = FullTerminalFamily(
-    "bsimar-full",
+BSIMAR = FullTerminalFamily(
+    "bsimar",
     76,
+    "bsimar",
     "bsimar-full",
     NMOS_TFF,
     PMOS_TFF,
     ("best.pt", "norm.npz", "config.npz"),
 )
-FAMILIES = (DIRECTNET_FULL, BSIMAR_FULL)
+FAMILIES = (DIRECTNET, BSIMAR)
 
 
 def _sha256(path: Path) -> str:
@@ -86,7 +91,7 @@ def _write_checkpoint(
     family: FullTerminalFamily,
     stem: str = "full",
 ) -> Path:
-    if family is DIRECTNET_FULL:
+    if family is DIRECTNET:
         model: torch.nn.Module = DirectNet(
             input_dim=7,
             hidden_dim=8,
@@ -118,7 +123,7 @@ def _write_checkpoint(
     torch.save(model.state_dict(), checkpoint)
     norm_path = root / f"{stem}_norm.npz"
     norm_kwargs: dict[str, Any] = {}
-    if family is BSIMAR_FULL:
+    if family is BSIMAR:
         norm_kwargs["asinh_scale"] = np.ones(len(FULL_COLUMNS))
     NormStats(
         mode=norm_mode,
@@ -133,14 +138,14 @@ def _write_checkpoint(
     ).save(str(norm_path))
 
     marker: dict[str, Any] = {
-        "family": family.family_parameter,
+        "family": family.marker_family,
         "checkpoint": checkpoint.name,
         "checkpoint_sha256": _sha256(checkpoint),
         "normalization": norm_path.name,
         "normalization_sha256": _sha256(norm_path),
         "output_columns": FULL_COLUMNS,
     }
-    if family is BSIMAR_FULL:
+    if family is BSIMAR:
         config_path = root / f"{stem}_config.npz"
         np.savez(
             config_path,
@@ -202,7 +207,7 @@ def _bsimar_surfaces(self: object, x: torch.Tensor) -> torch.Tensor:
 
 def _bind_linear(device: Any, family: FullTerminalFamily) -> None:
     implementation = (
-        _directnet_surfaces if family is DIRECTNET_FULL else _bsimar_surfaces
+        _directnet_surfaces if family is DIRECTNET else _bsimar_surfaces
     )
     device._forward_model = MethodType(implementation, device)
 
@@ -214,7 +219,7 @@ def _bind_curved(device: Any, family: FullTerminalFamily) -> None:
         values = _surface_values(x)
         values["i_d"] = values["i_d"] + 4.0 * x[:, 0] * x[:, 1]
         values["qg"] = values["qg"] + 5e-15 * x[:, 1] * x[:, 1]
-        if family is DIRECTNET_FULL:
+        if family is DIRECTNET:
             return torch.stack([values[name] for name in FULL_COLUMNS], dim=1)
         return torch.stack(
             [torch.asinh(values[name]) for name in TFF_COLUMNS], dim=1)
@@ -955,9 +960,18 @@ def test_full_terminal_level_is_the_default_family_selector(
     asserted.parse_line("M2 d g s b asserted L=16n NFIN=2")
     assert isinstance(asserted.circuit.components[-1], family.nmos_type)
 
+    # Decks written before V7.8.0 assert the "-full" family names.
+    legacy = Parser()
+    legacy.parse_line(
+        f".model legacy NMOS (LEVEL={family.level} "
+        f"FAMILY={family.marker_family} TECH=tsmc5 VT=svt)"
+    )
+    legacy.parse_line("M2 d g s b legacy L=16n NFIN=2")
+    assert isinstance(legacy.circuit.components[-1], family.nmos_type)
+
     wrong_family = Parser()
     other_family = (
-        "bsimar-full" if family is DIRECTNET_FULL else "directnet-full"
+        "bsimar-full" if family is DIRECTNET else "directnet"
     )
     wrong_family.parse_line(
         f".model bad NMOS (LEVEL={family.level} FAMILY={other_family} "
@@ -1105,16 +1119,16 @@ def test_netlist_temperature_rebinds_both_full_terminal_families(
     assert device._eval_cache is None
 
 
-def test_directnet_full_charge_jacobians_are_lazy_and_self_healing(
+def test_directnet_charge_jacobians_are_lazy_and_self_healing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    checkpoint = _write_checkpoint(tmp_path, DIRECTNET_FULL)
+    checkpoint = _write_checkpoint(tmp_path, DIRECTNET)
     device = NMOS_DNF(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
         L=16e-9, NFIN=2.0, tech_code=0,
     )
-    _bind_linear(device, DIRECTNET_FULL)
+    _bind_linear(device, DIRECTNET)
     original_grad = torch.autograd.grad
     grad_calls = 0
 
@@ -1135,7 +1149,7 @@ def test_directnet_full_charge_jacobians_are_lazy_and_self_healing(
         "M2", ["d", "g", "s", "b"], str(checkpoint),
         L=16e-9, NFIN=2.0, tech_code=0,
     )
-    _bind_linear(second, DIRECTNET_FULL)
+    _bind_linear(second, DIRECTNET)
     circuit = Circuit()
     circuit.add_component(second)
     _require_nn_caps(circuit)

@@ -33,7 +33,7 @@ from pycircuitsim.circuit import Circuit
 from pycircuitsim.models.passive import (
     CurrentSource, Inductor, Resistor, VoltageSource,
 )
-from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF
+from pycircuitsim.models.mosfet_directnet import NMOS_DNF
 from pycircuitsim.parser import Parser
 from pycircuitsim.solver import ACSolver, DCSolver, TransientSolver
 

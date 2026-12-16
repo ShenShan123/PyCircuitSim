@@ -113,7 +113,7 @@ def _run(args: argparse.Namespace) -> None:
     if args.transformer_architecture != "decoder-only" and args.model != "transformer":
         raise SystemExit("--transformer-architecture requires --model transformer")
     if args.lam_worst_group and args.model != "transformer":
-        raise SystemExit("--lam-worst-group (W_bounded) is supported only by the BSIM-AR-Full trainer")
+        raise SystemExit("--lam-worst-group (W_bounded) is supported only by the BSIM-AR trainer")
     if args.worst_group_bound_labels and not args.lam_worst_group:
         raise SystemExit("--worst-group-bound-labels only modifies an active W objective")
     floors = None
@@ -142,7 +142,7 @@ def _run(args: argparse.Namespace) -> None:
         )
     if args.subthresh and args.model != "transformer":
         raise SystemExit(
-            "--subthresh is supported only by the BSIM-AR-Full trainer"
+            "--subthresh is supported only by the BSIM-AR trainer"
         )
     if args.autoregressive_training and args.model != "transformer":
         raise SystemExit(

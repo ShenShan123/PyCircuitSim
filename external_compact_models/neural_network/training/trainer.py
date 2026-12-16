@@ -960,7 +960,7 @@ def train_directnet(
     save_epoch_snapshots: bool = False,
     resume: bool = False,
 ) -> Tuple[nn.Module, _NormalizerBase]:
-    """Train a six-surface DirectNet-Full checkpoint bundle."""
+    """Train a six-surface DirectNet checkpoint bundle."""
     from neural_network.models.direct_net import DirectNet
 
     if id_asinh_scale is not None and init_from is not None:
@@ -1100,7 +1100,7 @@ def train_transformer(
     worst_group_bound_labels: bool = False,
     resume: bool = False,
 ) -> Tuple[nn.Module, _NormalizerBase]:
-    """Train a six-surface BSIM-AR-Full checkpoint bundle.
+    """Train a six-surface BSIM-AR checkpoint bundle.
 
     ``lam_worst_group`` > 0 adds the opt-in W_bounded objective: capped
     worst-group physical error evaluated only inside each surface's
@@ -1146,7 +1146,7 @@ def train_transformer(
     )
     if ar_target_dim not in (3, 6):
         raise ValueError(
-            "BSIM-AR-Full supports 3 or 6 autoregressive targets, got "
+            "BSIM-AR supports 3 or 6 autoregressive targets, got "
             f"{ar_target_dim}"
         )
     target_columns = list(BSIMAR_FULL_TERMINAL_COLUMN_ORDER)

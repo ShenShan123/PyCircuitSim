@@ -48,7 +48,7 @@ def _mock_main(
     trace = {"sweep": axis, "id": axis * 1e-4}
     monkeypatch.setattr(canary, "RESULTS_DIR", work_dir)
     monkeypatch.setattr(canary.RunSpec, "from_environment", classmethod(
-        lambda cls: RunSpec(75, "DirectNet-Full"),
+        lambda cls: RunSpec(75, "DirectNet"),
     ))
     monkeypatch.setattr(canary, "run_ngspice_dc_lifted", lambda *_args: trace)
     monkeypatch.setattr(canary, "run_nn_dc_lifted", lambda *_args: trace)
@@ -93,7 +93,7 @@ def test_banner_names_the_selected_family(
     _mock_main(work_dir, monkeypatch)
     assert canary.main(["--tech", "TSMC12"]) == 0
     banner = capsys.readouterr().out.split("[CSV]", 1)[0]
-    assert "DirectNet-Full" in banner and "LEVEL=75" in banner
+    assert "DirectNet" in banner and "LEVEL=75" in banner
 
 
 @pytest.mark.parametrize("device", canary.LIFTED_DEVICES)

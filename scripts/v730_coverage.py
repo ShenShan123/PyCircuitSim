@@ -60,7 +60,7 @@ CKPT = pathlib.Path(os.environ.get(
 
 TECHS = ["TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
 FAM = {
-    "dnf": "DirectNet-Full", "tff": "BSIM-AR-Full",
+    "dnf": "DirectNet", "tff": "BSIM-AR",
 }
 
 # Suites, and the OMP settings each must be measured at. ring_osc and opamp sit

@@ -1085,17 +1085,20 @@ class Parser:
         elif level in (75, 76):
             # The only NN compact models are the two full-terminal families.
             # LEVEL uniquely selects the family; FAMILY remains accepted as
-            # an optional assertion for existing decks.
+            # an optional assertion. Decks written before V7.8.0 name the
+            # families with a "-full" suffix, which is still accepted.
             family = str(model_params.get('FAMILY') or "").lower()
+            family = {"directnet-full": "directnet",
+                      "bsimar-full": "bsimar"}.get(family, family)
             required_family = {
-                75: "directnet-full", 76: "bsimar-full",
+                75: "directnet", 76: "bsimar",
             }[level]
             if family and family != required_family:
                 raise ValueError(
                     f"MOSFET LEVEL={level} requires FAMILY={required_family}, "
                     f"got FAMILY={family}")
             label = {
-                75: "DirectNet-Full", 76: "BSIM-AR-Full",
+                75: "DirectNet", 76: "BSIM-AR",
             }[level]
             missing = [
                 key for key in ("TECH", "VT")
@@ -1112,11 +1115,11 @@ class Parser:
 
             try:
                 if level == 75:
-                    from pycircuitsim.models.mosfet_directnet_full import (
+                    from pycircuitsim.models.mosfet_directnet import (
                         NMOS_DNF as _NMOS, PMOS_DNF as _PMOS,
                     )
                 else:
-                    from pycircuitsim.models.mosfet_bsimar_full import (
+                    from pycircuitsim.models.mosfet_bsimar import (
                         NMOS_TFF as _NMOS, PMOS_TFF as _PMOS,
                     )
             except ImportError:
@@ -1162,8 +1165,8 @@ class Parser:
             raise ValueError(
                 f"Unsupported MOSFET LEVEL={level}. "
                 f"Supported levels: LEVEL=72 (BSIM-CMG), "
-                f"LEVEL=75 (DirectNet-Full), and "
-                f"LEVEL=76 (BSIM-AR-Full)"
+                f"LEVEL=75 (DirectNet), and "
+                f"LEVEL=76 (BSIM-AR)"
             )
 
         self.circuit.add_component(mosfet)

@@ -35,7 +35,7 @@ def test_terminal_capacitance_reports_phase_from_all_admittance_entries(
     monkeypatch.setattr(terminal, "_candidate_ac_currents", lambda *a, **kw: next(candidate_columns))
     result = terminal.run_terminal_capacitance_bias(
         BENCH["TSMC12"], "nmos", terminal.TerminalBias("known", 0.4, 0.7, 0.0, 0.0),
-        tmp_path, RunSpec(75, "DirectNet-Full"),
+        tmp_path, RunSpec(75, "DirectNet"),
     )
     assert result.status == "diagnostic", result.error
     assert result.reference_converged and result.candidate_converged
@@ -76,7 +76,7 @@ def test_magnitude_identical_phase_error_reaches_human_report(
             case_id=case.case_id, tech="TSMC12", corner="nominal",
             analysis=analysis.name, role="diagnostic", status="diagnostic",
             metrics=metrics, domain=domain,
-            model_family="DirectNet-Full", model_level=75,
+            model_family="DirectNet", model_level=75,
             checkpoint_pins={
                 "nmos": "tsmc12_dnf_large_nmos",
                 "pmos": "tsmc12_dnf_large_pmos",

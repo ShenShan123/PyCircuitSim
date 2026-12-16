@@ -4,8 +4,8 @@
 Trains one NMOS and one PMOS bundle per technology, model and size into
 ``<run-dir>/checkpoints``:
 
-  direct       DirectNet-Full (LEVEL=75), an MLP; the default
-  transformer  BSIM-AR-Full (LEVEL=76), an autoregressive Transformer
+  direct       DirectNet (LEVEL=75), an MLP; the default
+  transformer  BSIM-AR (LEVEL=76), an autoregressive Transformer
 
 Training uses the clean recipe (seed 42, EMA). This is a thin front end to
 ``python main.py train``; run ``python main.py train --help`` for recipes,

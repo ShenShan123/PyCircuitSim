@@ -30,7 +30,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tests.common.gate_result import (  # noqa: E402
+    MODEL_FAMILIES,
     GateResult,
+    canonical_model_family,
     parse_result_markers,
     result_exit_code,
 )
@@ -53,12 +55,12 @@ SUITE_BY_RESULT = {
     for case in SIMPLE_V1_CASES
 }
 FAMILY = {
-    "dnf": "DirectNet-Full (L75)",
-    "tff": "BSIM-AR-Full (L76)",
+    "dnf": "DirectNet (L75)",
+    "tff": "BSIM-AR (L76)",
 }
 MODEL_BY_TAG = {
-    "dnf": (75, "DirectNet-Full"),
-    "tff": (76, "BSIM-AR-Full"),
+    "dnf": (75, MODEL_FAMILIES[75]),
+    "tff": (76, MODEL_FAMILIES[76]),
 }
 STRUCTURED_SUITES = {
     *CATALOG_BY_SUITE,
@@ -191,11 +193,7 @@ def _structured_schema_error(
         row = GateResult(**result)
     except (TypeError, ValueError) as exc:
         return f"invalid GateResult row: {exc}"
-    expected_families = {
-        75: "DirectNet-Full",
-        76: "BSIM-AR-Full",
-    }
-    if expected_families.get(row.model_level) != row.model_family:
+    if MODEL_FAMILIES.get(row.model_level) != canonical_model_family(row.model_family):
         return (
             "structured row provenance lacks a valid model family/level: "
             f"{row.model_family!r}/{row.model_level!r}"
@@ -269,7 +267,8 @@ def structured_contract_error(
     if campaign_tag is not None and campaign_tag in MODEL_BY_TAG:
         expected_model = MODEL_BY_TAG[campaign_tag]
         observed_models = {
-            (int(result["model_level"]), str(result["model_family"]))
+            (int(result["model_level"]),
+             canonical_model_family(str(result["model_family"])))
             for result in results
         }
         if observed_models != {expected_model}:

@@ -203,7 +203,7 @@ class _FullTerminalNNBase(Component):
     """Architecture-neutral runtime for a six-surface terminal model."""
 
     _artifact_loader = staticmethod(_load_artifacts)
-    _family_label = "DirectNet-Full"
+    _family_label = "DirectNet"
 
     def __init__(
         self,

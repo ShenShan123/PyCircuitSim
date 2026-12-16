@@ -26,7 +26,7 @@ import torch
 
 from pycircuitsim.circuit import Circuit
 from pycircuitsim.models.mosfet_cmg import MOSFET_CMG, NMOS_CMG
-from pycircuitsim.models.mosfet_directnet_full import NMOS_DNF
+from pycircuitsim.models.mosfet_directnet import NMOS_DNF
 from pycircuitsim.models.passive import (
     Capacitor, PulseVoltageSource, Resistor, VoltageSource,
 )

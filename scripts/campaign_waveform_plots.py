@@ -39,7 +39,7 @@ from tests.common.trace_archive import load_trace_pair  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 from campaign_case_matrix import label, suite_tiers  # noqa: E402
 
-FAMILIES = (("dnf", "DirectNet-Full (L75)"), ("tff", "BSIM-AR-Full (L76)"))
+FAMILIES = (("dnf", "DirectNet (L75)"), ("tff", "BSIM-AR (L76)"))
 SIZES = ("small", "medium", "large", "xl")
 # Validated categorical slots 1-4 (dataviz reference palette, light mode);
 # line style is the secondary encoding for the two low-contrast slots.

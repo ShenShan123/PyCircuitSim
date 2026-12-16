@@ -2,7 +2,7 @@
 
 Phase 3 of the DirectNet V6.4 sprint.
 
-Four benchmark circuits exercise DirectNet-Full (LEVEL=75) on larger topologies than
+Four benchmark circuits exercise DirectNet (LEVEL=75) on larger topologies than
 a single inverter:
 
   3a  verify_circuit_ring_osc.py   — 5-stage CMOS ring oscillator (.tran)
@@ -51,6 +51,7 @@ from tests.common.base import (
     ALL_TECHS, TechProfile,
     bake_inst_params, run_ngspice_subprocess,
 )
+from tests.common.gate_result import MODEL_FAMILIES
 from tests.common.nn import nrmse as _nrmse_pct, mre as _mre_pct
 
 # ---------------------------------------------------------------------------
@@ -58,7 +59,7 @@ from tests.common.nn import nrmse as _nrmse_pct, mre as _mre_pct
 # outside the NN checkpoint scope.
 # ---------------------------------------------------------------------------
 BENCH_TECHS: List[str] = ["TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
-_MODEL_NAMES = {75: "DirectNet-Full", 76: "BSIM-AR-Full"}
+_MODEL_NAMES = MODEL_FAMILIES
 
 
 def _active_model_level() -> int | str:

@@ -583,7 +583,7 @@ def test_full_terminal_transformer_writes_verified_bundle(
         assert config["validation_mode"].item() == "autoregressive"
         assert config["training_mode"].item() == "autoregressive"
 
-    from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF
+    from pycircuitsim.models.mosfet_bsimar import NMOS_TFF
 
     device = NMOS_TFF(
         "Mtrained", ["d", "g", "s", "b"],

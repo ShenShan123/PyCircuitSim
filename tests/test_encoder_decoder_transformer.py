@@ -135,8 +135,8 @@ def test_ar_cache_knob_is_inert_for_encoder_decoder(
 
 def _runtime_bundle(root: Path) -> Path:
     """Reuse the existing full-terminal normalization/marker fixture."""
-    from tests.test_full_terminal_model_contracts import _write_checkpoint, BSIMAR_FULL
-    checkpoint = _write_checkpoint(root, BSIMAR_FULL)
+    from tests.test_full_terminal_model_contracts import _write_checkpoint, BSIMAR
+    checkpoint = _write_checkpoint(root, BSIMAR)
     model = _tiny_model()
     torch.save(model.state_dict(), checkpoint)
     config_path = root / "full_config.npz"
@@ -162,7 +162,7 @@ def _runtime_bundle(root: Path) -> Path:
 def test_runtime_closure_and_source_shift_for_both_polarities(
     tmp_path: Path, polarity: str,
 ) -> None:
-    from pycircuitsim.models.mosfet_bsimar_full import NMOS_TFF, PMOS_TFF
+    from pycircuitsim.models.mosfet_bsimar import NMOS_TFF, PMOS_TFF
     path = _runtime_bundle(tmp_path)
     cls = NMOS_TFF if polarity == "nmos" else PMOS_TFF
     device = cls(
@@ -184,7 +184,7 @@ def test_runtime_closure_and_source_shift_for_both_polarities(
 
 
 def test_missing_decoder_depth_is_rejected_before_loading_weights(tmp_path: Path) -> None:
-    from pycircuitsim.models.mosfet_bsimar_full import _load_artifacts
+    from pycircuitsim.models.mosfet_bsimar import _load_artifacts
     path = _runtime_bundle(tmp_path)
     config_path = tmp_path / "full_config.npz"
     with np.load(config_path) as old:
