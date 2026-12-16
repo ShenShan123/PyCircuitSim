@@ -17,8 +17,7 @@ def compute_physical_metrics(
 ) -> Dict[str, Dict[str, float]]:
     """Compute per-output metrics after denormalization.
 
-    Accepts any ``_NormalizerBase`` instance (``AsinhNormalizer`` or
-    ``AsinhNormalizer``); both expose ``denormalize_outputs``.
+    Accepts an ``AsinhNormalizer``, which exposes ``denormalize_outputs``.
 
     The same per-target valid mask is applied to **NRMSE, MRE, and R²**:
     samples where ``|y_true| < mre_threshold_pct * peak`` (default 0.1%
