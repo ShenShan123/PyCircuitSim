@@ -4,7 +4,10 @@
 NMOS and PMOS at one bias, ASAP7 7nm TT, L=30 nm / NFIN=10 / VDD=0.7 V.
 Criterion: drain current must match NGSPICE within 1% relative error.
 
-Shared plumbing lives in ``tests.common.bsimcmg_op``.
+The inverter case that used to live in this file is now
+``tests/simple_circuits/verify_bsimcmg_inverter_op.py`` — same geometry, same
+rail, one tier up. Both import their shared plumbing from
+``tests.common.bsimcmg_op``.
 
 Usage:
     conda run -n pycircuitsim python tests/single_devices/verify_bsimcmg_op.py

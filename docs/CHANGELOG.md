@@ -84,8 +84,9 @@ owns the status and evidence.
       `v777_prepare_origin_data`, `screen_matched_candidate`,
       `screen_origin_candidate`, `prepare_current_jacobian_data` and
       `calibrate_worst_group_coefficient`.
-    - `verify_bsimcmg_inverter_op.py`, which only `v772_evaluate` ran; the
-      gate inventory drops to 32.
+    - `verify_bsimcmg_inverter_op.py` was removed with `v772_evaluate`, its
+      only scheduler, and then restored, because it is an NGSPICE reference
+      gate the user did not list. The gate inventory stays at 33.
     - Code left without callers: `neural_network/data/current_jacobian.py`,
       `normalizer_from_stats` and `nn_generate.drain_origin_points`. The
       `drain_origin` sample-class code stays, because datasets persist it.
