@@ -99,7 +99,7 @@ def nn_device(tmp_path: Path) -> NMOS_DNF:
     checkpoint.with_suffix(".pt.complete").write_text(json.dumps(marker))
     return NMOS_DNF(
         "Mprobe", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
 
 

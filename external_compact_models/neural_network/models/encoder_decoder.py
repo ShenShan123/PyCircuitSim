@@ -88,11 +88,11 @@ class TransformerEncoderDecoderModel(TransformerEncoderModel):
         x: torch.Tensor,
         y: torch.Tensor | None = None,
         *,
-        tech_codes: torch.Tensor | None = None,
+        vt_codes: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        if tech_codes is None:
-            raise ValueError("tech_codes is required")
-        context = self._add_token_type(self._embed_context(x, tech_codes))
+        if vt_codes is None:
+            raise ValueError("vt_codes is required")
+        context = self._add_token_type(self._embed_context(x, vt_codes))
         memory = self.transformer_encoder(context)
         start = x.new_zeros((x.size(0), 1))
         if y is not None:

@@ -214,7 +214,7 @@ class _FullTerminalNNBase(Component):
         NFIN: float,
         temperature: float = 300.15,
         *,
-        tech_code: int,
+        vt_code: int,
         multiplier: float = 1.0,
     ) -> None:
         super().__init__(name, nodes, None)
@@ -241,12 +241,12 @@ class _FullTerminalNNBase(Component):
 
         # The caller names the (tech, VT) row; the parser maps it through
         # local_variant_code. There is no technology-agnostic default.
-        self._tech_code = int(tech_code)
-        if not 0 <= self._tech_code < num_tech_codes:
+        self._vt_code = int(vt_code)
+        if not 0 <= self._vt_code < num_tech_codes:
             raise ValueError(
-                f"tech_code {self._tech_code} is outside checkpoint vocab")
-        self._tech_code_tensor = torch.tensor(
-            [self._tech_code], dtype=torch.long)
+                f"vt_code {self._vt_code} is outside checkpoint vocab")
+        self._vt_code_tensor = torch.tensor(
+            [self._vt_code], dtype=torch.long)
 
         self._input_std = np.asarray(
             self._norm_stats.input_std, dtype=np.float64).copy()
@@ -317,15 +317,15 @@ class _FullTerminalNNBase(Component):
         self._bypass_key: Optional[Tuple[float, ...]] = None
 
     def _forward_model(
-        self, x: torch.Tensor, tech_codes: Optional[torch.Tensor] = None,
+        self, x: torch.Tensor, vt_codes: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Evaluate the checkpoint; kept as a seam for focused tests.
 
-        ``tech_codes`` is given only by ``prefetch_batched``, one per row.
+        ``vt_codes`` is given only by ``prefetch_batched``, one per row.
         """
         return self._nn_model(
-            x, tech_codes=(self._tech_code_tensor if tech_codes is None
-                           else tech_codes))
+            x, vt_codes=(self._vt_code_tensor if vt_codes is None
+                         else vt_codes))
 
     def _raw_inputs(self, voltages: Dict[str, float]) -> np.ndarray:
         v_d, v_g, v_s, v_b = (
@@ -965,7 +965,7 @@ def _evaluate_group(
     x = torch.from_numpy(np.stack([row for _, _, row, _ in members]))
     x.requires_grad_()
     codes = torch.tensor(
-        [device._tech_code for device, _, _, _ in members], dtype=torch.long)
+        [device._vt_code for device, _, _, _ in members], dtype=torch.long)
     output = lead._forward_model(x, codes)
     if output.shape != (len(members), width):
         raise RuntimeError(

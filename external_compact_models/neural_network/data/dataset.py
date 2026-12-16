@@ -26,7 +26,7 @@ from neural_network.data.sampling import (
 
 
 class MOSFETDataset(Dataset):
-    """(inputs, outputs, tech_codes) tuples in normalised space.
+    """(inputs, outputs, vt_codes) tuples in normalised space.
 
     ``sample_class`` (V6.4.7 S9b): optional per-row generator origin tag
     (int8 codes from PyCMG ``nn_generate.SAMPLE_CLASS_CODES``), kept
@@ -38,7 +38,7 @@ class MOSFETDataset(Dataset):
         self,
         inputs_norm: np.ndarray,
         outputs_norm: np.ndarray,
-        tech_codes: np.ndarray,
+        vt_codes: np.ndarray,
         sample_class: Optional[np.ndarray] = None,
         sample_class_names: Optional[List[str]] = None,
         raw_outputs: Optional[np.ndarray] = None,
@@ -46,7 +46,7 @@ class MOSFETDataset(Dataset):
     ) -> None:
         self.inputs = torch.tensor(inputs_norm, dtype=torch.float32)
         self.outputs = torch.tensor(outputs_norm, dtype=torch.float32)
-        self.tech_codes = torch.tensor(tech_codes, dtype=torch.long)
+        self.vt_codes = torch.tensor(vt_codes, dtype=torch.long)
         self.sample_class = (
             torch.tensor(sample_class, dtype=torch.int8)
             if sample_class is not None else None)
@@ -58,7 +58,7 @@ class MOSFETDataset(Dataset):
         return len(self.inputs)
 
     def __getitem__(self, idx: int):
-        return self.inputs[idx], self.outputs[idx], self.tech_codes[idx]
+        return self.inputs[idx], self.outputs[idx], self.vt_codes[idx]
 
 
 # Legacy sample_class code for rows of unknown origin — mirrors
@@ -264,7 +264,7 @@ def load_and_split_bsimar(
     """Load, validate, split, and normalize a six-surface dataset.
 
     ``tech_scope`` names the model's technology (``"tsmc5"`` ...). Each
-    row's tech_code is remapped from the registry code stored with the
+    row's vt_code is remapped from the registry code stored with the
     dataset to a 0-indexed local vocab whose size matches the trained
     per-tech embedding. Rows labelled with another technology are dropped;
     a row whose (tech, VT) pair is outside the registry takes the local
@@ -308,7 +308,7 @@ def load_and_split_bsimar(
         raise ValueError(
             "dataset output width does not match its declared output columns"
         )
-    tech_codes = get_or_build_tech_variant_labels(
+    registry_codes = get_or_build_tech_variant_labels(
         data_path, device_type, verbose=True)
 
     # V6.4.7 S9b: per-row generator origin tag, kept aligned through every
@@ -353,9 +353,9 @@ def load_and_split_bsimar(
         if tech != tech_scope
     }
     keep = np.array(
-        [int(c) not in other_codes for c in tech_codes], dtype=bool)
+        [int(c) not in other_codes for c in registry_codes], dtype=bool)
     inputs, geometry, outputs = inputs[keep], geometry[keep], outputs[keep]
-    tech_codes = tech_codes[keep]
+    registry_codes = registry_codes[keep]
     sample_class = sample_class[keep]
     row_ids = row_ids[keep]
     if frozen:
@@ -366,11 +366,11 @@ def load_and_split_bsimar(
 
     if max_rows is not None and len(outputs) > max_rows:
         cap_strata = np.column_stack(
-            [tech_codes, geometry[:, :3], sample_class]
+            [registry_codes, geometry[:, :3], sample_class]
         )
         idx = stratified_sample_indices(cap_strata, max_rows, seed)
         inputs, geometry, outputs = inputs[idx], geometry[idx], outputs[idx]
-        tech_codes = tech_codes[idx]
+        registry_codes = registry_codes[idx]
         sample_class = sample_class[idx]
         row_ids = row_ids[idx]
         if frozen:
@@ -388,16 +388,16 @@ def load_and_split_bsimar(
             f"tech_scope {tech_scope!r} not in {VALID_TECH_SCOPES}")
     local_table = LOCAL_VARIANT_CODES[tech_scope]
     unk = LOCAL_UNKNOWN_CODE_ID[tech_scope]
-    remapped = np.empty_like(tech_codes)
+    remapped = np.empty_like(registry_codes)
     n_outside = 0
-    for i, c in enumerate(tech_codes):
+    for i, c in enumerate(registry_codes):
         tv = CODE_TO_TECH_VARIANT.get(int(c))
         if tv is None or tv[0] != tech_scope:
             remapped[i] = unk
             n_outside += 1
         else:
             remapped[i] = local_table.get(tv, unk)
-    tech_codes = remapped
+    vt_codes = remapped
     if n_outside:
         print(f"  tech_scope={tech_scope}: {n_outside} rows outside the "
               f"registry fell to UNKNOWN")
@@ -405,12 +405,12 @@ def load_and_split_bsimar(
           f"(size={len(local_table) + 1})")
 
     if frozen:
-        combo_strata = np.column_stack([tech_codes, geometry[:, :3]])
+        combo_strata = np.column_stack([vt_codes, geometry[:, :3]])
         train_idx, val_idx, test_idx = persisted_split_indices(
             combo_strata, partition, rank,
         )
     elif split_mode == "combo":
-        combo_strata = np.column_stack([tech_codes, geometry[:, :3]])
+        combo_strata = np.column_stack([vt_codes, geometry[:, :3]])
         train_idx, val_idx, test_idx = grouped_split_indices(
             combo_strata, train_ratio, val_ratio, seed,
         )
@@ -451,7 +451,7 @@ def load_and_split_bsimar(
         x = normalizer.normalize_inputs(inputs[idxs], geometry[idxs])
         y = normalizer.normalize_outputs(outputs[idxs])
         return MOSFETDataset(
-            x, y, tech_codes[idxs],
+            x, y, vt_codes[idxs],
             sample_class=sample_class[idxs],
             sample_class_names=sample_class_names,
             raw_outputs=np.asarray(outputs[idxs], dtype=np.float64),

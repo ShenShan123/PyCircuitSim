@@ -55,18 +55,18 @@ class DirectNet(nn.Module):
     def forward(
         self,
         x: torch.Tensor,
-        tech_codes: torch.Tensor | None = None,
+        vt_codes: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        if tech_codes is None:
-            raise ValueError("DirectNet requires tech_codes")
+        if vt_codes is None:
+            raise ValueError("DirectNet requires vt_codes")
         if self.training and self._tech_embed_dropout > 0.0:
             mask = (
-                torch.rand(tech_codes.size(0), device=tech_codes.device)
+                torch.rand(vt_codes.size(0), device=vt_codes.device)
                 < self._tech_embed_dropout
             )
-            tech_codes = tech_codes.clone()
-            tech_codes[mask] = self._unknown_code_id
-        embedding = self.tech_embedding(tech_codes)
+            vt_codes = vt_codes.clone()
+            vt_codes[mask] = self._unknown_code_id
+        embedding = self.tech_embedding(vt_codes)
         return self.net(torch.cat((x, embedding), dim=-1))
 
     def count_parameters(self) -> int:

@@ -74,6 +74,7 @@ def _device(stem: str, batched: bool, caps: bool):
         "M1", ["d", "g", "s", "b"], str(CHECKPOINT_DIR / f"{stem}_best.pt"),
         L=16e-9 if stem.startswith("tsmc5_") else 18e-9, NFIN=4.0,
         temperature=300.15,
+        vt_code=0,
     )
     device._batched_vjp = batched
     if caps:
@@ -115,7 +116,7 @@ def level0() -> List[Result]:
          "from pycircuitsim.models.mosfet_directnet import NMOS_DNF;"
          "from neural_network.config import CHECKPOINT_DIR;"
          "d = NMOS_DNF('M', list('dgsb'), str(CHECKPOINT_DIR / %r),"
-         " L=1.6e-8, NFIN=2.0); print(d._batched_vjp)"
+         " L=1.6e-8, NFIN=2.0, vt_code=0); print(d._batched_vjp)"
          % (str(PROJECT_ROOT), str(PROJECT_ROOT / "external_compact_models"),
             f"{STEMS[0]}_best.pt")],
         capture_output=True, text=True, env=env)

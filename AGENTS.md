@@ -207,7 +207,7 @@ For LEVEL=75/76:
 
 - Require `TECH` and `VT` in the netlist model declaration, `--tech` or
   `--tech-scope` at every training, data and evaluation entry point (only
-  `--list` modes are exempt) and `tech_code` on every device instance.
+  `--list` modes are exempt) and `vt_code` on every device instance.
   Nothing selects a technology or the UNKNOWN row by default.
 - Support only the five TSMC technologies. ASAP7 is a BSIM-CMG test fixture:
   no CLI, gate `--tech` list or NN registry offers it. An unknown technology,

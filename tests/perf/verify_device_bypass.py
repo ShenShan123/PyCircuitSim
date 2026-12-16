@@ -82,7 +82,8 @@ def _device(stem: str):
                (family, polarity)]
     device = cls("M1", ["d", "g", "s", "b"],
                  str(CHECKPOINT_DIR / f"{stem}_best.pt"),
-                 L=16e-9 if stem.startswith("tsmc5_") else 18e-9, NFIN=4.0)
+                 L=16e-9 if stem.startswith("tsmc5_") else 18e-9, NFIN=4.0,
+                 vt_code=0)
     device.require_capacitance_jacobians()
     return device
 

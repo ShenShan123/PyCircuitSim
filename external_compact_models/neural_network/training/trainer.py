@@ -279,7 +279,7 @@ def discard_resume_state(save_prefix: str) -> None:
 def _assert_codes_in_vocab(
     datasets: Sequence[MOSFETDataset], num_tech_codes: int, tech_scope: str,
 ) -> None:
-    """Raise if any split carries a tech code the embedding cannot index.
+    """Raise if any split carries a VT code the embedding cannot index.
 
     audit C6q: ``nn.Embedding(num_tech_codes)`` has no range check of its
     own — an out-of-range code is an IndexError on CPU and an opaque
@@ -288,13 +288,13 @@ def _assert_codes_in_vocab(
     every row to the scope's local codes, so this fires only for an explicit
     ``num_tech_codes`` smaller than that local vocabulary.
     """
-    maxima = [int(ds.tech_codes.max()) for ds in datasets if len(ds) > 0]
+    maxima = [int(ds.vt_codes.max()) for ds in datasets if len(ds) > 0]
     if not maxima or max(maxima) < num_tech_codes:
         return
     offenders = sorted({
         int(c)
         for ds in datasets if len(ds) > 0
-        for c in torch.unique(ds.tech_codes).tolist()
+        for c in torch.unique(ds.vt_codes).tolist()
         if int(c) >= num_tech_codes
     })
     local_names = {
@@ -302,7 +302,7 @@ def _assert_codes_in_vocab(
     named = ", ".join(
         f"{c}={local_names.get(c, ('unknown', 'unknown'))}" for c in offenders)
     raise ValueError(
-        f"tech_scope={tech_scope!r}: dataset carries tech code(s) outside "
+        f"tech_scope={tech_scope!r}: dataset carries VT code(s) outside "
         f"the embedding vocabulary (num_tech_codes={num_tech_codes}, valid "
         f"0..{num_tech_codes - 1}): {named}. Leave --num-tech-codes unset "
         f"to use the scope's local vocabulary size.")
@@ -342,9 +342,9 @@ def _epoch_train(
                 model(
                     x,
                     None if autoregressive_training else y,
-                    tech_codes=tc,
+                    vt_codes=tc,
                 )
-                if is_transformer else model(x, tech_codes=tc)
+                if is_transformer else model(x, vt_codes=tc)
             )
             loss = criterion(pred.float(), y, weights=w)
         if subthresh_loss is not None:
@@ -399,10 +399,10 @@ def _epoch_eval(
                 pred = model(
                     x,
                     None if autoregressive else y,
-                    tech_codes=tc,
+                    vt_codes=tc,
                 )
             else:
-                pred = model(x, tech_codes=tc)
+                pred = model(x, vt_codes=tc)
         total += criterion(pred.float(), y).detach()
         n += 1
     return float(total) / max(n, 1)
@@ -413,12 +413,12 @@ def _collect_predictions(
     model: nn.Module, loader: DataLoader, device: torch.device,
     is_transformer: bool,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Collect (pred_norm, true_norm, tech_codes) on a loader (AR for TF)."""
+    """Collect (pred_norm, true_norm, vt_codes) on a loader (AR for TF)."""
     model.eval()
     all_pred, all_true, all_tc = [], [], []
     for x, y, tc in loader:
         x, tc = x.to(device), tc.to(device)
-        pred = model(x, tech_codes=tc)  # AR inference for the Transformer
+        pred = model(x, vt_codes=tc)  # AR inference for the Transformer
         all_pred.append(pred.cpu().numpy())
         all_true.append(y.cpu().numpy())
         all_tc.append(tc.cpu().numpy())
@@ -429,7 +429,7 @@ def _collect_predictions(
 
 def _per_tech_report(
     pred_norm: np.ndarray, true_norm: np.ndarray,
-    tech_codes: np.ndarray, normalizer: _NormalizerBase,
+    vt_codes: np.ndarray, normalizer: _NormalizerBase,
     raw_outputs: Optional[np.ndarray],
     tech_scope: str,
 ) -> None:
@@ -440,8 +440,8 @@ def _per_tech_report(
     print("-" * 50)
     code_names = {
         code: pair for pair, code in LOCAL_VARIANT_CODES[tech_scope].items()}
-    for code in sorted(np.unique(tech_codes)):
-        mask = tech_codes == code
+    for code in sorted(np.unique(vt_codes)):
+        mask = vt_codes == code
         tech, variant = code_names.get(int(code), ("unk", "unk"))
         m = compute_physical_metrics(
             pred_norm[mask], true_norm[mask], normalizer,
@@ -649,7 +649,7 @@ def _train_loop(
         print(f"  LDS x class-weight product renormalized; post-product "
               f"per-target mean = {np.round(lds.mean(axis=0), 6).tolist()}")
 
-    train_tensors = (train_ds.inputs, train_ds.outputs, train_ds.tech_codes,
+    train_tensors = (train_ds.inputs, train_ds.outputs, train_ds.vt_codes,
                      torch.tensor(lds, dtype=torch.float32))
     if worst_group_loss is not None:
         # Raw labels stay canonical float64; group IDs are row-aligned.
@@ -659,10 +659,10 @@ def _train_loop(
     train_loader = _pick_loader(
         train_tensors, batch_size, True, device, "train", forced.get("train"))
     val_loader = _pick_loader(
-        (val_ds.inputs, val_ds.outputs, val_ds.tech_codes),
+        (val_ds.inputs, val_ds.outputs, val_ds.vt_codes),
         batch_size, False, device, "val", forced.get("val"))
     test_loader = _pick_loader(
-        (test_ds.inputs, test_ds.outputs, test_ds.tech_codes),
+        (test_ds.inputs, test_ds.outputs, test_ds.vt_codes),
         batch_size, False, device, "test", forced.get("test"))
     loader_kinds = {
         label: "device" if isinstance(loader, _DeviceBatches) else "torch"

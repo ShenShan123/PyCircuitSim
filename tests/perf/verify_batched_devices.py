@@ -99,7 +99,7 @@ def _device(stem: str, name: str, nfin: float, multiplier: float,
     device = cls(name, nodes or ["d", "g", "s", "b"],
                  str(CHECKPOINT_DIR / f"{stem}_best.pt"),
                  L=16e-9 if stem.startswith("tsmc5_") else 18e-9,
-                 NFIN=nfin, multiplier=multiplier)
+                 NFIN=nfin, multiplier=multiplier, vt_code=0)
     if caps:
         device.require_capacitance_jacobians()
     return device
@@ -227,10 +227,10 @@ def _cell(case_id: str, name: str, batched: bool, work: Path,
     forward = runtime._FullTerminalNNBase._forward_model
 
     def counting(self: Any, x: torch.Tensor,
-                 tech_codes: Optional[torch.Tensor] = None) -> torch.Tensor:
+                 vt_codes: Optional[torch.Tensor] = None) -> torch.Tensor:
         counts["forwards"] += 1
         counts["rows"] += int(x.shape[0])
-        return forward(self, x, tech_codes)
+        return forward(self, x, vt_codes)
 
     os.environ[BATCHED_DEVICES_ENV] = "1" if batched else "0"
     os.environ[LAGGED_ENV] = "1" if lagged else "0"

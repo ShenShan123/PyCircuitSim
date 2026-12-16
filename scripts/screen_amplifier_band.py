@@ -162,7 +162,7 @@ class _Candidate:
         cls = N if device == "nmos" else P
         self._dev = cls(name="Mdut", nodes=["d", "g", "s", "b"], model_path=str(model_path),
                         L=L, NFIN=nfin, temperature=temperature_k,
-                        tech_code=local_variant_code(scope, tech.lower(), vt))
+                        vt_code=local_variant_code(scope, tech.lower(), vt))
 
     def stamp(self, vgs: float, vds: float, vbs: float) -> Tuple[float, float, float]:
         """Return (Id, gm, gds) with Id the drain current leaving the node."""

@@ -127,7 +127,7 @@ def tech_variant_to_code(tech: str, variant: str) -> int:
 # Every model is trained for one technology. Its embedding vocabulary is that
 # technology's variants plus one UNKNOWN slot at the tail, 0-indexed locally
 # and saved with the checkpoint. The parser remaps (tech, variant) through
-# ``local_variant_code(scope, ...)`` before passing tech_code to the model;
+# ``local_variant_code(scope, ...)`` before passing vt_code to the model;
 # the registry code would index out of range or pick the wrong row.
 
 VALID_TECH_SCOPES: Tuple[str, ...] = (
@@ -184,7 +184,7 @@ def validate_nn_device(tech: str, variant: str, device_type: str) -> None:
 
 
 def local_variant_code(scope: str, tech: str, variant: str) -> int:
-    """Look up the local-vocab tech code for a per-tech model.
+    """Look up the local-vocab VT code for a per-tech model.
 
     Raises for an unknown technology or VT variant and for a ``tech`` other
     than the model's ``scope``: no input falls back to the UNKNOWN row.

@@ -119,8 +119,8 @@ runtime `c617d9c`).
   - `--tech` is required by every `main.py` stage, the four tutorial scripts
     and `generate_nn_data.py` (formerly `tsmc5`, or `asap7` for the
     generator); only `--list` modes run without it. `recipe_train.sh`
-    requires `TECHS`. Device classes require `tech_code` (formerly the
-    UNKNOWN row by default); model classes require `num_tech_codes`
+    requires `TECHS`. Device classes require a VT code (`vt_code`; formerly
+    the UNKNOWN row by default); model classes require `num_tech_codes`
     (formerly the universal 18 or 22).
   - Removed: the trainers' and loader's `exclude_techs` (rows of another
     technology are now always dropped), `--finetune-size` and its
@@ -146,8 +146,25 @@ runtime `c617d9c`).
     UNKNOWN embedding row is no longer an inference fallback, so the
     `PYCIRCUITSIM_NN_STRICT_TECH_CODE` switch is gone; `generate_nn_data.py`
     rejects unknown `--variants` before any work.
-  - The per-technology `tech_code` input remains: it selects the VT variant
-    (3–5 per technology) inside one model.
+  - The per-technology code input remains, renamed `vt_code` below: it
+    selects the VT variant (3–5 per technology) inside one model.
+
+- **`tech_code` is now `vt_code` (user, 2026-12-16).** Inside a
+  per-technology model the code selects a VT variant, so the Python names
+  follow: the device keyword `vt_code`, the model and dataset `vt_codes`,
+  and the `[NN-resolver]` log field. There is no alias. The loader names
+  the dataset's registry codes `registry_codes` until it remaps them.
+  - Kept so every released bundle loads: the state-dict key
+    `tech_embedding` and the sidecar key and option `num_tech_codes`
+    (`--num-tech-codes`). `global_tech_codes` in `worst_group.py` keeps its
+    name because it holds registry codes, not VT codes.
+  - Four `tests/perf` gates had built devices without a code since
+    `7a827ad`; they now pass `vt_code=0`.
+  - Evidence against `651d3aa`: root suite 1,315 passed both before and
+    after. The five `tests/perf` gates on `released_checkpoints/v772_r2`
+    pass 80/80. A TSMC12 HVT inverter OP is byte-identical on both released
+    roots (LEVEL=75 and decoder-only LEVEL=76 on `v772_r2`,
+    encoder–decoder LEVEL=76 on `v780_ed`).
 
 ### V7.8.0 — encoder–decoder merge and full re-run
 

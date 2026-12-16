@@ -74,7 +74,7 @@ class ClosedFormDevice(NMOS_DNF):
     ) -> None:
         super().__init__(
             name, nodes, "/synthetic/closed_form_best.pt",
-            L=16e-9, NFIN=2.0, tech_code=0,
+            L=16e-9, NFIN=2.0, vt_code=0,
         )
         self._law = law
         self._control = {"d": 0, "g": 1}[control]
@@ -767,7 +767,7 @@ class TanhSurfaceDevice(NMOS_DNF):
                  batch_devices: bool = False,
                  device_bypass: bool = False) -> None:
         super().__init__(name, nodes, "/synthetic/tanh_surface_best.pt",
-                         L=16e-9, NFIN=2.0, tech_code=0)
+                         L=16e-9, NFIN=2.0, vt_code=0)
         self._batched_vjp = batched_vjp
         self._lag_jacobian = lagged_jacobian
         self._batch_devices = batch_devices
@@ -780,7 +780,7 @@ class TanhSurfaceDevice(NMOS_DNF):
         return answer
 
     def _forward_model(self, x: torch.Tensor,
-                       tech_codes: Optional[torch.Tensor] = None) -> torch.Tensor:
+                       vt_codes: Optional[torch.Tensor] = None) -> torch.Tensor:
         rows = int(x.shape[0])
         TanhSurfaceDevice.batch_rows[rows] = (
             TanhSurfaceDevice.batch_rows.get(rows, 0) + 1)

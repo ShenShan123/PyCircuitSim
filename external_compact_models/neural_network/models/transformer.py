@@ -4,7 +4,7 @@ Architecture: causal Transformer encoder with teacher forcing during
 training and autoregressive inference at test time.
 
 Input: 7-dim continuous [V(4), NFIN_log, L, T] plus a discrete integer
-``tech_code`` per sample. The tech code is looked up in an ``nn.Embedding``
+``vt_code`` per sample. The VT code is looked up in an ``nn.Embedding``
 table holding one row per VT variant of the model's single technology,
 plus a reserved UNKNOWN row for a VT outside that vocabulary.
 
@@ -20,7 +20,7 @@ Design choices (paper + v3 sprint findings):
 - **Per-token output heads (B3)**.
 - **GPT-2 scaled residual init (B4)**.
 
-Input:  (B, 7) continuous + (B,) integer tech codes
+Input:  (B, 7) continuous + (B,) integer VT codes
 Output: (B, target_dim) — outputs in the configured autoregressive order.
 """
 
@@ -174,11 +174,11 @@ class TransformerEncoderModel(nn.Module):
     def _embed_context(
         self,
         x: torch.Tensor,
-        tech_codes: torch.Tensor,
+        vt_codes: torch.Tensor,
     ) -> torch.Tensor:
         """Embed the raw input context as ``(B, 3, d_model)``.
 
-        Two MLPs (voltage, geometry) + one embedding lookup (tech code).
+        Two MLPs (voltage, geometry) + one embedding lookup (VT code).
         """
         v_tok = self.voltage_group(x[:, self.VOLTAGE_SLICE])   # (B, d)
         g_tok = self.geom_group(x[:, self.GEOM_SLICE])         # (B, d)
@@ -186,12 +186,12 @@ class TransformerEncoderModel(nn.Module):
         # Embedding dropout: during training, randomly replace codes
         # with the local UNKNOWN slot to train the generic representation.
         if self.training and self._tech_embed_dropout > 0.0:
-            mask = (torch.rand(tech_codes.size(0), device=tech_codes.device)
+            mask = (torch.rand(vt_codes.size(0), device=vt_codes.device)
                     < self._tech_embed_dropout)
-            tech_codes = tech_codes.clone()
-            tech_codes[mask] = self._unknown_code_id
+            vt_codes = vt_codes.clone()
+            vt_codes[mask] = self._unknown_code_id
 
-        p_tok = self.tech_embedding(tech_codes)                # (B, d)
+        p_tok = self.tech_embedding(vt_codes)                  # (B, d)
 
         return torch.stack([v_tok, g_tok, p_tok], dim=1)       # (B, 3, d)
 
@@ -379,7 +379,7 @@ class TransformerEncoderModel(nn.Module):
         x: torch.Tensor,
         y: torch.Tensor | None = None,
         *,
-        tech_codes: torch.Tensor | None = None,
+        vt_codes: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Forward pass with optional teacher forcing.
 
@@ -387,17 +387,17 @@ class TransformerEncoderModel(nn.Module):
             x: (B, 7) input features.
             y: (B, target_dim) ground-truth targets for teacher forcing.
                If None, uses autoregressive inference.
-            tech_codes: (B,) integer tech-variant codes (required).
+            vt_codes: (B,) integer local VT codes (required).
 
         Returns:
             (B, target_dim) predictions in the configured terminal order.
         """
-        assert tech_codes is not None, "tech_codes is required"
+        assert vt_codes is not None, "vt_codes is required"
         batch_size = x.size(0)
 
         if y is not None:
             # Training: teacher forcing with start token
-            context_emb = self._embed_context(x, tech_codes)
+            context_emb = self._embed_context(x, vt_codes)
 
             start_token = torch.zeros(
                 batch_size, 1, device=x.device, dtype=x.dtype)
@@ -418,7 +418,7 @@ class TransformerEncoderModel(nn.Module):
             return self._project_outputs(qic_hidden, start_idx=0)
 
         # Inference: autoregressive generation
-        context_emb = self._embed_context(x, tech_codes)
+        context_emb = self._embed_context(x, vt_codes)
         start_token = torch.zeros(batch_size, 1, device=x.device, dtype=x.dtype)
 
         # V7.0.4 — same generation, each token encoded once (lever I4).

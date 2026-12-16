@@ -239,7 +239,7 @@ def test_full_terminal_families_reconstruct_closed_terminal_stamps(
 ) -> None:
     device = family.nmos_type(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0, multiplier=2.0,
+        L=16e-9, NFIN=2.0, vt_code=0, multiplier=2.0,
     )
     _bind_linear(device, family)
 
@@ -272,7 +272,7 @@ def test_scalar_current_sign_does_not_mutate_full_terminal_stamp(
     device_type = family.nmos_type if polarity == "nmos" else family.pmos_type
     device = device_type(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0, multiplier=2.0,
+        L=16e-9, NFIN=2.0, vt_code=0, multiplier=2.0,
     )
     _bind_linear(device, family)
     currents_before, jacobian_before = device.get_terminal_stamp(VOLTAGES)
@@ -293,11 +293,11 @@ def test_instance_multiplier_scales_every_solver_facing_surface(
     device_type = family.nmos_type if polarity == "nmos" else family.pmos_type
     reference = device_type(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     multiplied = device_type(
         "M4", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0, multiplier=4.0,
+        L=16e-9, NFIN=2.0, vt_code=0, multiplier=4.0,
     )
     _bind_linear(reference, family)
     _bind_linear(multiplied, family)
@@ -322,13 +322,13 @@ def test_batched_vjp_is_off_by_default_and_reads_its_environment_knob(
     monkeypatch.delenv("PYCIRCUITSIM_NN_BATCHED_VJP", raising=False)
     device = family.nmos_type(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     assert device._batched_vjp is False
     monkeypatch.setenv("PYCIRCUITSIM_NN_BATCHED_VJP", "1")
     enabled = family.nmos_type(
         "M2", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     assert enabled._batched_vjp is True
 
@@ -352,7 +352,7 @@ def test_batched_vjp_moves_only_the_jacobian_and_only_by_float_noise(
         monkeypatch.setenv("PYCIRCUITSIM_NN_BATCHED_VJP", flag)
         device = family.pmos_type(
             "M1", ["d", "g", "s", "b"], str(checkpoint),
-            L=16e-9, NFIN=2.0, tech_code=0, multiplier=2.0,
+            L=16e-9, NFIN=2.0, vt_code=0, multiplier=2.0,
         )
         if caps:
             device.require_capacitance_jacobians()
@@ -376,7 +376,7 @@ LAGGED_ENV = "PYCIRCUITSIM_NN_LAGGED_JACOBIAN"
 def _lagged_device(family: FullTerminalFamily, checkpoint: Path) -> Any:
     device = family.nmos_type(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     device.require_capacitance_jacobians()
     return device
@@ -556,7 +556,7 @@ def _batch_members(
             ((2.0, 1.0, 0), (8.0, 2.0, 1), (4.0, 3.0, 0))):
         device = family.nmos_type(
             f"M{index}", [f"{terminal}{index}" for terminal in "dgsb"],
-            str(checkpoint), L=16e-9, NFIN=nfin, tech_code=code,
+            str(checkpoint), L=16e-9, NFIN=nfin, vt_code=code,
             multiplier=multiplier)
         device._batch_devices = batched
         if caps:
@@ -892,7 +892,7 @@ def test_full_terminal_families_reject_outside_certified_support(
 ) -> None:
     device = family.nmos_type(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     with pytest.raises(ValueError, match="certified support"):
         device.get_terminal_stamp({**VOLTAGES, "d": 2.0})
@@ -904,11 +904,11 @@ def test_full_terminal_devices_share_one_verified_artifact_load(
 ) -> None:
     first = family.nmos_type(
         "M1", ["d1", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     second = family.nmos_type(
         "M2", ["d2", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=4.0, tech_code=0,
+        L=16e-9, NFIN=4.0, vt_code=0,
     )
     assert first._nn_model is second._nn_model
     assert first._norm_stats is second._norm_stats
@@ -937,7 +937,7 @@ def test_full_terminal_families_reject_artifact_checksum_mutation(
     with pytest.raises(ValueError, match="SHA-256"):
         family.nmos_type(
             "Mbad", ["d", "g", "s", "b"], str(checkpoint),
-            L=16e-9, NFIN=2.0, tech_code=0,
+            L=16e-9, NFIN=2.0, vt_code=0,
         )
 
 
@@ -997,7 +997,7 @@ def test_full_terminal_family_requires_completion_marker(
     with pytest.raises(FileNotFoundError, match="completion marker"):
         family.nmos_type(
             "Mbad", ["d", "g", "s", "b"], str(checkpoint),
-            L=16e-9, NFIN=2.0, tech_code=0,
+            L=16e-9, NFIN=2.0, vt_code=0,
         )
 
 
@@ -1138,7 +1138,7 @@ def test_directnet_charge_jacobians_are_lazy_and_self_healing(
     checkpoint = _write_checkpoint(tmp_path, DIRECTNET)
     device = NMOS_DNF(
         "M1", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     _bind_linear(device, DIRECTNET)
     original_grad = torch.autograd.grad
@@ -1159,7 +1159,7 @@ def test_directnet_charge_jacobians_are_lazy_and_self_healing(
 
     second = NMOS_DNF(
         "M2", ["d", "g", "s", "b"], str(checkpoint),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     _bind_linear(second, DIRECTNET)
     circuit = Circuit()
@@ -1180,8 +1180,8 @@ def test_transformer_defaults_to_the_six_surface_contract() -> None:
     )
     inputs = torch.zeros((2, 7))
     codes = torch.zeros(2, dtype=torch.long)
-    assert model(inputs, tech_codes=codes).shape == (2, 6)
-    assert model(inputs, torch.zeros((2, 6)), tech_codes=codes).shape == (2, 6)
+    assert model(inputs, vt_codes=codes).shape == (2, 6)
+    assert model(inputs, torch.zeros((2, 6)), vt_codes=codes).shape == (2, 6)
 
 
 @pytest.mark.parametrize("current", ("i_d", "i_g", "i_b"))
@@ -1205,9 +1205,9 @@ def test_ar_cache_gate_detects_current_gradient_only_corruption(
 
     def corrupt_current_gradient(
         x: torch.Tensor,
-        tech_codes: torch.Tensor,
+        vt_codes: torch.Tensor,
     ) -> torch.Tensor:
-        output = forward(x, tech_codes=tech_codes)
+        output = forward(x, vt_codes=vt_codes)
         if gate.transformer_mod._AR_CACHE:
             selector = output.new_zeros(output.shape[1])
             selector[TFF_COLUMNS.index(current)] = 1.0

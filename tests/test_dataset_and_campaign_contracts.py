@@ -257,10 +257,10 @@ def test_loader_passes_full_combo_strata_to_grouped_split(
         ),
         meta_output_columns=np.asarray(FULL_COLUMNS),
     )
-    tech_codes = np.asarray([0, 0, 1, 1, 1, 1])
+    registry_codes = np.asarray([0, 0, 1, 1, 1, 1])
     monkeypatch.setattr(
         "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
-        lambda *_args, **_kwargs: tech_codes,
+        lambda *_args, **_kwargs: registry_codes,
     )
     observed: List[np.ndarray] = []
 
@@ -275,7 +275,7 @@ def test_loader_passes_full_combo_strata_to_grouped_split(
         str(path), "nmos", tech_scope="tsmc5",
     )
     np.testing.assert_array_equal(
-        observed[0], np.column_stack([tech_codes, geometry[:, :3]]),
+        observed[0], np.column_stack([registry_codes, geometry[:, :3]]),
     )
 
 

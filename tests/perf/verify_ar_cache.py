@@ -91,7 +91,7 @@ def _load(stem: str) -> Tuple[TransformerEncoderModel, int]:
 def _eval_like_solver(
     model: TransformerEncoderModel,
     x: torch.Tensor,
-    tech_codes: torch.Tensor,
+    vt_codes: torch.Tensor,
     n_bwd: int = len(BSIMAR_FULL_TERMINAL_COLUMN_ORDER),
 ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
     """Check all charge and current gradients used by the full runtime.
@@ -104,7 +104,7 @@ def _eval_like_solver(
     x_v = x[:, :4].clone().requires_grad_(True)
     x_full = torch.cat([x_v, x[:, 4:]], dim=1)
     with torch.enable_grad():
-        out = model(x_full, tech_codes=tech_codes)
+        out = model(x_full, vt_codes=vt_codes)
         grads = [
             torch.autograd.grad(out[:, j].sum(), x_v,
                                 retain_graph=(j < n_bwd - 1))[0]

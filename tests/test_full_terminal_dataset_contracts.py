@@ -363,9 +363,9 @@ def test_transformer_validation_can_use_autoregressive_runtime_path() -> None:
             x: torch.Tensor,
             y: torch.Tensor | None = None,
             *,
-            tech_codes: torch.Tensor | None = None,
+            vt_codes: torch.Tensor | None = None,
         ) -> torch.Tensor:
-            del tech_codes
+            del vt_codes
             return torch.zeros_like(x) if y is None else torch.ones_like(x)
 
     values = torch.zeros((4, 2), dtype=torch.float32)
@@ -402,9 +402,9 @@ def test_transformer_training_can_use_autoregressive_runtime_path() -> None:
             x: torch.Tensor,
             y: torch.Tensor | None = None,
             *,
-            tech_codes: torch.Tensor | None = None,
+            vt_codes: torch.Tensor | None = None,
         ) -> torch.Tensor:
-            del tech_codes
+            del vt_codes
             self.seen_autoregressive.append(y is None)
             return self.bias * torch.ones_like(x)
 
@@ -570,7 +570,7 @@ def test_full_terminal_transformer_writes_verified_bundle(
     device = NMOS_TFF(
         "Mtrained", ["d", "g", "s", "b"],
         str(tmp_path / "tff_smoke_best.pt"),
-        L=16e-9, NFIN=2.0, tech_code=0,
+        L=16e-9, NFIN=2.0, vt_code=0,
     )
     currents, current_jacobian = device.get_terminal_stamp({
         "d": 0.2, "g": 0.3, "s": 0.05, "b": 0.1,

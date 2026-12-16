@@ -155,7 +155,7 @@ def _resolve_nn_checkpoint(
     explicit_path: Optional[str],
     netlist_name: str,
 ) -> Tuple[str, int]:
-    """Resolve checkpoint path and tech code for LEVEL=75/76.
+    """Resolve checkpoint path and VT code for LEVEL=75/76.
 
     V7.2.0 Phase 1c: memoizing wrapper. The cascade result cannot differ
     between two devices with the same (level, polarity, tech, VT,
@@ -171,19 +171,19 @@ def _resolve_nn_checkpoint(
             level=level, device_key=device_key, tech_key=tech_key,
             vt_key=vt_key, explicit_path=explicit_path)
         _RESOLUTION_MEMO[memo_key] = hit
-    path, tech_code, chk_name, scope = hit
+    path, vt_code, chk_name, scope = hit
 
     # Fail loud: log every NN checkpoint resolution so the .lis /
-    # stdout makes the per-tech choice and tech_code visible.
+    # stdout makes the per-tech choice and vt_code visible.
     # V7.2.0 Phase 1a: collapsed — first device prints the full line; repeats
     # are counted and summarised by `_flush_resolver_log` instead
     # of printing 6,144 identical lines for a 32x32 array.
     _resolver_log(
-        (level, tech_key, vt_key, chk_name, scope, tech_code),
+        (level, tech_key, vt_key, chk_name, scope, vt_code),
         f"[NN-resolver] L{level} {netlist_name} TECH={tech_key} VT={vt_key} "
-        f"-> {chk_name} (scope={scope}, tech_code={tech_code})")
+        f"-> {chk_name} (scope={scope}, vt_code={vt_code})")
 
-    return path, tech_code
+    return path, vt_code
 
 
 def _resolve_nn_checkpoint_uncached(
@@ -194,7 +194,7 @@ def _resolve_nn_checkpoint_uncached(
     vt_key: str,
     explicit_path: Optional[str],
 ) -> Tuple[str, int, str, str]:
-    """Resolve (path, tech_code, checkpoint name, scope) for LEVEL=75/76.
+    """Resolve (path, vt_code, checkpoint name, scope) for LEVEL=75/76.
 
     Cascade: environment pin > explicit ``MODEL_PATH`` > per-tech stems,
     large first. Every bundle is per-technology: its stem starts with
@@ -288,12 +288,12 @@ def _resolve_nn_checkpoint_uncached(
             f"NN checkpoint {chk_name} does not name its technology; bundle "
             f"stems must start with {{tech}}_dnf_ or {{tech}}_tff_ for one of "
             f"{sorted(LOCAL_VARIANT_CODES)}")
-    tech_code = local_variant_code(scope, tech_key, vt_key)
+    vt_code = local_variant_code(scope, tech_key, vt_key)
 
     # Logging and the UNKNOWN-code check live in the memoizing wrapper
     # (`_resolve_nn_checkpoint`) so they run per device while this
     # cascade runs once per distinct key.
-    return path, tech_code, chk_name, scope
+    return path, vt_code, chk_name, scope
 
 
 class Parser:
@@ -1082,7 +1082,7 @@ class Parser:
             vt_key = str(model_params['VT']).lower()
             device_key = model_type.lower()
 
-            nn_model_path, nn_tech_code = _resolve_nn_checkpoint(
+            nn_model_path, nn_vt_code = _resolve_nn_checkpoint(
                 level=level,
                 device_key=device_key,
                 tech_key=tech_key,
@@ -1094,7 +1094,7 @@ class Parser:
             nn_kwargs = dict(
                 name=name, nodes=nodes, model_path=nn_model_path,
                 L=L, NFIN=NFIN, temperature=self._temperature_kelvin,
-                tech_code=nn_tech_code, multiplier=MULT,
+                vt_code=nn_vt_code, multiplier=MULT,
             )
 
             if model_type.upper() == 'NMOS':
