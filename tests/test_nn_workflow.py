@@ -184,13 +184,41 @@ def test_generator_dispatches_overlay_and_verbosity_controls(
 
     monkeypatch.setattr(generator, "generate_dataset", capture)
     monkeypatch.setenv("NN_DC_SOLVE_TOL", "1e-12")
-    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--tech", "asap7",
+    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--tech", "tsmc5",
                                       "--data-dir", str(tmp_path), *options])
     with pytest.raises(CapturedGeneration):
         generator.main()
     assert captured["overshoot_per_axis"] == (4 if options else 0)
     assert captured["n_vbs_lhs"] == (11 if options else 0)
     assert captured["verbose"] is (not options)
+
+
+@pytest.mark.parametrize("argv", (
+    ["data", "--tech", "asap7", "--dry-run"],
+    ["data", "--tech", "tsmc5", "--data-exclude-techs", "asap7", "--dry-run"],
+    ["train", "--tech", "asap7", "--dry-run"],
+))
+def test_asap7_is_not_a_workflow_option(
+    argv: list[str], capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Only TSMC technologies have NN data and models; ASAP7 is rejected."""
+    with pytest.raises(SystemExit) as exc:
+        cli.parse_args(argv)
+    assert exc.value.code == 2
+    assert "tsmc16" in capsys.readouterr().err
+
+
+def test_generator_rejects_unknown_variants_with_the_supported_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    from external_compact_models.bsim_cmg.scripts import generate_nn_data as generator
+
+    monkeypatch.setattr(generator, "generate_dataset",
+                        lambda *args, **kwargs: pytest.fail("generation started"))
+    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--tech", "tsmc7", "--variants",
+                                      "svt,elvt", "--data-dir", str(tmp_path)])
+    with pytest.raises(SystemExit, match="unknown VT variant.*elvt.*supported: svt, lvt, ulvt"):
+        generator.main()
 
 
 def test_named_job_lists_keep_recipe_identity_and_selected_denominators(tmp_path: Path) -> None:

@@ -7,10 +7,10 @@ parameters to include in process variation modeling for NN compact models.
 
 Usage examples::
 
-    # Quick: ASAP7 NMOS with defaults (top 9, 5% perturbation)
+    # Quick: TSMC5 NMOS with defaults (top 9, 5% perturbation)
     python scripts/sensitivity_analysis.py \\
         --osdi build/osdi/bsimcmg.osdi \\
-        --tech ASAP7 --device nmos_rvt
+        --tech TSMC5 --device nmos_svt
 
     # Custom perturbation and top-N
     python scripts/sensitivity_analysis.py \\
@@ -21,7 +21,7 @@ Usage examples::
     # Save full results to CSV
     python scripts/sensitivity_analysis.py \\
         --osdi build/osdi/bsimcmg.osdi \\
-        --tech ASAP7 --device nmos_rvt \\
+        --tech TSMC5 --device nmos_svt \\
         --output sensitivity_results.csv
 """
 
@@ -41,7 +41,7 @@ from pycmg.sensitivity import (
     format_sensitivity_table,
 )
 from pycmg.sweep import OUTPUT_KEYS
-from pycmg.tech import get_tech_config, list_techs, resolve_modelcard
+from pycmg.tech import get_tech_config, resolve_modelcard, selectable_techs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -52,9 +52,9 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "examples:\n"
-            "  # ASAP7 NMOS defaults\n"
+            "  # TSMC5 NMOS defaults\n"
             "  %(prog)s --osdi build/osdi/bsimcmg.osdi "
-            "--tech ASAP7 --device nmos_rvt\n"
+            "--tech TSMC5 --device nmos_svt\n"
             "\n"
             "  # TSMC7 NMOS with custom delta and top-N\n"
             "  %(prog)s --osdi build/osdi/bsimcmg.osdi "
@@ -72,13 +72,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--tech",
         required=True,
         metavar="TECH",
-        help=f"Technology name. Available: {', '.join(list_techs())}",
+        help=f"Technology name. Available: {', '.join(selectable_techs())}",
     )
     parser.add_argument(
         "--device",
         required=True,
         metavar="DEV",
-        help="Device name (e.g., nmos_rvt, pmos_svt)",
+        help="Device name (e.g., nmos_svt, pmos_lvt)",
     )
 
     # Geometry
@@ -181,10 +181,10 @@ def main() -> None:
         parser.error(f"OSDI binary not found: {args.osdi}")
 
     # Resolve technology and device
-    try:
-        tech = get_tech_config(args.tech)
-    except KeyError as e:
-        parser.error(str(e))
+    if args.tech not in selectable_techs():
+        parser.error(f"unknown technology {args.tech!r}; supported: "
+                     f"{', '.join(selectable_techs())}")
+    tech = get_tech_config(args.tech)
 
     if args.device not in tech.devices:
         available = ", ".join(tech.list_devices())

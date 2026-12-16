@@ -2,9 +2,9 @@
 
 This directory contains the tracked ASAP7 FinFET cards used for LEVEL=72
 reference checks. The repository [README](../../README.md) owns setup,
-commands, and release metadata. ASAP7 is outside the current LEVEL=75/76 NN
-checkpoint scope; private TSMC cards belong in their separate ignored PDK
-folders.
+commands, and release metadata. Since V7.8.1 ASAP7 is only a test fixture: no
+command-line option, gate technology list or NN registry offers it. Private
+TSMC cards belong in their separate ignored PDK folders.
 
 ## Cards and model names
 

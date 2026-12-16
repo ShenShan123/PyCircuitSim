@@ -3,7 +3,7 @@
 
 Usage (from PyCMG root):
     python scripts/generate_nn_data.py --device both --tech tsmc5
-    python scripts/generate_nn_data.py --device nmos --tech asap7
+    python scripts/generate_nn_data.py --device nmos --tech all --exclude-techs tsmc6
     python scripts/generate_nn_data.py --device both --tech tsmc7 --n-workers 8
 
 Phase D rewrite features:
@@ -151,7 +151,13 @@ def main() -> None:
     else:
         techs = [TECH_CONFIGS[args.tech]]
     variant_names = None if args.variants == "all" \
-        else [v.strip() for v in args.variants.split(",")]
+        else [v.strip().lower() for v in args.variants.split(",")]
+    for tech in techs:
+        unknown = sorted(set(variant_names or ()) - set(tech.variant_names))
+        if unknown:
+            raise SystemExit(
+                f"--variants: unknown VT variant(s) {unknown} for "
+                f"{tech.name.lower()}; supported: {', '.join(tech.variant_names)}")
 
     for tech in techs:
         for device_type in devices:

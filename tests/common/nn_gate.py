@@ -57,7 +57,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from tests.common.nn import nrmse, mre, has_nn_scope  # noqa: E402
+from tests.common.nn import nrmse, mre  # noqa: E402
 from tests.common.base import (  # noqa: E402
     DEVICE_DECKS, deck_tokens, template_deck, render_deck_text, render_template,
 )
@@ -173,9 +173,7 @@ class TestTechConfig:
     nmos_model: str        # NGSPICE NMOS model name
     nn_tech_key: str       # TECH= parameter for NN netlists
     nn_vt: str             # VT= parameter for NN netlists
-    single_file: bool      # ASAP7: all models in one file
     modelcard_dir: str     # Subdir under MODELCARDS_DIR
-    modelcard_file: str    # For ASAP7: single file; for TSMC: resolved
     l_pmos: float = 0.0    # PMOS channel length [m] (0 = same as l_nmos)
     pmos_model: str = ""   # NGSPICE PMOS model name
     nn_pmos_vt: str = ""   # VT= for PMOS (empty = same as NMOS)
@@ -227,26 +225,10 @@ class TestTechConfig:
 
 
 ALL_TEST_TECHS: Dict[str, TestTechConfig] = {
-    "ASAP7": TestTechConfig(
-        name="ASAP7", vdd=0.7, l_nmos=7e-9, nfin=10, tfin=6.5e-9,
-        nmos_model="nmos_rvt", nn_tech_key="asap7", nn_vt="rvt",
-        single_file=True, modelcard_dir="ASAP7",
-        modelcard_file="7nm_TT_160803.pm",
-        l_pmos=7e-9, pmos_model="pmos_rvt",
-    ),
-    # ASAP7_30nm: alternate geometry for comparison (standard test L)
-    "ASAP7_30nm": TestTechConfig(
-        name="ASAP7_30nm", vdd=0.7, l_nmos=30e-9, nfin=10, tfin=6.5e-9,
-        nmos_model="nmos_rvt", nn_tech_key="asap7", nn_vt="rvt",
-        single_file=True, modelcard_dir="ASAP7",
-        modelcard_file="7nm_TT_160803.pm",
-        l_pmos=30e-9, pmos_model="pmos_rvt",
-    ),
     "TSMC5": TestTechConfig(
         name="TSMC5", vdd=0.65, l_nmos=16e-9, nfin=2, tfin=6e-9,
         nmos_model="nch_lvt_mac", nn_tech_key="tsmc5", nn_vt="lvt",
-        single_file=False, modelcard_dir="TSMC5",
-        modelcard_file="",
+        modelcard_dir="TSMC5",
         l_pmos=20e-9, pmos_model="pch_lvt_mac",
         inv_l_nmos=20e-9, inv_l_pmos=20e-9, inv_nfin=2,
     ),
@@ -255,39 +237,34 @@ ALL_TEST_TECHS: Dict[str, TestTechConfig] = {
     "TSMC6": TestTechConfig(
         name="TSMC6", vdd=0.75, l_nmos=16e-9, nfin=2, tfin=6e-9,
         nmos_model="nch_ulvt_mac", nn_tech_key="tsmc6", nn_vt="ulvt",
-        single_file=False, modelcard_dir="TSMC6",
-        modelcard_file="",
+        modelcard_dir="TSMC6",
         l_pmos=20e-9, pmos_model="pch_ulvt_mac",
         inv_l_nmos=20e-9, inv_l_pmos=20e-9, inv_nfin=2,
     ),
     "TSMC7": TestTechConfig(
         name="TSMC7", vdd=0.75, l_nmos=16e-9, nfin=2, tfin=6e-9,
         nmos_model="nch_ulvt_mac", nn_tech_key="tsmc7", nn_vt="ulvt",
-        single_file=False, modelcard_dir="TSMC7",
-        modelcard_file="",
+        modelcard_dir="TSMC7",
         l_pmos=20e-9, pmos_model="pch_ulvt_mac",
         inv_l_nmos=20e-9, inv_l_pmos=20e-9, inv_nfin=2,
     ),
     "TSMC12": TestTechConfig(
         name="TSMC12", vdd=0.80, l_nmos=16e-9, nfin=2, tfin=6e-9,
         nmos_model="nch_svt_mac", nn_tech_key="tsmc12", nn_vt="svt",
-        single_file=False, modelcard_dir="TSMC12",
-        modelcard_file="",
+        modelcard_dir="TSMC12",
         l_pmos=20e-9, pmos_model="pch_svt_mac",
     ),
     "TSMC16": TestTechConfig(
         name="TSMC16", vdd=0.80, l_nmos=16e-9, nfin=2, tfin=6e-9,
         nmos_model="nch_svt_mac", nn_tech_key="tsmc16", nn_vt="svt",
-        single_file=False, modelcard_dir="TSMC16",
-        modelcard_file="",
+        modelcard_dir="TSMC16",
         l_pmos=20e-9, pmos_model="pch_svt_mac",
     ),
 }
 
-TECH_ORDER: List[str] = ["ASAP7", "ASAP7_30nm", "TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
+TECH_ORDER: List[str] = ["TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
 
 TECH_COLORS: Dict[str, str] = {
-    "ASAP7": "tab:blue",
     "TSMC5": "tab:green",
     "TSMC6": "tab:brown",
     "TSMC7": "tab:orange",
@@ -301,16 +278,12 @@ TECH_COLORS: Dict[str, str] = {
 # ---------------------------------------------------------------------------
 def _registry_name(tech: TestTechConfig) -> str:
     """Map test tech name to PyCMG TECH_REGISTRY key (strip suffixes)."""
-    # e.g. "ASAP7_30nm" -> "ASAP7"
     base = tech.name.split("_")[0] if "_" in tech.name else tech.name
     return base
 
 
 def resolve_nmos_modelcard(tech: TestTechConfig) -> Path:
     """Resolve the NMOS modelcard path."""
-    if tech.single_file:
-        return MODELCARDS_DIR / tech.modelcard_dir / tech.modelcard_file
-
     # TSMC: resolve via pycmg.tech.resolve_modelcard
     from pycmg.tech import TECH_REGISTRY, resolve_modelcard
     tech_config = TECH_REGISTRY[_registry_name(tech)]
@@ -326,10 +299,6 @@ def resolve_nmos_modelcard(tech: TestTechConfig) -> Path:
 
 def resolve_pmos_modelcard(tech: TestTechConfig) -> Path:
     """Resolve the PMOS modelcard path."""
-    if tech.single_file:
-        # ASAP7: same file has both NMOS and PMOS
-        return MODELCARDS_DIR / tech.modelcard_dir / tech.modelcard_file
-
     # TSMC: resolve via pycmg.tech.resolve_modelcard
     from pycmg.tech import TECH_REGISTRY, resolve_modelcard
     tech_config = TECH_REGISTRY[_registry_name(tech)]
@@ -362,9 +331,6 @@ def create_baked_modelcard(tech: TestTechConfig, work_dir: Path) -> Path:
 
 def resolve_nmos_inv_modelcard(tech: TestTechConfig) -> Path:
     """Resolve the NMOS modelcard path for the inverter geometry."""
-    if tech.single_file:
-        return MODELCARDS_DIR / tech.modelcard_dir / tech.modelcard_file
-
     from pycmg.tech import TECH_REGISTRY, resolve_modelcard
     tech_config = TECH_REGISTRY[_registry_name(tech)]
     prefix = tech.nmos_model.split("_", 1)[0]
@@ -379,9 +345,6 @@ def resolve_nmos_inv_modelcard(tech: TestTechConfig) -> Path:
 
 def resolve_pmos_inv_modelcard(tech: TestTechConfig) -> Path:
     """Resolve the PMOS modelcard path for the inverter geometry."""
-    if tech.single_file:
-        return MODELCARDS_DIR / tech.modelcard_dir / tech.modelcard_file
-
     from pycmg.tech import TECH_REGISTRY, resolve_modelcard
     tech_config = TECH_REGISTRY[_registry_name(tech)]
     prefix = tech.pmos_model.split("_", 1)[0]
@@ -1919,14 +1882,6 @@ def run_dc_tests(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        # Skip techs without NN bundles (ASAP7 — out of
-        # scope, Rule 14). Matches the skip already present in the PMOS-DC /
-        # inverter runners; without it a bare `--tech` (which defaults to the
-        # full TECH_ORDER incl. ASAP7) ran ASAP7 NMOS DC and produced garbage
-        # rows + a nonzero exit (bug report B6).
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  DC {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
         work_dir = RESULTS_BASE / "dc" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -2112,10 +2067,6 @@ def run_pmos_dc_tests(
             print(f"\n  PMOS DC {tech.name} -- SKIPPED (no PMOS model configured)")
             continue
 
-        # Skip techs without NN bundles (ASAP7)
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  PMOS DC {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
 
         work_dir = RESULTS_BASE / "pmos_dc" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -2263,10 +2214,6 @@ def run_inverter_vtc_tests(
         if not tech.pmos_model:
             continue
 
-        # Skip techs without NN bundles (ASAP7)
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  Inverter VTC {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
 
         work_dir = RESULTS_BASE / "inverter_vtc" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -2366,10 +2313,6 @@ def run_inverter_tran_tests(
         if not tech.pmos_model:
             continue
 
-        # Skip techs without NN bundles (ASAP7)
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  Inverter tran {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
 
         work_dir = RESULTS_BASE / "inverter_tran" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -2530,13 +2473,6 @@ def run_tran_tests(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        # Skip techs without NN bundles (ASAP7 — Rule 14), as the PMOS-DC / inverter
-        # runners do; a bare `--tech` defaults to the full TECH_ORDER incl.
-        # ASAP7 and otherwise runs ASAP7 NMOS transient -> garbage/ERROR rows
-        # and a nonzero exit (bug report B6).
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  Transient {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
         work_dir = RESULTS_BASE / "tran" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -2864,9 +2800,6 @@ def run_sign_diagnostic(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
 
         work_dir = RESULTS_BASE / "sign_diagnostic" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -2879,7 +2812,7 @@ def run_sign_diagnostic(
             (0.0, tech.vdd * 0.5, False, "<=0"),
         ]
         pmos_points: List[Tuple[float, float, bool, str]] = []
-        if tech.pmos_model and has_nn_scope(tech.nn_tech_key):
+        if tech.pmos_model:
             pmos_points = [
                 (0.0, 0.0,             True, "~0"),
                 (0.0, -0.02,           True, ">=0"),
@@ -3152,9 +3085,6 @@ def run_idvds_diagnostic(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  {tech.name} -- SKIPPED (no NN model for this tech)")
-            continue
 
         work_dir = RESULTS_BASE / "idvds_diagnostic" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -3359,4 +3289,11 @@ def tech_arg_parser(description: str) -> argparse.ArgumentParser:
 
 
 def parse_techs(args: argparse.Namespace) -> List[str]:
-    return [t.strip() for t in args.tech.split(",")]
+    """Selected technologies; an unknown name fails with the supported list."""
+    techs = [t.strip() for t in args.tech.split(",")]
+    unknown = [t for t in techs if t not in ALL_TEST_TECHS]
+    if unknown:
+        raise SystemExit(
+            f"--tech: unknown technology {', '.join(unknown)}; supported: "
+            f"{', '.join(TECH_ORDER)}")
+    return techs

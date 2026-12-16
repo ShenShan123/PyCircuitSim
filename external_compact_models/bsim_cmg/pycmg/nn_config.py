@@ -44,23 +44,6 @@ INPUT_COLUMNS: List[str] = [
     *PROCESS_PARAM_NAMES,       # 12 process parameters
 ]
 
-# Default NFIN values for techs without PDK binning (e.g., ASAP7).
-# NFIN=1 IS now included as part of Phase D6: nn_generate.py handles
-# OSDI convergence failure per-bin via a smoke-test eval at instance
-# creation, so unstable (variant, NFIN=1) bins are skipped cleanly while
-# stable ones are kept. Variants known to fail include tsmc5:ulvt and
-# tsmc16:lnvt — see AGENTS.md "NFIN=1 causes convergence failure".
-DEFAULT_NFIN_VALUES: List[int] = [1, 2, 3, 5, 10, 15, 20, 24]
-
-# Default ASAP7 channel-length sweep used by Phase D7 — paper §3 trains
-# on L ∈ [8, 240] nm. ASAP7 modelcards expose a single device-template L,
-# so we override per-bin via the Instance L parameter using this list.
-# TSMC variants enumerate L from PDK bin boundaries automatically.
-DEFAULT_ASAP7_L_VALUES: List[float] = [
-    7e-9, 14e-9, 30e-9, 60e-9, 120e-9, 240e-9,
-]
-
-
 @dataclass
 class ProcessParams:
     """BSIM-CMG process parameters used as NN input features (12 total).
@@ -131,16 +114,13 @@ class NNTechConfig:
       - Legal (L, NFIN) combos: ``DeviceConfig.get_geometry_combos(pdk_path)``
       - Process params: ``extract_process_params(model.modelcard_params)``
 
-    For ASAP7 (no PDK binning), ``fallback_nfin_values`` and
-    ``fallback_l_values`` provide explicit lists that get crossed to
-    enumerate (L, NFIN) bins.
+    Only PDK-binned TSMC technologies have NN data and models; ASAP7 remains
+    a BSIM-CMG test fixture in PyCMG's registry only.
     """
     pycmg_name: str
     vdd_train: float
     variant_names: List[str]
     temperature: float = DEFAULT_TEMPERATURE
-    fallback_nfin_values: Optional[List[int]] = None
-    fallback_l_values: Optional[List[float]] = None
 
     @property
     def name(self) -> str:
@@ -170,37 +150,22 @@ class NNTechConfig:
         only, which leaves wide short-channel bins — TSMC5's shortest spans
         3.3x in L — represented by a single point.
 
-        For TSMC techs: delegates to DeviceConfig.get_geometry_combos(pdk_path),
-            which scans the PDK file for bin boundaries.
-        For ASAP7 (no PDK binning): crosses ``fallback_l_values`` with
-            ``fallback_nfin_values``. If only one of the two is set, the
-            other defaults to a sensible single-element list.
+        Delegates to DeviceConfig.get_geometry_combos(pdk_path), which
+        scans the PDK file for bin boundaries.
 
         D6: NFIN=1 is *not* filtered out here. Bins that fail OSDI
         convergence (e.g. tsmc5:ulvt NFIN=1) are dropped at the
         instance-creation smoke test in ``nn_generate.generate_dataset``.
-
-        D7: ASAP7 ``fallback_l_values`` defaults to
-        ``DEFAULT_ASAP7_L_VALUES`` (≈ paper's [8, 240] nm range) so the
-        single-L modelcards still cover long-channel geometry via
-        Instance-level L overrides.
         """
         dev = self.pycmg_tech.get_device(f"{device_type}_{variant}")
         pdk_path = self.pycmg_tech.pdk_path
 
-        if dev.pdk_device is not None and pdk_path is not None:
-            combos = dev.get_geometry_combos(
-                pdk_path=pdk_path, max_l_ratio=max_l_ratio)
-        else:
-            nfin_list = self.fallback_nfin_values or DEFAULT_NFIN_VALUES
-            l_list = (self.fallback_l_values
-                      or DEFAULT_ASAP7_L_VALUES
-                      or [dev.get_min_l(pdk_path)])
-            combos = [(float(L), float(nfin))
-                      for L in l_list
-                      for nfin in nfin_list]
-
-        return list(combos)
+        if dev.pdk_device is None or pdk_path is None:
+            raise ValueError(
+                f"{self.name} {device_type}_{variant} has no PDK binning; "
+                "NN data needs a PDK-binned TSMC technology")
+        return list(dev.get_geometry_combos(
+            pdk_path=pdk_path, max_l_ratio=max_l_ratio))
 
     def get_model_name(self, device_type: str, variant: str) -> str:
         """Get model name from PyCMG registry."""
@@ -213,26 +178,15 @@ class NNTechConfig:
     ) -> str:
         """Resolve the modelcard path for a specific (L, NFIN) bin.
 
-        For ASAP7: returns the static modelcard (same for all L/NFIN).
-        For TSMC: generates/caches an NFIN-aware naive modelcard.
+        Generates/caches an NFIN-aware naive modelcard.
         """
         dev = self.pycmg_tech.get_device(f"{device_type}_{variant}")
         return resolve_modelcard(dev, self.pycmg_tech, L, NFIN)
 
 
 # ---------------------------------------------------------------------------
-# Technology configs (5 process nodes)
+# NN technology configs: the five TSMC nodes
 # ---------------------------------------------------------------------------
-
-ASAP7_CONFIG = NNTechConfig(
-    pycmg_name="ASAP7",
-    vdd_train=0.7,
-    variant_names=["rvt", "lvt", "slvt", "sram"],
-    # D6: include NFIN=1; failures are caught per-bin in nn_generate.
-    fallback_nfin_values=[1, 2, 3, 5, 10, 15, 20, 24],
-    # D7: long-channel L sweep — paper §3 trains over [8, 240] nm.
-    fallback_l_values=DEFAULT_ASAP7_L_VALUES,
-)
 
 TSMC5_CONFIG = NNTechConfig(
     pycmg_name="TSMC5",
@@ -265,7 +219,6 @@ TSMC16_CONFIG = NNTechConfig(
 )
 
 TECH_CONFIGS: Dict[str, NNTechConfig] = {
-    "asap7": ASAP7_CONFIG,
     "tsmc5": TSMC5_CONFIG,
     "tsmc6": TSMC6_CONFIG,
     "tsmc7": TSMC7_CONFIG,

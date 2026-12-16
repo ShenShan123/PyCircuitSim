@@ -23,7 +23,7 @@ A bundle consists of these files:
 with `sha256sum -c SHA256SUMS`.
 
 TSMC7 has no large or XL encoder–decoder bundle, because TSMC7 and TSMC6
-share one training dataset. ASAP7 is outside the NN checkpoint scope.
+share one training dataset. Only TSMC technologies are supported.
 
 Status, scores and the remaining `v780_ed` bundles are tracked in the
 [V7.8.0 plan](../docs/plans/2026-12-08-v780-encoder-decoder-regate.md).

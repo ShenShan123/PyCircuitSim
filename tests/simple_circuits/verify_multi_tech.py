@@ -31,7 +31,7 @@ Usage:
     python tests/simple_circuits/verify_multi_tech.py            # dc + tran
     python tests/simple_circuits/verify_multi_tech.py --analysis dc
     python tests/simple_circuits/verify_multi_tech.py --analysis tran \\
-        --tech ASAP7,TSMC5
+        --tech TSMC5,TSMC7
 """
 from __future__ import annotations
 

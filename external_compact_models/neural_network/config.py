@@ -38,23 +38,21 @@ from pycmg.nn_config import (  # noqa: E402,F401  (public re-exports)
     DEFAULT_TEMPERATURE,
     NNTechConfig,
     TECH_CONFIGS,
-    DEFAULT_NFIN_VALUES,
 )
 
 # ── Tech-Variant Code Registry ──────────────────────────────────────────────
-# Each (tech, variant) pair gets a stable integer ID for the tech embedding.
-# TSMC codes occupy 0-16, UNKNOWN is 17, ASAP7 codes are 18-21,
-# TSMC6 codes are 22-24 (appended in V6.9.0 — see note below).
-# Total vocabulary size: 25.
+# Each (tech, variant) pair gets a stable integer ID stored in every
+# dataset's *_tech_variant_labels.npy sidecar; the loader remaps it to the
+# model's local vocabulary. TSMC5/7/12/16 occupy 0-16, 17 is UNKNOWN,
+# 18-21 are retired (ASAP7, which has no NN data since V7.8.1) and TSMC6
+# holds 22-24 (appended in V6.9.0).
 #
-# During TSMC-only pre-training the model sees codes 0-16 + 17 (UNKNOWN).
-# ASAP7 codes (18-21) are added when fine-tuning on ASAP7 data.
-#
-# CODE-STABILITY INVARIANT: codes are baked into every trained checkpoint's
-# embedding rows AND every dataset's *_tech_variant_labels.npy sidecar.
-# New techs MUST be appended at the tail of the ordering (after ASAP7),
-# never inserted into the legacy TSMC block — inserting would renumber
-# codes 4+ and silently corrupt all existing checkpoints/sidecars.
+# CODE-STABILITY INVARIANT: never renumber. A new technology is appended at
+# the tail; retired slots stay reserved.
+
+# 17 is UNKNOWN and 18-21 are the retired ASAP7 slots, so the tail starts here.
+_FIRST_TAIL_CODE: int = 22
+
 
 def _build_tech_variant_codes() -> Tuple[
     Dict[Tuple[str, str], int],
@@ -64,30 +62,21 @@ def _build_tech_variant_codes() -> Tuple[
 
     Returns (forward_map, reverse_map).
     """
-    # Order: legacy TSMC techs first (sorted by node), then ASAP7, then
-    # late-onboarded techs appended at the tail (code-stability invariant).
     # Within each tech, variants follow the order in TECH_CONFIGS.
-    ordered: List[Tuple[str, str]] = []
-    for tech_name in ("tsmc5", "tsmc7", "tsmc12", "tsmc16"):
-        cfg = TECH_CONFIGS[tech_name]
-        for variant in cfg.variant_names:
-            ordered.append((tech_name, variant))
-    # slot 17 = UNKNOWN (reserved, not in the list)
-    for variant in TECH_CONFIGS["asap7"].variant_names:
-        ordered.append(("asap7", variant))
-    # V6.9.0: TSMC6 onboarded after the ASAP7 block -> codes 22-24.
-    for variant in TECH_CONFIGS["tsmc6"].variant_names:
-        ordered.append(("tsmc6", variant))
-
+    blocks = (
+        (0, ("tsmc5", "tsmc7", "tsmc12", "tsmc16")),
+        (_FIRST_TAIL_CODE, ("tsmc6",)),
+    )
     forward: Dict[Tuple[str, str], int] = {}
     reverse: Dict[int, Tuple[str, str]] = {}
-    code = 0
-    for tv in ordered:
-        if code == 17:
-            code = 18  # skip the UNKNOWN slot
-        forward[tv] = code
-        reverse[code] = tv
-        code += 1
+    for code, techs in blocks:
+        for tech_name in techs:
+            for variant in TECH_CONFIGS[tech_name].variant_names:
+                forward[(tech_name, variant)] = code
+                reverse[code] = (tech_name, variant)
+                code += 1
+    if max(code for code in forward.values() if code < _FIRST_TAIL_CODE) != 16:
+        raise AssertionError("the legacy TSMC block must occupy codes 0-16")
     return forward, reverse
 
 
@@ -166,15 +155,49 @@ LOCAL_VOCAB_SIZE: Dict[str, int] = {
 }
 
 
+#: NN device types; every bundle is one technology and one polarity.
+SUPPORTED_DEVICE_TYPES: Tuple[str, ...] = ("nmos", "pmos")
+
+
+def supported_nn_technologies() -> str:
+    """Supported technologies with their VT variants, for error messages."""
+    return "; ".join(
+        f"{tech} ({', '.join(variant for _, variant in table)})"
+        for tech, table in LOCAL_VARIANT_CODES.items())
+
+
+def validate_nn_device(tech: str, variant: str, device_type: str) -> None:
+    """Raise, naming what is supported, unless an NN model can exist."""
+    tech, variant = tech.lower(), variant.lower()
+    if device_type.lower() not in SUPPORTED_DEVICE_TYPES:
+        raise ValueError(
+            f"Unknown device type {device_type!r}; supported device types: "
+            f"{', '.join(SUPPORTED_DEVICE_TYPES)}")
+    if tech not in LOCAL_VARIANT_CODES:
+        raise ValueError(
+            f"Unknown technology {tech!r}; supported technologies and VT "
+            f"variants: {supported_nn_technologies()}")
+    if (tech, variant) not in LOCAL_VARIANT_CODES[tech]:
+        raise ValueError(
+            f"Unknown VT variant {variant!r} for {tech}; supported: "
+            f"{', '.join(v for _, v in LOCAL_VARIANT_CODES[tech])}")
+
+
 def local_variant_code(scope: str, tech: str, variant: str) -> int:
-    """Look up the local-vocab tech code for a per-tech model."""
+    """Look up the local-vocab tech code for a per-tech model.
+
+    Raises for an unknown technology or VT variant and for a ``tech`` other
+    than the model's ``scope``: no input falls back to the UNKNOWN row.
+    """
     if scope not in LOCAL_VARIANT_CODES:
         raise ValueError(
             f"Unknown tech_scope: {scope!r} (valid: {VALID_TECH_SCOPES})")
-    return LOCAL_VARIANT_CODES[scope].get(
-        (tech.lower(), variant.lower()),
-        LOCAL_UNKNOWN_CODE_ID[scope],
-    )
+    validate_nn_device(tech, variant, "nmos")
+    if tech.lower() != scope:
+        raise ValueError(
+            f"TECH={tech.lower()} cannot use a {scope} model; every NN model "
+            f"is trained for one technology")
+    return LOCAL_VARIANT_CODES[scope][(tech.lower(), variant.lower())]
 
 
 def tech_scope_vocab_size(scope: str) -> int:

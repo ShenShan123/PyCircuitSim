@@ -132,8 +132,9 @@ python -m pytest -q tests
 ```
 
 The test circuits and NN datasets use the private TSMC cards under
-`PDKs/TSMC*/`; they are untracked. ASAP7 cards are bundled, but ASAP7 has no
-NN checkpoints. `NGSPICE_BIN` selects the reference executable (default
+`PDKs/TSMC*/`; they are untracked. Only TSMC technologies are supported:
+ASAP7 cards stay in the repository solely as the fixture of a few BSIM-CMG
+unit and reference checks, and no option selects ASAP7. `NGSPICE_BIN` selects the reference executable (default
 `/usr/local/ngspice-45.2/bin/ngspice`). Standalone PyCMG tests accept
 `ASAP7_MODELCARD` as a file or directory override; record any override with
 the evidence. Access Tsinghua's `.cn` package mirrors directly; use the inline
@@ -453,7 +454,7 @@ or duplicate entries fail.
 | Option | Applies to | Purpose |
 |---|---|---|
 | `--run-dir results/NAME` | all stages | Run output root |
-| `--tech tsmc5 tsmc7` | all stages (required) | TSMC5/6/7/12/16; standalone data also accepts `asap7`/`all` |
+| `--tech tsmc5 tsmc7` | all stages (required) | TSMC5/6/7/12/16; data also accepts `all`. An unknown technology, VT variant or device type fails and lists the supported ones |
 | `--data-dir PATH` | all stages | Explicit dataset root; default `<run-dir>/data` |
 | `--model direct transformer` | train, evaluate, flow | LEVEL=75 and LEVEL=76 families |
 | `--size small medium large xl` | train, evaluate, flow | Training size presets |
@@ -536,7 +537,7 @@ recipe.
 The root defaults enable both targeted overlays and declared safety
 rejections; `--no-data-enable-inv-trip`, `--no-data-enable-subvt-off` and
 `--no-data-allow-safety-rejections` disable them. Every NN model is trained
-for one technology; ASAP7 data can be generated but has no NN model. A
+for one TSMC technology. A
 diagnostic run with
 `--allow-rejected-points` writes artifacts that are not labelled
 training-ready.
@@ -775,7 +776,7 @@ For a small device-inspection CSV, explicitly place output under `results/`:
 ```bash
 python external_compact_models/bsim_cmg/scripts/generate_training_data.py \
   --osdi external_compact_models/bsim_cmg/build/osdi/bsimcmg.osdi \
-  --tech ASAP7 --devices nmos_rvt --no-sweep-geometry \
+  --tech TSMC5 --devices nmos_svt --no-sweep-geometry \
   --temps 27 --vg-points 5 --vd-points 5 \
   --output-dir results/pycmg_csv
 ```

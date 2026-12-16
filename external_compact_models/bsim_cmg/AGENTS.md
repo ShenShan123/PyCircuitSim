@@ -315,7 +315,7 @@ use that identical binary in reference comparisons.
 - **Never rescan the OSDI descriptor per read.** `_read_opvar` used to linearly scan all 942 `param_opvar` entries (UTF-8-decoding every candidate name) on every call — measured 169 µs/read × 8 reads/eval = 67 % of a circuit-level L72 transient's wall time. The `(name, alias) → index` map is a static property of the model descriptor: it is memoized per `Model` (`_opvar_index_cache`, shared by all its Instances) while the `access()` pointer read stays per-call, so `set_params` rebinds are unaffected. Bit-identical by construction and verified by sha256 over solved waveforms.
 
 ### NN Data Generation
-- Legal (L, NFIN) combos come from `DeviceConfig.get_geometry_combos(pdk_path)` for TSMC, or a fallback NFIN list for ASAP7.
+- Legal (L, NFIN) combos come from `DeviceConfig.get_geometry_combos(pdk_path)`; NN data covers the five TSMC nodes only.
 - Process parameters are extracted on-the-fly from the resolved modelcard via `extract_process_params(model.modelcard_params)`. They are NOT hardcoded in config.
 - Each (L, NFIN) bin gets its own `Model()` instance to avoid shared-buffer corruption (see "Instance / Model Isolation" constraint).
 - NFIN < 2 is always filtered out (convergence failures documented above).

@@ -21,7 +21,6 @@ Data generation is handled externally by PyCMG
 from neural_network.config import (
     OSDI_PATH, DEFAULT_TEMPERATURE,
     NNTechConfig, TECH_CONFIGS,
-    DEFAULT_NFIN_VALUES,
     NN_ROOT, CHECKPOINT_DIR, RESULTS_DIR, DATA_DIR,
     DirectNetConfig, TransformerConfig,
     TECH_VARIANT_CODES, CODE_TO_TECH_VARIANT,
@@ -33,7 +32,6 @@ __all__ = [
     "OSDI_PATH", "DEFAULT_TEMPERATURE",
     "NNTechConfig", "TECH_CONFIGS",
     "INPUT_COLUMNS", "INPUT_DIM",
-    "DEFAULT_NFIN_VALUES",
     "NN_ROOT", "CHECKPOINT_DIR", "RESULTS_DIR", "DATA_DIR",
     "DirectNetConfig", "TransformerConfig",
     "TECH_VARIANT_CODES", "CODE_TO_TECH_VARIANT",

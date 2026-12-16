@@ -63,7 +63,7 @@ def _parse_temperatures(arg: str) -> tuple[float, ...]:
     return values
 
 
-def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16")) -> argparse.ArgumentParser:
+def generation_parser(techs: Sequence[str] = ("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16")) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Generate NN training data (.npz) from PyCMG BSIM-CMG"
     )

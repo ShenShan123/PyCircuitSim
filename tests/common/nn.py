@@ -71,16 +71,4 @@ def mre(pred: np.ndarray, true: np.ndarray,
         np.abs((true[mask] - pred[mask]) / true[mask]))) * 100.0
 
 
-# ── NN technology-scope guard ──────────────────────────────────────────────
-
-def has_nn_scope(tech_key: str) -> bool:
-    """True if per-technology NN bundles exist for ``tech_key``.
-
-    Every NN model is trained for one technology (``LOCAL_VARIANT_CODES``).
-    ASAP7 has none, so NN gates skip it instead of failing the resolver.
-    """
-    from neural_network.config import LOCAL_VARIANT_CODES
-    return tech_key.lower() in LOCAL_VARIANT_CODES
-
-
-__all__ = ["PROJECT_ROOT", "nrmse", "mre", "has_nn_scope"]
+__all__ = ["PROJECT_ROOT", "nrmse", "mre"]

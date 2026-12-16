@@ -54,7 +54,7 @@ from pycmg.parser import parse_modelcard  # noqa: E402
 # Full-scan (no-filter) fingerprint scan order. Deliberately EXCLUDES
 # tsmc6: its N7-copied bins collide with tsmc7 fingerprints (see module
 # docstring). Per-tech datasets are labelled via the tech_filter path.
-_TECH_ORDER: List[str] = ["asap7", "tsmc5", "tsmc7", "tsmc12", "tsmc16"]
+_TECH_ORDER: List[str] = ["tsmc5", "tsmc7", "tsmc12", "tsmc16"]
 _FINGERPRINT_SIG_FIGS: int = 8
 
 _SIDECAR_SUFFIX: str = "_tech_variant_labels.npy"

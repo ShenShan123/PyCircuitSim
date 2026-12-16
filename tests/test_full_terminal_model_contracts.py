@@ -1073,9 +1073,10 @@ def test_resolved_stem_decides_the_variant_vocabulary(
             (tmp_path / f"{stem}_config.npz").touch()
         return model
 
-    def resolve(tech: str = "tsmc7", explicit: str | None = None) -> tuple:
+    def resolve(tech: str = "tsmc7", explicit: str | None = None,
+                vt: str = "svt", device: str = "nmos") -> tuple:
         return _resolve_nn_checkpoint_uncached(
-            level=level, device_key="nmos", tech_key=tech, vt_key="svt",
+            level=level, device_key=device, tech_key=tech, vt_key=vt,
             explicit_path=explicit,
         )
 
@@ -1085,8 +1086,16 @@ def test_resolved_stem_decides_the_variant_vocabulary(
 
     with pytest.raises(FileNotFoundError, match=f"tsmc7_{tag}_large_nmos"):
         resolve()
-    with pytest.raises(ValueError, match="TECH=asap7"):
+    # Unknown inputs name what is supported instead of using the UNKNOWN row.
+    with pytest.raises(ValueError, match=r"Unknown technology 'asap7'.*tsmc7 \(svt, lvt, ulvt\)"):
         resolve("asap7")
+    with pytest.raises(ValueError, match=r"Unknown VT variant 'bogus' for tsmc7; supported: svt, lvt, ulvt"):
+        resolve(vt="bogus")
+    with pytest.raises(ValueError, match=r"Unknown device type 'nfet'; supported device types: nmos, pmos"):
+        resolve(device="nfet")
+    other_tech = complete_bundle(f"tsmc5_{tag}_large_nmos")
+    with pytest.raises(ValueError, match="TECH=tsmc7 cannot use a tsmc5 model"):
+        resolve(explicit=str(other_tech))
     unnamed = complete_bundle(f"custom_{tag}_large_nmos")
     with pytest.raises(ValueError, match="does not name its technology"):
         resolve(explicit=str(unnamed))

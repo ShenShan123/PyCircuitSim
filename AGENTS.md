@@ -47,7 +47,8 @@ before changing behavior. Start with these ownership boundaries:
 - `pycircuitsim/models/`: device currents, conductances, and charges.
 - `pycircuitsim/simulation.py`: analysis orchestration.
 - `pycircuitsim/parser.py`: netlist expansion and checkpoint resolution.
-- `PDKs/`: source technology modelcards; only ASAP7 is tracked.
+- `PDKs/`: source technology modelcards; only ASAP7 is tracked, as a
+  BSIM-CMG test fixture.
 - `external_compact_models/bsim_cmg/`: BSIM-CMG evaluation and dataset creation.
 - `external_compact_models/neural_network/`: shared NN data, models, loss, and training.
 - `tests/common/`: authoritative deck rendering and comparison infrastructure.
@@ -208,7 +209,10 @@ For LEVEL=75/76:
   `--tech-scope` at every training, data and evaluation entry point (only
   `--list` modes are exempt) and `tech_code` on every device instance.
   Nothing selects a technology or the UNKNOWN row by default.
-- Keep ASAP7 outside the NN checkpoint scope.
+- Support only the five TSMC technologies. ASAP7 is a BSIM-CMG test fixture:
+  no CLI, gate `--tech` list or NN registry offers it. An unknown technology,
+  VT variant or device type raises and lists the supported ones
+  (`validate_nn_device`); nothing falls back to the UNKNOWN embedding row.
 - Read an explicit checkpoint environment pin before automatic resolution.
   Raise when the pinned path is missing.
 - Resolve per-tech stems large-first. Raise when no complete bundle exists or

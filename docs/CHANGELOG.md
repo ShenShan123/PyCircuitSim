@@ -133,6 +133,22 @@ runtime `c617d9c`).
     row) the root suite and the TSMC7 gates pass. Root suite 1,311,
     bsim_cmg not-slow 303.
 
+- **TSMC only; unknown inputs raise (user, 2026-12-16).**
+  - No option offers ASAP7: `main.py` data `--tech`/`all`/`--data-exclude-techs`,
+    `generate_nn_data.py`, the NN and LEVEL=72 gate `--tech` lists, and the
+    PyCMG `generate_training_data.py`/`sensitivity_analysis.py` scripts
+    (`selectable_techs()`). ASAP7 left the NN data registry and its label
+    scan; its codes 18–21 stay reserved, so every TSMC code and local
+    vocabulary is unchanged (checked). `PDKs/ASAP7`, PyCMG's `ASAP7` entry
+    and `ALL_TECHS["ASAP7"]` remain as the tracked BSIM-CMG test fixture.
+  - An unknown technology, VT variant or device type, and a bundle of another
+    technology, raise and list what is supported (`validate_nn_device`). The
+    UNKNOWN embedding row is no longer an inference fallback, so the
+    `PYCIRCUITSIM_NN_STRICT_TECH_CODE` switch is gone; `generate_nn_data.py`
+    rejects unknown `--variants` before any work.
+  - The per-technology `tech_code` input remains: it selects the VT variant
+    (3–5 per technology) inside one model.
+
 ### V7.8.0 — encoder–decoder merge and full re-run
 
 2026-12-08. No checkpoint promoted; published scores remain V7.7.6 until the

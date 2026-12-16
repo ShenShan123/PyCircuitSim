@@ -10,7 +10,7 @@ Each test compares PyCircuitSim vs NGSPICE using the same OSDI binary.
 Skips combos where modelcard files are missing.
 
 Usage:
-    python tests/single_devices/verify_bsimcmg_dc_comprehensive.py [--tech ASAP7,TSMC5,...] \\
+    python tests/single_devices/verify_bsimcmg_dc_comprehensive.py [--tech TSMC5,TSMC7,...] \\
                                                      [--sweep vt,l,nfin] \\
                                                      [--device nmos,pmos]
 """

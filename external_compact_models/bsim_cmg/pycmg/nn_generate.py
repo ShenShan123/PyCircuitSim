@@ -1329,7 +1329,7 @@ def generate_dataset(
     """Generate training data for one tech/polarity across all bins.
 
     Args:
-        tech: Technology configuration (vdd, variant names, fallback L/NFIN).
+        tech: Technology configuration (vdd, variant names).
         device_type: ``"nmos"`` or ``"pmos"``.
         variant_names: Subset of variants; ``None`` = all.
         temperatures: Temperatures in Kelvin (D1 default = paper sweep).

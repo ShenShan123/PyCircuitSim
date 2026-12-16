@@ -124,7 +124,7 @@ Use <command> --help for stage-specific options.
         sub.add_argument("--run-dir", type=Path, default=ROOT / "results/v773_nn",
                          help="isolated run directory; relative paths are repo-relative")
         sub.add_argument("--data-dir", type=Path, help="reuse a dataset directory")
-        tech_choices = (*TECHS, "asap7", "all") if stage == "data" else TECHS
+        tech_choices = (*TECHS, "all") if stage == "data" else TECHS
         sub.add_argument("--tech", "--tech-scope", nargs="+", type=str.lower, choices=tech_choices,
                          help="space-separated technologies (required; every NN model is per-technology)")
         sub.add_argument("--dry-run", action="store_true",
@@ -191,13 +191,14 @@ Use <command> --help for stage-specific options.
         if "all" in args.tech:
             if len(args.tech) != 1:
                 parser.error("--tech all cannot be combined with another technology")
-            args.tech = ["asap7", *TECHS]
+            args.tech = list(TECHS)
         data_options = backend_values(args, "data")
         excluded = str(data_options.get("exclude_techs", ""))
         if excluded:
             names = [name.strip() for name in excluded.lower().split(",")]
-            if len(set(names)) != len(names) or any(name not in (*TECHS, "asap7") for name in names):
-                parser.error("--data-exclude-techs contains unknown, empty, or duplicate technologies")
+            if len(set(names)) != len(names) or any(name not in TECHS for name in names):
+                parser.error("--data-exclude-techs contains unknown, empty, or duplicate technologies; "
+                             f"supported: {', '.join(TECHS)}")
             args.tech = [tech for tech in args.tech if tech not in names]
             if not args.tech:
                 parser.error("technology exclusions leave no datasets to generate")

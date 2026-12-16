@@ -27,7 +27,8 @@ single-device example, CSV export, and the separate PyCMG test commands.
 
 Source modelcards are in the repository-root [`PDKs/`](../../PDKs/). ASAP7 is
 tracked and supports reference checks; private TSMC cards remain untracked.
-ASAP7 is outside the LEVEL=75/76 checkpoint scope. Technology names and legal
+ASAP7 is a test fixture only: no command-line option offers it, and the PyCMG
+scripts accept `selectable_techs()` (the TSMC nodes). Technology names and legal
 geometries come from the registries and cards, not a copied inventory here.
 
 ## Evaluator API

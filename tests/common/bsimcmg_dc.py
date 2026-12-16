@@ -8,8 +8,8 @@ comparison metrics, and plotting for the two-level DC verification suite:
 The former Level 1 (``verify_bsimcmg_dc.py``: ASAP7 NMOS+PMOS Id-Vgs at the
 default VT/L/NFIN) was removed in V7.5.9 — its two configs are exactly the
 ``vt_rvt`` members of Level 2's VT sweep, so it re-ran them rather than
-covering anything. ``verify_bsimcmg_dc_comprehensive.py --tech ASAP7 --sweep vt``
-is the quick check it used to be.
+covering anything. ``verify_bsimcmg_dc_comprehensive.py --tech TSMC5 --sweep vt``
+is the quick check now; ASAP7 is no longer a --tech choice (V7.8.1).
 
 Technology profiles (TechProfile, VtPair, ALL_TECHS) and generic helpers
 are imported from test_common.

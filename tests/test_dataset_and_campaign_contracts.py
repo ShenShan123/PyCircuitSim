@@ -585,7 +585,6 @@ def test_campaign_manifest_records_numerics_knobs(
 #: manifest's checkpoint hashes; the others only raise or print.
 _NON_NUMERICS_KNOBS = {
     "PYCIRCUITSIM_NN_CHECKPOINT_OVERRIDE",
-    "PYCIRCUITSIM_NN_STRICT_TECH_CODE",
     "PYCIRCUITSIM_NR_TRACE",
     "PYCIRCUITSIM_REFINE_TRACE",
 }

@@ -341,7 +341,10 @@ ALL_TECHS: Dict[str, TechProfile] = {
     ),
 }
 
-TECH_ORDER: List[str] = ["ASAP7", "TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
+# Selectable gate technologies. ALL_TECHS also keeps the ASAP7 profile, but
+# only as the tracked BSIM-CMG fixture of a few LEVEL=72 checks; no gate
+# offers it as a --tech choice (V7.8.1).
+TECH_ORDER: List[str] = ["TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
 
 TECH_COLORS: Dict[str, str] = {
     "ASAP7": "tab:blue",

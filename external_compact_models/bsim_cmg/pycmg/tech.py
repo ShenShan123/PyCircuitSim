@@ -377,6 +377,15 @@ def list_techs() -> List[str]:
     return sorted(TECH_REGISTRY.keys())
 
 
+def selectable_techs() -> List[str]:
+    """Technologies a user may select on a command line.
+
+    ASAP7 stays registered only as the tracked BSIM-CMG test fixture; since
+    V7.8.1 no command-line option offers it.
+    """
+    return [name for name in list_techs() if name != "ASAP7"]
+
+
 def get_tech_config(name: str) -> TechConfig:
     """Look up a technology by name.
 

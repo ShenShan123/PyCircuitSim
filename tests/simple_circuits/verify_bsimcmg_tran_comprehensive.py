@@ -10,7 +10,7 @@ Each test compares PyCircuitSim vs NGSPICE using the same OSDI binary.
 Skips combos where modelcard files are missing.
 
 Usage:
-    python tests/simple_circuits/verify_bsimcmg_tran_comprehensive.py [--tech ASAP7,TSMC5,...] [--sweep vt,l,nfin]
+    python tests/simple_circuits/verify_bsimcmg_tran_comprehensive.py [--tech TSMC5,TSMC7,...] [--sweep vt,l,nfin]
 """
 from __future__ import annotations
 

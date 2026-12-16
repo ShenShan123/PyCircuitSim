@@ -8,7 +8,7 @@ comparison metrics, and plotting for the two-level verification suite:
 The former Level 1 (``verify_bsimcmg_tran.py``: one ASAP7 inverter at the
 default VT/L/NFIN) was removed in V7.5.9 — its single config is the ``vt_rvt``
 member of Level 2's VT sweep. ``verify_bsimcmg_tran_comprehensive.py --tech
-ASAP7 --sweep vt`` is the quick check it used to be.
+TSMC5 --sweep vt`` is the quick check now; ASAP7 is no longer a --tech choice.
 
 Technology profiles (TechProfile, VtPair, ALL_TECHS) and generic helpers
 are imported from test_common.

@@ -160,11 +160,10 @@ def _resolve_nn_checkpoint(
     V7.2.0 Phase 1c: memoizing wrapper. The cascade result cannot differ
     between two devices with the same (level, polarity, tech, VT,
     explicit path) within one parse, so the filesystem walk runs once per
-    distinct key; logging and the UNKNOWN-code check still run per device
-    so counts and strict-mode raises stay exact.
+    distinct key; logging still runs per device so counts stay exact.
+    Unknown technologies, VT variants and device types raise inside the
+    cascade (``validate_nn_device``); nothing falls back to the UNKNOWN row.
     """
-    from neural_network.config import LOCAL_UNKNOWN_CODE_ID
-
     memo_key = (level, device_key, tech_key, vt_key, explicit_path)
     hit = _RESOLUTION_MEMO.get(memo_key)
     if hit is None:
@@ -184,28 +183,6 @@ def _resolve_nn_checkpoint(
         f"[NN-resolver] L{level} {netlist_name} TECH={tech_key} VT={vt_key} "
         f"-> {chk_name} (scope={scope}, tech_code={tech_code})")
 
-    # audit C6m: the UNKNOWN slot is per-vocab (tsmc5 4, tsmc7 3,
-    # tsmc12/tsmc16 5). An out-of-vocab VT, or a pinned per-tech checkpoint
-    # under a netlist declaring a different TECH, would otherwise route every
-    # device to the untrained UNKNOWN row in silence.
-    _unknown = LOCAL_UNKNOWN_CODE_ID[scope]
-    if tech_code == _unknown:
-        msg = (f"MOSFET {netlist_name}: TECH={tech_key} VT={vt_key} maps to "
-               f"the UNKNOWN tech code ({_unknown}) in the '{scope}' vocab "
-               f"of {chk_name} — the model has no trained embedding row for "
-               f"this (tech, VT) pair, only the p_unknown dropout average. "
-               f"Predictions will be materially less accurate.")
-        if os.environ.get("PYCIRCUITSIM_NN_STRICT_TECH_CODE") == "1":
-            raise ValueError(msg)
-        import warnings
-        warnings.warn(msg)
-        # warnings.warn de-duplicates per call site, so only the first of N
-        # devices would ever surface; the print is what lands in the .lis /
-        # gate log. V7.2.0 Phase 1a: collapsed like the resolution line —
-        # first device prints in full, repeats are summarised at parse end.
-        _resolver_log(
-            ("unknown-code", level, tech_key, vt_key, chk_name, scope),
-            f"[NN-resolver] WARNING {msg}")
     return path, tech_code
 
 
@@ -225,7 +202,10 @@ def _resolve_nn_checkpoint_uncached(
     """
     from neural_network.config import (
         CHECKPOINT_DIR, LOCAL_VARIANT_CODES, local_variant_code,
+        validate_nn_device,
     )
+
+    validate_nn_device(tech_key, vt_key, device_key)
 
     # ── Env-var override (V5 Phase C): force a specific exp prefix ──────
     # Per-(level, polarity) env vars, then per-polarity, then global:
@@ -287,10 +267,6 @@ def _resolve_nn_checkpoint_uncached(
         path = explicit_path
     else:
         tag = {75: "dnf", 76: "tff"}[level]
-        if tech_key not in LOCAL_VARIANT_CODES:
-            raise ValueError(
-                f"No LEVEL={level} NN model exists for TECH={tech_key}; NN "
-                f"bundles cover {sorted(LOCAL_VARIANT_CODES)}")
         candidates = [
             CHECKPOINT_DIR / f"{tech_key}_{tag}_{size}_{device_key}_best.pt"
             for size in ("large", "medium", "small", "xl")

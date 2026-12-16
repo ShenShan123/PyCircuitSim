@@ -8,7 +8,7 @@ Usage examples::
     # Minimal: single tech, single device, small grid
     python scripts/generate_training_data.py \\
         --osdi build/osdi/bsimcmg.osdi \\
-        --tech ASAP7 --devices nmos_rvt \\
+        --tech TSMC5 --devices nmos_svt \\
         --temps 27 --vg-points 5 --vd-points 5
 
     # Full sweep across all techs with process variation
@@ -19,7 +19,7 @@ Usage examples::
 
     # List available devices
     python scripts/generate_training_data.py \\
-        --osdi build/osdi/bsimcmg.osdi --tech ASAP7 --list-devices
+        --osdi build/osdi/bsimcmg.osdi --tech TSMC5 --list-devices
 """
 
 import argparse
@@ -31,7 +31,7 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pycmg.sweep import generate_dataset
-from pycmg.tech import get_tech_config, list_techs
+from pycmg.tech import get_tech_config, selectable_techs
 
 
 def parse_process_var(s: str) -> Tuple[str, List[float]]:
@@ -75,7 +75,7 @@ def handle_list_devices(techs: List[str]) -> None:
     Args:
         techs: List of technology names (or ``["all"]`` for all techs).
     """
-    resolved: List[str] = list_techs() if "all" in techs else techs
+    resolved: List[str] = selectable_techs() if "all" in techs else techs
 
     for tech_name in resolved:
         try:
@@ -98,9 +98,9 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "examples:\n"
-            "  # Quick test with ASAP7 NMOS (single default geometry)\n"
-            "  %(prog)s --osdi build/osdi/bsimcmg.osdi --tech ASAP7 "
-            "--devices nmos_rvt --no-sweep-geometry --temps 27\n"
+            "  # Quick test with TSMC5 NMOS (single default geometry)\n"
+            "  %(prog)s --osdi build/osdi/bsimcmg.osdi --tech TSMC5 "
+            "--devices nmos_svt --no-sweep-geometry --temps 27\n"
             "\n"
             "  # List available devices\n"
             "  %(prog)s --osdi build/osdi/bsimcmg.osdi --list-devices\n"
@@ -127,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TECH",
         help=(
             'Technology names to sweep (default: "all"). '
-            f"Available: {', '.join(list_techs())}"
+            f"Available: {', '.join(selectable_techs())}"
         ),
     )
     parser.add_argument(
@@ -255,6 +255,11 @@ def main() -> None:
     """Entry point for the CLI."""
     parser = build_parser()
     args = parser.parse_args()
+    args.tech = selectable_techs() if "all" in args.tech else args.tech
+    unknown = [name for name in args.tech if name not in selectable_techs()]
+    if unknown:
+        parser.error(f"unknown technology {', '.join(unknown)}; supported: "
+                     f"{', '.join(selectable_techs())}")
 
     # Handle --list-devices early exit
     if args.list_devices:
@@ -288,10 +293,7 @@ def main() -> None:
     # Map --devices flat list to per-tech dict
     devices: Optional[Dict[str, List[str]]] = None
     if args.devices:
-        resolved_techs: List[str] = (
-            list_techs() if "all" in args.tech else args.tech
-        )
-        devices = {t: args.devices for t in resolved_techs}
+        devices = {t: args.devices for t in args.tech}
 
     # Run the sweep
     paths = generate_dataset(
