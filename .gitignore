@@ -45,14 +45,18 @@ external_compact_models/*.py
 external_compact_models/neural_network/checkpoints/
 
 # Model bundles and tensor artifacts anywhere in the tree. Scored campaigns
-# keep theirs under results/ or an explicit BSIMAR_CHECKPOINT_DIR; none of
-# them belongs in the Git patch.
+# keep theirs under results/ or an explicit BSIMAR_CHECKPOINT_DIR. Only the
+# released bundles in released_checkpoints/ are tracked (user, 2026-12-16).
 checkpoints/
 *.pt
 *.pt.complete
 *.ckpt
 *.npz
 *.npy
+!released_checkpoints/**/*_best.pt
+!released_checkpoints/**/*_best.pt.complete
+!released_checkpoints/**/*_norm.npz
+!released_checkpoints/**/*_config.npz
 
 # Experiment temp files
 exp_pids.txt

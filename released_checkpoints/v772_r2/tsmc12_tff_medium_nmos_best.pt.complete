@@ -1,0 +1,32 @@
+{
+  "ar_target_dim": 6,
+  "checkpoint": "tsmc12_tff_medium_nmos_best.pt",
+  "checkpoint_sha256": "c2f44ef9449dc2fd738ccfe810f63a230c76110eb0622008689f6998a0799d60",
+  "configuration": "tsmc12_tff_medium_nmos_config.npz",
+  "configuration_sha256": "0f6f47a6aae5b139fed7e86d659dcd9b76e9c6072eb626b78bf5ab9cab13bfd1",
+  "dataset": "tsmc12_dnf_nmos.npz",
+  "dataset_completion_marker": "tsmc12_dnf_nmos.npz.complete",
+  "dataset_completion_marker_sha256": "da950dc005a1a8a7e2b84b9a3156d62a8fdb1afb06d906d2bcb798f0597611af",
+  "dataset_sha256": "8a74af711bc61dd8e7a3d9ddfb21d2d75008f139e9d3f2bee8aab7dfe7360e8f",
+  "dataset_source_commit": "6be83348c1f5db6720d7504ed6dcea874a3a7418",
+  "family": "bsimar-full",
+  "normalization": "tsmc12_tff_medium_nmos_norm.npz",
+  "normalization_sha256": "420acba553f44d9587f6936eb0ac2892eca064f5d8d18f2a6a339ab57ca94e9a",
+  "output_columns": [
+    "i_d",
+    "i_g",
+    "i_b",
+    "qd",
+    "qg",
+    "qb"
+  ],
+  "target_columns": [
+    "qg",
+    "qb",
+    "qd",
+    "i_d",
+    "i_g",
+    "i_b"
+  ],
+  "training_mode": "teacher-forced"
+}

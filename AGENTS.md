@@ -15,6 +15,8 @@ Keep each fact in one authoritative place:
   `docs/CHANGELOG.md`.
 - Put gate definitions and scoreboard summaries in `docs/accuracy/`.
 - Put all simulation artifacts in `results/`.
+- Put released NN bundles, the only checkpoints tracked in Git, in
+  `released_checkpoints/`, with one checkpoint root per directory.
 - Put every test-circuit topology in one parameterized template under
   `circuit_templates/`.
 

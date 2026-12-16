@@ -807,7 +807,8 @@ python scripts/v730_docs_build.py --campaign v772_full_clean --check
 ```
 
 Its regenerated data in `results/v771_r2_data/` and bundles in
-`results/v771_r2_checkpoints/` remain the shipped V7.7.2 artifacts.
+`results/v771_r2_checkpoints/` remain the shipped V7.7.2 artifacts. A tracked
+copy of the bundles is in `released_checkpoints/v772_r2/`.
 
 ### V7.7.2 saved-model evaluation
 
@@ -900,7 +901,8 @@ CUDA; scored inference stays CPU-only. The
 [inference-speed plan](docs/plans/2026-12-05-nn-inference-speed.md) records
 measured speedups and the pending re-gate.
 
-Datasets and checkpoints are ignored by Git. Keep comparison jobs in isolated
+Datasets and checkpoints are ignored by Git, except the released bundles in
+[`released_checkpoints/`](released_checkpoints/README.md). Keep comparison jobs in isolated
 `BSIMAR_DATA_DIR` and `BSIMAR_CHECKPOINT_DIR` roots. Preserve only artifacts
 behind a current score or active comparison, and put materialized simulations
 under `results/`.

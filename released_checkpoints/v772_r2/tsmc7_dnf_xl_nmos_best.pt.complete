@@ -1,0 +1,20 @@
+{
+  "checkpoint": "tsmc7_dnf_xl_nmos_best.pt",
+  "checkpoint_sha256": "1ee4ea255521af82cfd5d513f667de95fdd1ab84acf095df3d9737b6e7550790",
+  "dataset": "tsmc7_dnf_nmos.npz",
+  "dataset_completion_marker": "tsmc7_dnf_nmos.npz.complete",
+  "dataset_completion_marker_sha256": "85dc4b79cf3dff03a3572649b991d743fffbc5f733ff6cc833d0ac660abb98ce",
+  "dataset_sha256": "da76811d28f712fcad11a6802e98d570b159599c8c0f3958ebc57ae647fc35ef",
+  "dataset_source_commit": "6be83348c1f5db6720d7504ed6dcea874a3a7418",
+  "family": "directnet-full",
+  "normalization": "tsmc7_dnf_xl_nmos_norm.npz",
+  "normalization_sha256": "22d6e40d07f3187c4ce848be2aa3423a0d3102def24f598b4ad1f7746131f582",
+  "output_columns": [
+    "i_d",
+    "i_g",
+    "i_b",
+    "qd",
+    "qg",
+    "qb"
+  ]
+}

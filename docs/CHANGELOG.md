@@ -45,6 +45,12 @@ owns the status and evidence.
   for 10/10 DirectNet and 8/10 decoder-only. The V7.7.2 bundles are
   scored as a distinct evaluation arm at `c617d9c`; only the
   encoder–decoder is trained.
+- **Bundles tracked in Git (user, 2026-12-16).**
+  [`released_checkpoints/`](../released_checkpoints/README.md) holds the 80
+  V7.7.2 `r2` bundles and the encoder–decoder bundles completed so far
+  (29 of 36). Every file matches its completion marker's SHA-256, and each
+  directory has `SHA256SUMS`. Every other dataset and checkpoint stays
+  ignored.
 - **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
   fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
 - **Purge run (2026-12-09).** This closes the V7.7.9 "Purge, pending" item.
