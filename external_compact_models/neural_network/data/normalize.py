@@ -14,8 +14,8 @@ Both expose the same API:
     n.normalize_outputs(outputs)            # raw -> normalised
     n.denormalize_outputs(y_norm)           # normalised -> raw
 
-Persistence is handled by ``NormStats`` which carries an explicit ``mode``
-field; ``normalizer_from_stats`` wraps loaded statistics in the matching normalizer.
+Persistence is handled by ``NormStats``, which carries an explicit ``mode``
+field that ``normalizer_for`` maps to the matching normalizer.
 """
 
 from __future__ import annotations
@@ -273,9 +273,3 @@ def normalizer_for(mode: str) -> _NormalizerBase:
         return AsinhNormalizer()
     raise ValueError(f"Unknown normalizer mode: {mode!r}")
 
-
-def normalizer_from_stats(stats: NormStats) -> _NormalizerBase:
-    """Wrap loaded stats in the matching normalizer instance."""
-    n = normalizer_for(stats.mode)
-    n.stats = stats
-    return n

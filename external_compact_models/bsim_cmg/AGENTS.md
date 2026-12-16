@@ -122,7 +122,7 @@ external_compact_models/bsim_cmg/
   - `CORE_VT_VARIANTS` dict (Tier 2): 18 additional Vt flavors (lvt, slvt, sram, ulvt, elvt, hvt, lnvt)
   - `ALL_TECHNOLOGIES` dict: Union of Tier 1 + Tier 2 (24 total entries)
   - `get_tech_modelcard()`: Retrieves modelcard path, model name, and instance params from ALL_TECHNOLOGIES
-  - `TECH_NAMES` / `CORE_VT_NAMES` / `ALL_TECH_NAMES`: Lists for test parametrization
+  - `TECH_NAMES` / `CORE_VT_NAMES`: Lists for test parametrization
   - `requires_osdi`: Shared skip marker for tests requiring the OSDI binary
   - `standard_bias_points(vdd, device_type)`: Canonical bias points (off/linear/saturation) for DC tests
   - `REGION_NAMES`: `["off", "linear", "saturation"]`

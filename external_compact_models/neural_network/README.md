@@ -50,7 +50,7 @@ six-surface schema; `data/normalize.py` owns transforms and persisted
 normalization statistics. Runtime model classes own conversion of their full
 terminal Jacobians to physical units; the old scalar
 `denormalize_derivative()` API was removed. Use `NormStats.load()` to load
-statistics and `normalizer_from_stats()` to select the matching transform.
+statistics and `normalizer_for(stats.mode)` to select the matching transform.
 
 Root workflow runs store datasets, checkpoints, logs, and evidence under their
 isolated `results/<run>/` directory. See the root

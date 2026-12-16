@@ -244,7 +244,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--size", choices=SIZES, required=True)
     parser.add_argument("--checkpoint-dir", type=Path,
                         default=Path(os.environ.get("BSIMAR_CHECKPOINT_DIR",
-                                                    ROOT / "results" / "v771_r2_checkpoints")))
+                                                    ROOT / "released_checkpoints" / "v772_r2")))
     parser.add_argument("--tech", default=",".join(TECHS))
     parser.add_argument("--device", default=",".join(DEVICES))
     parser.add_argument("--output", type=Path, required=True)

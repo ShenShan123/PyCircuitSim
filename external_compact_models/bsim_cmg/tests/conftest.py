@@ -8,7 +8,7 @@ The registry provides deterministic modelcard selection:
 Tiered registry:
 - TECHNOLOGIES / TECH_NAMES: Original 5 entries + TSMC6 (backward-compatible)
 - CORE_VT_VARIANTS / CORE_VT_NAMES: Additional core-voltage Vt flavors
-- ALL_TECHNOLOGIES / ALL_TECH_NAMES: Union of all
+- ALL_TECHNOLOGIES: Union of all
 
 This module imports from ``pycmg.tech.TECH_REGISTRY`` as the source of truth
 for technology metadata (vdd, tfin). TSMC modelcards are generated on-the-fly
@@ -202,7 +202,6 @@ CORE_VT_NAMES = list(CORE_VT_VARIANTS.keys())
 # Union: all technologies (Tier 1 + Tier 2)
 # ---------------------------------------------------------------------------
 ALL_TECHNOLOGIES: Dict[str, Dict[str, Any]] = {**TECHNOLOGIES, **CORE_VT_VARIANTS}
-ALL_TECH_NAMES = list(ALL_TECHNOLOGIES.keys())
 
 
 def get_tech_modelcard(tech_name: str, device_type: str = "nmos") -> Tuple[Path, str, Dict[str, float]]:

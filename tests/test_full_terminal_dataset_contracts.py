@@ -599,18 +599,6 @@ def test_full_terminal_transformer_writes_verified_bundle(
     np.testing.assert_allclose(current_jacobian.sum(axis=0), 0.0, atol=1e-12)
 
 
-def test_origin_overlay_covers_both_signed_gaps_without_zero_duplicates() -> None:
-    nmos = nn_generate.drain_origin_points(0.8, False)
-    pmos = nn_generate.drain_origin_points(0.8, True)
-    assert nmos.shape == (1326, 4)
-    assert np.array_equal(pmos, -nmos)
-    assert np.all(nmos[:, 2] == 0.0)
-    assert not np.any(nmos[:, 0] == 0.0)
-    assert np.min(np.abs(nmos[:, 0])) == pytest.approx(1e-5)
-    assert np.max(np.abs(nmos[:, 0])) == pytest.approx(5e-3)
-    assert len(np.unique(nmos, axis=0)) == len(nmos)
-
-
 def test_persisted_split_keeps_holdouts_when_origin_rows_are_appended() -> None:
     from neural_network.data.sampling import grouped_split_indices, persisted_split_indices
 
@@ -719,19 +707,3 @@ def test_physical_metrics_use_raw_references_when_supplied() -> None:
     assert metrics['i_d']['MRE(%)'] == pytest.approx(50.0, rel=1e-6)
 
 
-def test_physical_selector_protects_worst_temperature_and_zero_predictions() -> None:
-    from scripts.screen_matched_candidate import physical_score
-
-    temperature = np.repeat([248.15, 300.15, 398.15], 4)
-    x = np.tile([0.5, 0., 0., 0.], (12, 1))
-    truth = np.tile([1e-9, 1e-10, 1e-11, 1e-15, 2e-15, 3e-15], (12, 1))
-    predicted = truth.copy()
-    predicted[temperature == 398.15, 0] *= 100.0
-    tails, rank = physical_score(predicted, truth, x, temperature, 1.)
-    assert tails.shape == (3, 2, 8)
-    assert rank == pytest.approx((2.0, 2.0))
-    predicted[0, 0] = 0.0
-    _, rank = physical_score(predicted, truth, x, temperature, 1.)
-    assert not np.isfinite(rank).all()
-    with pytest.raises(ValueError, match='lacks resolved off-current'):
-        physical_score(predicted, truth, x * 0., temperature, 1.)

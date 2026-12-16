@@ -386,7 +386,7 @@ RUN=results/eval_v772_bundles
 python scripts/v710_regate_jobs.py $RUN/job_lists --tech TSMC5 --tag dnf tff \
   --size small --omp 1 --pools clean simple_v2 canary
 for pool in clean simple_v2 canary; do
-  BSIMAR_CHECKPOINT_DIR="$PWD/results/v771_r2_checkpoints" \
+  BSIMAR_CHECKPOINT_DIR="$PWD/released_checkpoints/v772_r2" \
   V710_DATASET_SOURCE_COMMIT=6be83348c1f5db6720d7504ed6dcea874a3a7418 \
   V710_EVALUATION_RUNTIME_COMMIT="$(git rev-parse HEAD)" \
   V710_OUT="$PWD/$RUN/$pool" V710_SCRATCH="$PWD/$RUN/$pool/artifacts" \
@@ -546,7 +546,7 @@ training-ready.
 | Class weighting and training-only overlays | `--class-weights`, `--training-overlay-classes` |
 | Autoregressive strategy | `--full-terminal-ar-targets 3\|6`, `--autoregressive-training` |
 | Subthreshold auxiliary loss | `--subthresh`, `--lam-subthresh`, `--subthresh-s2`, `--subthresh-upper`, `--subthresh-floor`, `--subthresh-off-floor`, `--subthresh-ceiling-k`, `--subthresh-ceiling-w` |
-| Experimental W_bounded loss (BSIM-AR) | `--lam-worst-group` with `--worst-group-bound-labels`, `--worst-group-floors`, `--worst-group-min-count`, `--worst-group-weight-cap`; calibrate with `scripts/calibrate_worst_group_coefficient.py --family transformer --bound-labels` |
+| Experimental W_bounded loss (BSIM-AR) | `--lam-worst-group` with `--worst-group-bound-labels`, `--worst-group-floors`, `--worst-group-min-count`, `--worst-group-weight-cap` |
 | Output naming and replacement | `--exp-name`, `--overwrite` |
 
 The base loss is class-weighted BNI-MAE. BSIM-AR also supports the
@@ -614,45 +614,8 @@ recorded in the [amplifier plan](docs/plans/2026-12-04-amplifier-ac-accuracy.md)
 
 ### Accuracy screens and diagnostics
 
-These CPU tools rank or reject a candidate before a circuit campaign. None of
-them is qualification evidence.
-
-For the V7.7.7 origin-coverage experiment, prepare isolated control and overlay
-datasets from a preserved canonical parent after committing the source:
-
-```bash
-python scripts/v777_prepare_origin_data.py \
-  --parent results/v771_r2_data/tsmc12_dnf_nmos.npz \
-  --output-root results/next_nn/data \
-  --tech tsmc12 --device nmos --workers 8
-```
-
-The command preserves the parent and writes `control/` and `origin/` bundles
-with frozen row identities, geometry-group partitions and original row order.
-The loader uses these persisted partitions and rejects random re-splitting or
-overlay-group promotion. Outputs must be new paths.
-
-Derivative labels come from a frozen origin dataset. Prepare them after
-committing source and calibrating the absolute conductance floor against
-NGSPICE:
-
-```bash
-python scripts/prepare_current_jacobian_data.py \
-  --parent results/next_nn/data/origin/tsmc5_dnf_nmos.npz \
-  --output results/next_nn/labels/tsmc5_nmos.npz \
-  --tech tsmc5 --device nmos --per-stratum 8 --workers 8 \
-  --conductance-floor "${J_G_FLOOR:?Set the independently calibrated A/V floor}"
-```
-
-Preparation checks every matrix entry against NGSPICE AC. It also compares
-two DC step sizes where the current difference reaches 200 reference quanta.
-Unresolved DC entries are recorded explicitly and keep their AC check.
-Singular condensation, changed parent data, changed partitions and
-unvalidated labels all fail closed. `--diagnostic --diagnostic-groups 1`
-permits a small dirty-source check but never writes a training-ready marker.
-A parent whose card table names files that were later regenerated needs
-`--modelcard-binding parent-currents`; every label's re-evaluated currents
-must then reproduce its parent row.
+These CPU tools rank a candidate before a circuit campaign. Neither is
+qualification evidence.
 
 Two diagnostics rank amplifier AC candidates. The band screen scores NN
 gm/gds against labels on saturated points at the bench geometry. The replay
@@ -661,49 +624,12 @@ cells at the NGSPICE operating point and predicts the NN operating-point move:
 
 ```bash
 python scripts/screen_amplifier_band.py --level 75 --size medium \
-  --checkpoint-dir results/v771_r2_checkpoints --tech TSMC5,TSMC12 \
+  --checkpoint-dir released_checkpoints/v772_r2 --tech TSMC5,TSMC12 \
   --output results/next_nn/band/dnf_medium.json
 python scripts/replay_amplifier_ac.py --level 75 --size medium \
-  --checkpoint-dir results/v771_r2_checkpoints --tech TSMC12 \
+  --checkpoint-dir released_checkpoints/v772_r2 --tech TSMC12 \
   --output results/next_nn/replay/dnf_medium_TSMC12.json
 ```
-
-Reject a completed candidate against its matched control:
-
-```bash
-python scripts/screen_matched_candidate.py \
-  --control results/next_nn/control/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
-  --candidate results/next_nn/candidate/checkpoints/tsmc5_dnf_medium_nmos_best.pt \
-  --data results/next_nn/data/control/tsmc5_dnf_nmos.npz \
-  --current-jacobian results/next_nn/labels/tsmc5_nmos.npz \
-  --jacobian-data results/next_nn/data/origin/tsmc5_dnf_nmos.npz \
-  --tech tsmc5 --device nmos --allow-differ id_asinh_scale \
-  --output results/next_nn/screen/tsmc5_nmos.json
-```
-
-This one-thread screen requires one clean recipe on the frozen C data.
-`--allow-differ` names the training fields that may differ: the mechanism, or
-`seed` to measure retraining noise. It checks per-temperature value tails,
-resolved signs, off-current, held-out full-Jacobian p95, and new negative
-gds. It returns 0 for a pass, 1 for a scientific rejection and 2 for missing
-or invalid evidence. A pass still requires the origin screen and the complete
-circuit pilot.
-
-Retain the separate 648-point origin guard, including interpolated geometry:
-
-```bash
-python scripts/screen_origin_candidate.py prepare \
-  --output results/next_nn/origin_reference.json --workers 8
-python scripts/screen_origin_candidate.py compare \
-  --reference results/next_nn/origin_reference.json \
-  --control-dir results/next_nn/control/checkpoints \
-  --candidate-dir results/next_nn/candidate/checkpoints \
-  --output results/next_nn/origin_comparison.json
-```
-
-Both directories must contain all four complete TSMC5/12 medium DirectNet
-bundles. Reference reuse requires unchanged inventory, source, modelcards and
-OSDI/NGSPICE hashes.
 
 ### Individual gate scripts
 
@@ -796,34 +722,22 @@ clean LEVEL=75/76 reports only.
 
 The V7.7.2 regeneration and retraining campaign is closed and recorded in
 [its plan](docs/plans/2026-09-05-v772-full-retraining.md). Its supervisor ran
-from the clean V7.7.2 worktree:
+from the clean V7.7.2 worktree; its supervisor script was removed on
+2026-12-16. Rebuild its documentation with:
 
 ```bash
-python -u scripts/v772_consolidate.py \
-  --training-root /data2/home/shenshan/PyCircuitSim-v771 \
-  --training-source 6be83348c1f5db6720d7504ed6dcea874a3a7418 --gate-parallel 16
 python scripts/v730_docs_build.py --campaign v772_full_clean
 python scripts/v730_docs_build.py --campaign v772_full_clean --check
 ```
 
-Its regenerated data in `results/v771_r2_data/` and bundles in
-`results/v771_r2_checkpoints/` remain the shipped V7.7.2 artifacts. A tracked
-copy of the bundles is in `released_checkpoints/v772_r2/`.
+Its regenerated data in `results/v771_r2_data/` remains the shipped V7.7.2
+data, and its bundles are tracked in `released_checkpoints/v772_r2/`.
 
 ### V7.7.2 saved-model evaluation
 
 The [2026-09-12 evaluation schedule](docs/plans/2026-09-12-v772-model-evaluation.md)
-is closed. These commands remain the way to run a saved-model arm from its
-isolated evaluation worktree:
-
-```bash
-python scripts/v772_evaluate.py --plan
-python scripts/v772_evaluate.py --parallel 16
-python scripts/v772_evaluate_review.py
-cat results/v772_eval_20260912/PROGRESS.md
-```
-
-The supervisor resumes checksum-verified completed jobs. The low-level
+is closed, and its supervisor scripts were removed on 2026-12-16. Run a
+saved-model arm through `scripts/v710_regate.sh` as shown above. The low-level
 manifest option `--evaluation-runtime-commit FULL_HEAD_SHA` (or the dispatcher
 environment `V710_EVALUATION_RUNTIME_COMMIT`) creates an explicitly distinct
 runtime arm, and only together with `--dataset-source-commit`. It does not

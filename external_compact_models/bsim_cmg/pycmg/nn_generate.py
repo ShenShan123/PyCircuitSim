@@ -840,21 +840,6 @@ def _sample_vbs_lhs_voltages(
     return samples, classes
 
 
-def drain_origin_points(vdd: float, is_pmos: bool) -> np.ndarray:
-    """Signed 10 uV–5 mV drain biases without duplicating the Vds=0 line.
-
-    Gate and bulk grids stay inside the existing support box. The overlay
-    inherits the parent geometry group's partition; it is not circuit data.
-    """
-    sign = -1.0 if is_pmos else 1.0
-    drain = np.geomspace(1e-5, 5e-3, 13)
-    rows = [(sign * vd, sign * vg, 0.0, sign * vb)
-            for vd in np.concatenate((-drain[::-1], drain))
-            for vg in np.linspace(-0.25 * vdd, 1.5 * vdd, 17)
-            for vb in (-0.25 * vdd, 0.0, 0.25 * vdd)]
-    return np.asarray(rows, dtype=np.float64)
-
-
 # ── Per-bin worker (D4 — picklable for multiprocessing) ──────────────────────
 
 def generate_one_bin(spec: BinSpec) -> Optional[Dict[str, np.ndarray]]:

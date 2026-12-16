@@ -514,9 +514,6 @@ class OsdiInstance:
         self._desc.load_jacobian_resist(self._buf.ptr, model.data())
         self._desc.load_jacobian_react(self._buf.ptr, model.data(), 1.0)
 
-    def load_spice_rhs_dc(self, model: OsdiModel, sim: OsdiSimulation) -> None:
-        self._desc.load_spice_rhs_dc(self._buf.ptr, model.data(), sim.residual_resist, sim.solve)
-
     def load_spice_rhs_tran(self, model: OsdiModel, sim: OsdiSimulation, alpha: float) -> None:
         self._desc.load_spice_rhs_tran(self._buf.ptr, model.data(), sim.rhs_tran, sim.prev_solve, alpha)
 

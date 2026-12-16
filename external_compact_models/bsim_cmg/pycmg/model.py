@@ -150,11 +150,6 @@ def get_shared_model(osdi_path: str, modelcard_path: str, model_name: str,
     return model
 
 
-def clear_model_cache() -> None:
-    """Drop every memoised Model (frees the parsed modelcards)."""
-    _MODEL_CACHE.clear()
-
-
 class Instance:
     """
     BSIM-CMG device instance for DC and transient evaluation.
