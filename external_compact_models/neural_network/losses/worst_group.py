@@ -44,9 +44,8 @@ class WorstGroupLoss(nn.Module):
         columns = list(norm_stats.output_columns or FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
         if len(columns) != 6 or set(columns) != set(FULL_TERMINAL_OUTPUT_COLUMN_ORDER):
             raise ValueError("worst-group loss requires all six physical surfaces")
-        if norm_stats.mode not in {"zscore", "asinh"}:
-            raise ValueError("worst-group loss requires zscore or asinh normalization")
-        self.mode = norm_stats.mode
+        if norm_stats.mode != "asinh":
+            raise ValueError("worst-group loss requires asinh normalization")
         self.weight_cap = float(weight_cap)
         self.register_buffer("canonical_indices", torch.tensor(
             [columns.index(name) for name in FULL_TERMINAL_OUTPUT_COLUMN_ORDER],
@@ -60,12 +59,11 @@ class WorstGroupLoss(nn.Module):
             if name == "output_std" and np.any(array <= 0):
                 raise ValueError("worst-group output standard deviations must be positive")
             self.register_buffer(name, torch.tensor(array, dtype=torch.float64))
-        if self.mode == "asinh":
-            scale = np.asarray(norm_stats.asinh_scale, dtype=np.float64)
-            if scale.shape != (6,) or not np.isfinite(scale).all() or np.any(scale <= 0):
-                raise ValueError("worst-group asinh scales must be finite and positive")
-            self.register_buffer("asinh_scale", torch.tensor(scale, dtype=torch.float64))
-            scale_inner = scale
+        scale_inner = np.asarray(norm_stats.asinh_scale, dtype=np.float64)
+        if (scale_inner.shape != (6,) or not np.isfinite(scale_inner).all()
+                or np.any(scale_inner <= 0)):
+            raise ValueError("worst-group asinh scales must be finite and positive")
+        self.register_buffer("asinh_scale", torch.tensor(scale_inner, dtype=torch.float64))
         scale = np.asarray(spec.scales, dtype=np.float64)
         counts = np.asarray(spec.counts)
         if (scale.shape != (len(spec.keys),) or len(scale) == 0
@@ -81,8 +79,7 @@ class WorstGroupLoss(nn.Module):
                 raise ValueError("worst-group label bounds must be finite (2, 6) [min, max] rows")
             # Canonical label bounds -> this model's column order and inner space.
             bounds = bounds[:, [FULL_TERMINAL_OUTPUT_COLUMN_ORDER.index(name) for name in columns]]
-            if self.mode == "asinh":
-                bounds = np.arcsinh(bounds / scale_inner)
+            bounds = np.arcsinh(bounds / scale_inner)
             self.register_buffer("inner_bounds", torch.tensor(bounds, dtype=torch.float64))
 
     def forward(
@@ -113,7 +110,7 @@ class WorstGroupLoss(nn.Module):
         inner = pred_norm.double() * self.output_std + self.output_mean
         if self.bounded:
             inner = torch.clamp(inner, self.inner_bounds[0], self.inner_bounds[1])
-        physical = self.asinh_scale * torch.sinh(inner) if self.mode == "asinh" else inner
+        physical = self.asinh_scale * torch.sinh(inner)
         if not torch.isfinite(physical).all():
             raise ValueError("worst-group physical prediction overflow")
         physical = physical[:, self.canonical_indices]

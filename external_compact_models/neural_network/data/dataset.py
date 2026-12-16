@@ -1,7 +1,6 @@
 """Dataset wrapper and loader for BSIMAR / DirectNet training.
 
-One loader for both architectures. The caller picks ``norm_mode``:
-``"zscore"`` for DirectNet, ``"asinh"`` for the Transformer.
+One loader for both architectures; outputs always use the asinh normalizer.
 """
 
 import hashlib
@@ -252,7 +251,6 @@ def _promote_training_overlay_strata(
 def load_and_split_bsimar(
     data_path: str,
     device_type: str,
-    norm_mode: str = "asinh",
     train_ratio: float = 0.8,
     val_ratio: float = 0.1,
     seed: int = 42,
@@ -431,15 +429,14 @@ def load_and_split_bsimar(
     else:
         raise ValueError("split_mode must be 'combo' or 'random'")
 
-    normalizer = normalizer_for(norm_mode)
+    normalizer = normalizer_for("asinh")
     normalizer.fit(
         inputs[train_idx], geometry[train_idx], outputs[train_idx],
         output_columns=declared_columns,
     )
     if id_asinh_scale is not None:
-        if (norm_mode != "asinh" or not np.isfinite(id_asinh_scale)
-                or id_asinh_scale <= 0.0):
-            raise ValueError("id_asinh_scale requires asinh mode and a finite positive scale")
+        if not np.isfinite(id_asinh_scale) or id_asinh_scale <= 0.0:
+            raise ValueError("id_asinh_scale must be a finite positive scale")
         # Only the training partition may define the transformed mean/std.
         # Persist the constant in the existing runtime normalization contract.
         column = declared_columns.index("i_d")

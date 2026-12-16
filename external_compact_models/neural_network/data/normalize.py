@@ -3,11 +3,9 @@
 Shared training transforms and persisted statistics. The runtime models own
 conversion of their full-terminal Jacobians into physical units.
 
-- ``ZScoreNormalizer``  — inputs and outputs use z-score. DirectNet baseline.
-- ``AsinhNormalizer``   — inputs z-score; outputs ``arcsinh(y/s_k) + zscore``
-  with a per-target geometric-mean scale ``s_k``. BSIMAR Transformer.
-
-Both expose the same API:
+``AsinhNormalizer`` z-scores the inputs and maps outputs through
+``arcsinh(y/s_k)`` followed by a z-score, with a per-target geometric-mean
+scale ``s_k``. DirectNet and both BSIM-AR transformers use it. API:
 
     n.fit(inputs, geometry, outputs)        # train fit
     n.normalize_inputs(inputs, geometry)    # raw -> normalised
@@ -66,12 +64,12 @@ def _build_combined_input(
 class NormStats:
     """Persisted normalisation statistics.
 
-    ``mode``            — "zscore" | "asinh"
+    ``mode``            — "asinh" (the only supported mode)
     ``input_mean/std``  — z-score over the 7-col continuous input.
     ``input_min/max``   — training-domain bounds; the runtime rejects inputs
                           outside this support box.
-    ``output_mean/std`` — in raw space (zscore) or asinh-space (asinh).
-    ``asinh_scale``     — per-target s_k (asinh mode only).
+    ``output_mean/std`` — in asinh space.
+    ``asinh_scale``     — per-target s_k.
     ``output_columns``  — names of the output columns this normalizer
                           was fit on, in model-output order. Defaults to
                           the six-surface ``OUTPUT_COLUMN_ORDER``.
@@ -200,27 +198,7 @@ class _NormalizerBase:
         return self.stats
 
 
-# ── ZScore normalizer (DirectNet) ──────────────────────────────────────────
-
-class ZScoreNormalizer(_NormalizerBase):
-    mode = "zscore"
-
-    def _fit_outputs(self, outputs, output_columns=None):
-        out_mean = outputs.mean(axis=0)
-        out_std = outputs.std(axis=0)
-        # Charges and caps have legitimate std as low as 1e-20; only pure
-        # constants get clipped, otherwise denormalisation explodes.
-        out_std[out_std < 1e-30] = 1.0
-        return out_mean, out_std, None
-
-    def _to_inner(self, outputs):
-        return outputs.astype(np.float64)
-
-    def _from_inner(self, inner):
-        return inner
-
-
-# ── Asinh + z-score normalizer (Transformer) ───────────────────────────────
+# ── Asinh + z-score normalizer ──────────── ───────────────────────────────
 
 class AsinhNormalizer(_NormalizerBase):
     mode = "asinh"
@@ -267,8 +245,6 @@ class AsinhNormalizer(_NormalizerBase):
 
 def normalizer_for(mode: str) -> _NormalizerBase:
     """Return a fresh, unfitted normalizer of the given mode."""
-    if mode == "zscore":
-        return ZScoreNormalizer()
     if mode == "asinh":
         return AsinhNormalizer()
     raise ValueError(f"Unknown normalizer mode: {mode!r}")

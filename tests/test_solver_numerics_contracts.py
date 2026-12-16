@@ -45,10 +45,10 @@ from tests.common.base import MODELCARDS_DIR, OSDI_PATH
 Law = Callable[[float], Tuple[float, float]]
 
 _UNBOUNDED_STATS = NormStats(
-    mode="zscore",
+    mode="asinh",
     input_mean=np.zeros(7), input_std=np.ones(7),
     input_min=np.full(7, -1e9), input_max=np.full(7, 1e9),
-    output_mean=np.zeros(6), output_std=np.ones(6),
+    output_mean=np.zeros(6), output_std=np.ones(6), asinh_scale=np.ones(6),
     output_columns=list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
 )
 
@@ -83,11 +83,12 @@ class ClosedFormDevice(NMOS_DNF):
             # A certified box on Vds, Vgs and Vbs, as a trained bundle has.
             low, high = support
             self._norm_stats = NormStats(
-                mode="zscore",
+                mode="asinh",
                 input_mean=np.zeros(7), input_std=np.ones(7),
                 input_min=np.asarray([low, low, 0.0, low, -1e9, -1e9, -1e9]),
                 input_max=np.asarray([high, high, 0.0, high, 1e9, 1e9, 1e9]),
                 output_mean=np.zeros(6), output_std=np.ones(6),
+                asinh_scale=np.ones(6),
                 output_columns=list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
             )
 

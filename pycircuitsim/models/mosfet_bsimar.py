@@ -103,7 +103,7 @@ def _load_artifacts(checkpoint: Path) -> _ArtifactBundle:
         raise ValueError(
             "Full-terminal BSIM-AR norm output columns must be "
             f"{list(_OUTPUT_COLUMNS)}")
-    if norm_stats.mode not in ("zscore", "asinh"):
+    if norm_stats.mode != "asinh":
         raise ValueError(
             f"Unsupported normalization mode {norm_stats.mode!r}")
 

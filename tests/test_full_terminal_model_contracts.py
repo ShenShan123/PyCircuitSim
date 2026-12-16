@@ -102,7 +102,6 @@ def _write_checkpoint(
             tech_embed_dropout=0.0,
             unknown_code_id=1,
         )
-        norm_mode = "zscore"
     else:
         model = TransformerEncoderModel(
             input_dim=7,
@@ -117,24 +116,24 @@ def _write_checkpoint(
             unknown_code_id=1,
             ar_target_dim=len(TFF_COLUMNS),
         )
-        norm_mode = "asinh"
 
     checkpoint = root / f"{stem}_best.pt"
     torch.save(model.state_dict(), checkpoint)
     norm_path = root / f"{stem}_norm.npz"
-    norm_kwargs: dict[str, Any] = {}
-    if family is BSIMAR:
-        norm_kwargs["asinh_scale"] = np.ones(len(FULL_COLUMNS))
+    # The bound surfaces below are encoded so the runtime's s*sinh(u) recovers
+    # each value. DirectNet uses a large scale with std 1/s, which keeps its
+    # random-weight outputs in the near-linear range of sinh.
+    scale = _DN_SCALE if family is DIRECTNET else 1.0
     NormStats(
-        mode=norm_mode,
+        mode="asinh",
         input_mean=np.zeros(7),
         input_std=np.ones(7),
         input_min=np.asarray([-1.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0]),
         input_max=np.asarray([1.0, 1.0, 0.0, 1.0, 8.0, 1e-6, 500.0]),
         output_mean=np.zeros(len(FULL_COLUMNS)),
-        output_std=np.ones(len(FULL_COLUMNS)),
+        output_std=np.full(len(FULL_COLUMNS), 1.0 / scale),
         output_columns=FULL_COLUMNS,
-        **norm_kwargs,
+        asinh_scale=np.full(len(FULL_COLUMNS), scale),
     ).save(str(norm_path))
 
     marker: dict[str, Any] = {
@@ -193,10 +192,18 @@ def _surface_values(x: torch.Tensor) -> dict[str, torch.Tensor]:
     }
 
 
+_DN_SCALE = 1e6
+
+
+def _dn_encode(value: torch.Tensor) -> torch.Tensor:
+    """Inverse of the DirectNet fixture's s*sinh(u/s) output map."""
+    return _DN_SCALE * torch.asinh(value / _DN_SCALE)
+
+
 def _directnet_surfaces(self: object, x: torch.Tensor) -> torch.Tensor:
     del self
     values = _surface_values(x)
-    return torch.stack([values[name] for name in FULL_COLUMNS], dim=1)
+    return torch.stack([_dn_encode(values[name]) for name in FULL_COLUMNS], dim=1)
 
 
 def _bsimar_surfaces(self: object, x: torch.Tensor) -> torch.Tensor:
@@ -220,7 +227,8 @@ def _bind_curved(device: Any, family: FullTerminalFamily) -> None:
         values["i_d"] = values["i_d"] + 4.0 * x[:, 0] * x[:, 1]
         values["qg"] = values["qg"] + 5e-15 * x[:, 1] * x[:, 1]
         if family is DIRECTNET:
-            return torch.stack([values[name] for name in FULL_COLUMNS], dim=1)
+            return torch.stack(
+                [_dn_encode(values[name]) for name in FULL_COLUMNS], dim=1)
         return torch.stack(
             [torch.asinh(values[name]) for name in TFF_COLUMNS], dim=1)
     device._forward_model = MethodType(curved, device)

@@ -242,8 +242,7 @@ def test_loader_uses_dataset_declared_output_columns(
     )
 
     train, validation, test, normalizer = dataset_module.load_and_split_bsimar(
-        str(path), "nmos",
-        norm_mode="zscore", split_mode="random", seed=3,
+        str(path), "nmos", split_mode="random", seed=3,
     )
     assert sum(map(len, (train, validation, test))) == 8
     assert train.outputs.shape[1] == 6
@@ -259,7 +258,7 @@ def test_loader_uses_dataset_declared_output_columns(
     )
     with pytest.raises(ValueError, match="declared output columns"):
         dataset_module.load_and_split_bsimar(
-            str(bad_path), "nmos", norm_mode="zscore", split_mode="random",
+            str(bad_path), "nmos", split_mode="random",
         )
 
 
@@ -672,11 +671,11 @@ def test_current_scale_change_rejects_unreconciled_warm_start() -> None:
 
 
 def test_physical_metrics_use_raw_references_when_supplied() -> None:
-    from neural_network.data.normalize import ZScoreNormalizer
+    from neural_network.data.normalize import AsinhNormalizer
     from neural_network.eval.metrics import compute_physical_metrics
 
     truth = np.arange(1, 73, dtype=np.float64).reshape(12, 6)
-    normalizer = ZScoreNormalizer().fit(
+    normalizer = AsinhNormalizer().fit(
         np.zeros((12, 4)), np.ones((12, 15)), truth,
         output_columns=FULL_COLUMNS)
     normalized = normalizer.normalize_outputs(truth).astype(np.float32)

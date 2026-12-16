@@ -158,7 +158,7 @@ def _load_artifacts(
         raise ValueError(
             "Full-terminal DirectNet norm output columns must be "
             f"{list(_OUTPUT_COLUMNS)}")
-    if norm_stats.mode not in ("zscore", "asinh"):
+    if norm_stats.mode != "asinh":
         raise ValueError(
             f"Unsupported normalization mode {norm_stats.mode!r}")
 
@@ -433,7 +433,7 @@ class _FullTerminalNNBase(Component):
 
     def _denorm_constants(
         self,
-    ) -> Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return output std, mean and asinh scale in model-output order.
 
         Rebuilt whenever ``_norm_stats`` is replaced (tests swap in a
@@ -443,12 +443,9 @@ class _FullTerminalNNBase(Component):
         if self._denorm_for is not stats:
             order = [self._stats_idx[name]
                      for name in self._model_output_columns]
-            scales = None
-            if stats.mode == "asinh":
-                if stats.asinh_scale is None:
-                    raise ValueError(
-                        "asinh norm artifact is missing asinh_scale")
-                scales = np.asarray(stats.asinh_scale, dtype=np.float64)[order]
+            if stats.asinh_scale is None:
+                raise ValueError("asinh norm artifact is missing asinh_scale")
+            scales = np.asarray(stats.asinh_scale, dtype=np.float64)[order]
             self._denorm = (
                 np.asarray(stats.output_std, dtype=np.float64)[order],
                 np.asarray(stats.output_mean, dtype=np.float64)[order],
@@ -554,7 +551,7 @@ class _FullTerminalNNBase(Component):
         """
         std, mean, scales = self._denorm_constants()
         u = output_row.astype(np.float64) * std + mean
-        physical = u if scales is None else scales * np.sinh(u)
+        physical = scales * np.sinh(u)
         currents = self._closed_values(
             physical[self._jacobian_rows[:3]]) * self.m
         charges = self._closed_values(
@@ -567,8 +564,8 @@ class _FullTerminalNNBase(Component):
         """Scale one device's input gradients (one row per surface)."""
         std, _, scales = self._denorm_constants()
         normalized_jacobian = gradients[:, _VOLTAGE_COLUMNS].astype(np.float64)
-        factor = (np.ones(len(rows)) if scales is None else np.sqrt(
-            scales[rows] * scales[rows] + physical[rows] * physical[rows]))
+        factor = np.sqrt(
+            scales[rows] * scales[rows] + physical[rows] * physical[rows])
         derivatives = (
             normalized_jacobian * std[rows, None] * factor[:, None]
             / self._input_std_voltage)

@@ -52,10 +52,6 @@ from neural_network.data.normalize import (
 )
 from neural_network.losses.bni_mae import MAELoss, compute_lds_weights_per_target
 
-# V6 Tier 2 (2026-05-09): both DirectNet and the Transformer train with
-# asinh + z-score outputs. Concentrates loss on the small-Id band that
-# dominates inverter trip-point NRMSE.
-_NORM_MODE = "asinh"
 _NUM_WORKERS = 8
 
 
@@ -977,7 +973,7 @@ def train_directnet(
         data_path, device_type=device_type,
         train_ratio=config.train_ratio, val_ratio=config.val_ratio,
         exclude_techs=exclude_techs,
-        norm_mode=_NORM_MODE, max_rows=max_rows,
+        max_rows=max_rows,
         tech_scope=tech_scope,
         split_mode=split_mode,
         training_overlay_classes=training_overlay_classes,
@@ -1154,7 +1150,7 @@ def train_transformer(
     train_ds, val_ds, test_ds, normalizer = load_and_split_bsimar(
         data_path, device_type=device_type,
         exclude_techs=exclude_techs,
-        norm_mode=_NORM_MODE, max_rows=max_rows,
+        max_rows=max_rows,
         tech_scope=tech_scope,
         split_mode=split_mode,
         training_overlay_classes=training_overlay_classes,

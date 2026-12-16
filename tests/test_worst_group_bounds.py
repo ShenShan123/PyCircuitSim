@@ -128,18 +128,3 @@ def test_bounds_follow_each_model_column_by_name(reordered: bool) -> None:
         k = FULL_TERMINAL_OUTPUT_COLUMN_ORDER.index(name)
         expected = np.arcsinh(np.array([RAW[:, k].min(), RAW[:, k].max()]) / stats.asinh_scale[j])
         assert np.array_equal(bounded.inner_bounds[:, j].numpy(), expected), name
-
-
-def test_zscore_bounds_are_the_physical_label_range() -> None:
-    n = len(RAW)
-    spec, ids = fit_worst_group_spec(RAW, np.full(n, 300.15), np.full(n, "on"),
-                                     np.full(n, "tsmc5:pch_lvt_mac.1"), floors=np.full(6, 1e-20), min_count=1)
-    spec.metadata["label_bounds"] = [RAW.min(axis=0).tolist(), RAW.max(axis=0).tolist()]
-    stats = NormStats("zscore", np.zeros(7), np.ones(7), -np.ones(7), np.ones(7), np.zeros(6), np.ones(6),
-                      output_columns=list(BSIMAR_FULL_TERMINAL_COLUMN_ORDER))
-    loss = WorstGroupLoss(stats, spec)
-    order = [FULL_TERMINAL_OUTPUT_COLUMN_ORDER.index(name) for name in BSIMAR_FULL_TERMINAL_COLUMN_ORDER]
-    assert np.array_equal(loss.inner_bounds.numpy(), np.stack((RAW.min(axis=0), RAW.max(axis=0)))[:, order])
-    above = torch.tensor(RAW.max(axis=0)[order] * 10, dtype=torch.float64).repeat(n, 1).requires_grad_(True)
-    loss(above, torch.as_tensor(RAW), torch.as_tensor(ids)).backward()
-    assert torch.count_nonzero(above.grad) == 0  # every column is above its labels

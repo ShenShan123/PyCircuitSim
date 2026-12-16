@@ -11,7 +11,7 @@ Unified training + inference package for two complementary architectures:
 Both models share:
 - 7-feature continuous input [V(4), NFIN_log, L, T] + discrete tech-variant code
 - six independent current/charge surfaces; source values follow by closure
-- Normalization pipeline (asinh + z-score, or plain z-score)
+- Normalization pipeline (asinh + z-score)
 - Dataset loading and splits
 
 Data generation is handled externally by PyCMG

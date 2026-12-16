@@ -25,13 +25,18 @@ from neural_network.data.worst_group import (
 from neural_network.losses.worst_group import WorstGroupLoss
 
 
-def _stats(mode: str = "zscore", reordered: bool = False) -> NormStats:
+# S*sinh(u/S) equals u to 1e-9 relative for |u| <= 100, so stats with this
+# asinh scale and std 1/S make normalized predictions their physical values.
+_IDENTITY_SCALE = 1e6
+
+
+def _stats(reordered: bool = False) -> NormStats:
     columns = list(BSIMAR_FULL_TERMINAL_COLUMN_ORDER if reordered
                    else FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
     return NormStats(
-        mode, np.zeros(7), np.ones(7), -np.ones(7), np.ones(7),
+        "asinh", np.zeros(7), np.ones(7), -np.ones(7), np.ones(7),
         np.arange(6) * 0.1, np.arange(1, 7),
-        asinh_scale=np.arange(1, 7) * 1e-8 if mode == "asinh" else None,
+        asinh_scale=np.arange(1, 7) * 1e-8,
         output_columns=columns,
     )
 
@@ -55,7 +60,8 @@ def test_train_scales_and_sparse_eligibility_are_frozen() -> None:
     # A minibatch with just one member still uses the frozen two-row scale.
     norm = _stats()
     norm.output_mean = np.zeros(6)
-    norm.output_std = np.ones(6)
+    norm.output_std = np.full(6, 1 / _IDENTITY_SCALE)
+    norm.asinh_scale = np.full(6, _IDENTITY_SCALE)
     predicted = torch.full((1, 6), 3.8, dtype=torch.float64, requires_grad=True)
     value = WorstGroupLoss(norm, spec)(
         predicted, torch.ones((1, 6), dtype=torch.float64), torch.tensor(ids[:1]),
@@ -65,13 +71,12 @@ def test_train_scales_and_sparse_eligibility_are_frozen() -> None:
     assert torch.all(predicted.grad > 0)
 
 
-@pytest.mark.parametrize("mode", ["zscore", "asinh"])
 @pytest.mark.parametrize("reordered", [False, True])
-def test_physical_loss_uses_normalization_and_canonical_raw_order(mode: str, reordered: bool) -> None:
-    stats = _stats(mode, reordered)
+def test_physical_loss_uses_normalization_and_canonical_raw_order(reordered: bool) -> None:
+    stats = _stats(reordered)
     y = np.array([[0.2, -0.1, 0.3, 0.4, -0.2, 0.5]])
     inner = y * stats.output_std + stats.output_mean
-    physical = stats.asinh_scale * np.sinh(inner) if mode == "asinh" else inner
+    physical = stats.asinh_scale * np.sinh(inner)
     indices = [stats.output_columns.index(name) for name in FULL_TERMINAL_OUTPUT_COLUMN_ORDER]
     raw = physical[:, indices]
     spec, ids = _spec(raw)
@@ -90,7 +95,8 @@ def test_difficult_group_amplification_is_capped_and_differentiable() -> None:
     spec, ids = _spec(raw, temperatures=np.array([300., 400.]))
     stats = _stats()
     stats.output_mean = np.zeros(6)
-    stats.output_std = np.ones(6)
+    stats.output_std = np.full(6, 1 / _IDENTITY_SCALE)
+    stats.asinh_scale = np.full(6, _IDENTITY_SCALE)
     pred = torch.ones((2, 6), dtype=torch.float64)
     pred[1, 0] = 100.
     pred.requires_grad_()

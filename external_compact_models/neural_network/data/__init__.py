@@ -3,7 +3,7 @@
 from neural_network.data.normalize import (
     OUTPUT_COLUMN_ORDER,
     NormStats,
-    ZScoreNormalizer, AsinhNormalizer,
+    AsinhNormalizer,
     normalizer_for,
 )
 from neural_network.data.dataset import (
@@ -13,7 +13,7 @@ from neural_network.data.dataset import (
 
 __all__ = [
     "OUTPUT_COLUMN_ORDER", "NormStats",
-    "ZScoreNormalizer", "AsinhNormalizer",
+    "AsinhNormalizer",
     "normalizer_for",
     "MOSFETDataset", "load_and_split_bsimar",
 ]

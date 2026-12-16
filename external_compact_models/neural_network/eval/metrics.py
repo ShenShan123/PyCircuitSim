@@ -17,7 +17,7 @@ def compute_physical_metrics(
 ) -> Dict[str, Dict[str, float]]:
     """Compute per-output metrics after denormalization.
 
-    Accepts any ``_NormalizerBase`` instance (``ZScoreNormalizer`` or
+    Accepts any ``_NormalizerBase`` instance (``AsinhNormalizer`` or
     ``AsinhNormalizer``); both expose ``denormalize_outputs``.
 
     The same per-target valid mask is applied to **NRMSE, MRE, and R²**:

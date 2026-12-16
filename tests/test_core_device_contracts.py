@@ -75,7 +75,7 @@ def nn_device(tmp_path: Path) -> NMOS_DNF:
     checkpoint = tmp_path / "core_probe_best.pt"
     torch.save(model.state_dict(), checkpoint)
     NormStats(
-        mode="zscore",
+        mode="asinh",
         input_mean=np.zeros(7, dtype=np.float64),
         input_std=np.ones(7, dtype=np.float64),
         input_min=np.asarray(
@@ -83,7 +83,8 @@ def nn_device(tmp_path: Path) -> NMOS_DNF:
         input_max=np.asarray(
             [0.8, 0.8, 0.8, 0.8, 8.0, 1e-6, 500.0], dtype=np.float64),
         output_mean=np.zeros(6, dtype=np.float64),
-        output_std=np.asarray([1e-4] * 3 + [1e-15] * 3, dtype=np.float64),
+        output_std=np.ones(6, dtype=np.float64),
+        asinh_scale=np.asarray([1e-4] * 3 + [1e-15] * 3, dtype=np.float64),
         output_columns=list(FULL_TERMINAL_OUTPUT_COLUMN_ORDER),
     ).save(str(tmp_path / "core_probe_norm.npz"))
     norm_path = tmp_path / "core_probe_norm.npz"
