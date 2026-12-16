@@ -1,6 +1,6 @@
 """Generate NN training data (.npz) via PyCMG BSIM-CMG sweeps.
 
-Replaces nn_model/data/generate.py. Phase D rewrite (BSIM-AR plan) adds:
+Phase D rewrite (BSIM-AR plan) adds:
 
 - D1 Temperature sweep (default {-25, 27, 125} °C). T is now stored
   per-sample in column 2 of the geometry array.
@@ -68,7 +68,7 @@ from .nn_config import (
 
 # ── Sample-class codes (B1 metadata: tags every row's source) ────────────────
 # Each row in the dataset gets one of these int8 codes so downstream
-# consumers (B2 slope loss, B6 universal overlay) can subset rows by
+# consumers (loss weighting, training overlays) can subset rows by
 # origin without re-running data generation.
 SAMPLE_CLASS_NAMES: Tuple[str, ...] = (
     "anchor",     # 0  deterministic corner anchors

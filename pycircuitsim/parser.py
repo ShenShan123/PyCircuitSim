@@ -1085,11 +1085,8 @@ class Parser:
         elif level in (75, 76):
             # The only NN compact models are the two full-terminal families.
             # LEVEL uniquely selects the family; FAMILY remains accepted as
-            # an optional assertion. Decks written before V7.8.0 name the
-            # families with a "-full" suffix, which is still accepted.
+            # an optional assertion.
             family = str(model_params.get('FAMILY') or "").lower()
-            family = {"directnet-full": "directnet",
-                      "bsimar-full": "bsimar"}.get(family, family)
             required_family = {
                 75: "directnet", 76: "bsimar",
             }[level]
@@ -1155,13 +1152,6 @@ class Parser:
                 raise ValueError(f"Unknown MOSFET model type: {model_type}")
 
         else:
-            if level in (73, 74):
-                replacement = 75 if level == 73 else 76
-                raise ValueError(
-                    f"Unsupported MOSFET LEVEL={level}: the reduced NN "
-                    f"family is retired; regenerate a full-terminal "
-                    f"checkpoint and use LEVEL={replacement}"
-                )
             raise ValueError(
                 f"Unsupported MOSFET LEVEL={level}. "
                 f"Supported levels: LEVEL=72 (BSIM-CMG), "

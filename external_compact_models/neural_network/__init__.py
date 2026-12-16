@@ -24,7 +24,6 @@ from neural_network.config import (
     DEFAULT_NFIN_VALUES,
     NN_ROOT, CHECKPOINT_DIR, RESULTS_DIR, DATA_DIR,
     DirectNetConfig, TransformerConfig,
-    TechConfig,  # backward-compat alias for NNTechConfig
     TECH_VARIANT_CODES, CODE_TO_TECH_VARIANT,
     tech_variant_to_code, UNKNOWN_CODE_ID,
     INPUT_COLUMNS, INPUT_DIM,
@@ -33,7 +32,7 @@ from neural_network.config import (
 
 __all__ = [
     "OSDI_PATH", "DEFAULT_TEMPERATURE",
-    "NNTechConfig", "TECH_CONFIGS", "TechConfig",
+    "NNTechConfig", "TECH_CONFIGS",
     "INPUT_COLUMNS", "INPUT_DIM",
     "DEFAULT_NFIN_VALUES",
     "NN_ROOT", "CHECKPOINT_DIR", "RESULTS_DIR", "DATA_DIR",

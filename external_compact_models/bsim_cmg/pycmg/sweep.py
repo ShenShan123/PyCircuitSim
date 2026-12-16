@@ -565,7 +565,7 @@ def save_npz(
     """Save NN training arrays to a .npz file.
 
     The .npz layout is the contract between pycmg data generation and the
-    nn_model training pipeline:
+    neural_network training pipeline:
       inputs       (N, 4)  — source-relative terminal voltages [Vd, Vg, Vs, Vb]
       geometry     (N, 15) — [NFIN, L, T, PHIG, U0, VSAT, EOT, ETA0, CIT, RDSW,
                               CFS, TOXP, CGSL, UA, EU]
@@ -583,7 +583,7 @@ def save_npz(
         sample_class: Optional (N,) int8 array tagging each row's origin
             (anchor / vds_zero / subthresh / small_vds / grid / hot /
             lhs). Saved as a top-level array so consumers can subset
-            rows for B2 slope loss or B6 universal overlay without
+            rows for loss weighting or training overlays without
             reading metadata.
     """
     output_path = str(output_path)

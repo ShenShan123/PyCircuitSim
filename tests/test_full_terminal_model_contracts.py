@@ -960,18 +960,9 @@ def test_full_terminal_level_is_the_default_family_selector(
     asserted.parse_line("M2 d g s b asserted L=16n NFIN=2")
     assert isinstance(asserted.circuit.components[-1], family.nmos_type)
 
-    # Decks written before V7.8.0 assert the "-full" family names.
-    legacy = Parser()
-    legacy.parse_line(
-        f".model legacy NMOS (LEVEL={family.level} "
-        f"FAMILY={family.marker_family} TECH=tsmc5 VT=svt)"
-    )
-    legacy.parse_line("M2 d g s b legacy L=16n NFIN=2")
-    assert isinstance(legacy.circuit.components[-1], family.nmos_type)
-
     wrong_family = Parser()
     other_family = (
-        "bsimar-full" if family is DIRECTNET else "directnet"
+        "bsimar" if family is DIRECTNET else "directnet"
     )
     wrong_family.parse_line(
         f".model bad NMOS (LEVEL={family.level} FAMILY={other_family} "

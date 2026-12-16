@@ -411,8 +411,7 @@ M1 out in 0 0 nmos_nn L=16n NFIN=10
 ```
 
 `FAMILY=directnet` or `FAMILY=bsimar` may be supplied as an assertion, but
-LEVEL uniquely selects the family; the pre-V7.8.0 names `directnet-full` and
-`bsimar-full` are still accepted. NN declarations require
+LEVEL uniquely selects the family. NN declarations require
 `TECH` and `VT`; LEVEL=73/74 fail explicitly.
 
 ```bash

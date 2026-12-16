@@ -41,10 +41,6 @@ from pycmg.nn_config import (  # noqa: E402,F401  (public re-exports)
     DEFAULT_NFIN_VALUES,
 )
 
-# Backward-compat alias retained for existing tests/netlist parser
-TechConfig = NNTechConfig
-
-
 # ── Tech-Variant Code Registry ──────────────────────────────────────────────
 # Each (tech, variant) pair gets a stable integer ID for the tech embedding.
 # TSMC codes occupy 0-16, UNKNOWN is 17, ASAP7 codes are 18-21,

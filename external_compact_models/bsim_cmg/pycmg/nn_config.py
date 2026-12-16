@@ -4,7 +4,6 @@ Defines ProcessParams, NNTechConfig, and the TECH_CONFIGS registry used by
 nn_generate.py for training data generation.
 
 Lives inside PyCMG so all data generation is self-contained in the submodule.
-nn_model/config.py re-exports from here for backward compatibility.
 
 Key design: no hardcoded ProcessParams per variant. Instead,
 extract_process_params() reads them on-the-fly from the actual modelcard

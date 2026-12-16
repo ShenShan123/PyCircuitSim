@@ -324,28 +324,6 @@ def test_training_cli_routes_full_terminal_transformer(
     }
 
 
-@pytest.mark.parametrize(
-    "retired_option",
-    (
-        "--output-contract",
-        "--apply-filter",
-        "--loss-preset",
-        "--sobolev",
-        "--charge-sobolev",
-        "--monotonic",
-        "--ekv-core",
-    ),
-)
-def test_training_cli_rejects_retired_reduced_options(
-    retired_option: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(sys, "argv", ["train", retired_option])
-    with pytest.raises(SystemExit) as exc_info:
-        train_cli.main()
-    assert exc_info.value.code == 2
-
-
 def test_subthreshold_loss_accepts_full_terminal_drain_column() -> None:
     columns = ["qg", "qb", "qd", "i_d", "i_g", "i_b"]
     criterion = SubthresholdIdLoss(column_order=columns)
