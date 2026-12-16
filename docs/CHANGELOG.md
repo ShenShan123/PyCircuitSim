@@ -19,51 +19,17 @@ reports removed on 2026-12-16 are at `47b8240`
 
 ## V7.8 — encoder–decoder BSIM-AR option
 
-### V7.8.0 — encoder–decoder merge and full re-run
+### V7.8.1 — three-model cleanup and released bundles
 
-2026-12-08. No checkpoint promoted; published scores remain V7.7.6 until the
-re-run completes. The [plan](plans/2026-12-08-v780-encoder-decoder-regate.md)
-owns the status and evidence.
+2026-12-16. A package release with no new accuracy result: published scores
+remain V7.7.6, and the V7.8.0 campaign keeps its identity (`v780_campaign`,
+runtime `c617d9c`).
 
-- **Merged** `experiment/encoder-decoder-transformer` (`18e44d1`): an opt-in
-  LEVEL=76 encoder–decoder (`--transformer-architecture encoder-decoder`),
-  parameter-matched to the decoder-only model within 1% and selected by the
-  configuration sidecar. The
-  [2026-10-10 comparison](accuracy/2026-10-10-encoder-decoder-transformer.md)
-  rejected it; the default stays decoder-only.
-- **Neutral.** Raw `_eval` arrays are bit-identical to `18e44d1` for both
-  architectures and to `b23d892` for the V7.7.2 bundles. The P2, P4, P5 and
-  bypass device gates pass on encoder–decoder bundles; P3 never runs on one.
-  On TSMC5 small against V7.7.8, all 16 BSIM-AR flags-off archives are
-  byte-identical and all 21 gate rows equal (closes the V7.7.9 item).
-- **Scope.** All three families at all four sizes; only the encoder–decoder
-  is trained (user, 2026-12-09). Retrained small bundles reproduced V7.7.2
-  bit-for-bit (10/10 DirectNet, 8/10 decoder-only), so the V7.7.2 bundles
-  are scored as a distinct arm at `c617d9c`.
 - **Bundles tracked in Git (user, 2026-12-16)** in
   [`released_checkpoints/`](../released_checkpoints/README.md): the 80 V7.7.2
   `r2` bundles and the encoder–decoder bundles completed so far (29 of 36),
   each checked against its marker's SHA-256. Every other dataset and
   checkpoint stays ignored.
-- **Full-state trainer resume** (`8bf8d88`, merged at `4f4c67f`): an atomic
-  `{prefix}_resume.pt` per epoch that restores the exact `_best.pt` and
-  normalization bytes; `--resume` refuses any changed commit, seed, dataset,
-  split order or training argument. Not resumable: SWA, epoch
-  snapshots, the worst-group loss and DataLoader runs. CUDA gates 1–3 passed
-  on 2026-12-12; two shutdowns had cost about 160 trainer-hours.
-- **Moved to `/data3`** (2026-12-11). Eval manifests record resolved paths, so
-  `results/v771_r2_checkpoints` and the OSDI `build/` stay real at their old
-  `/data2` paths until the campaign ends.
-- **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
-  fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
-- **Purge (2026-12-09).** The approved "everything stale" list: eighteen
-  `results/` paths (`nn_accuracy_*`, `amplifier_gds_20261204`,
-  `ac_triage_20261204`, `plan_review_*`, `research_*_20261004`,
-  `merge_backup_20261205`, `v778_work/tmp`); everything in
-  `encoder_decoder_20261010` except `tools/`, `STATUS.md`, the verdict JSONs
-  and the `data.json` reports; the `PyCircuitSim-retry` worktree; three
-  `codex/*` branches (tagged `archive/codex-*` first) and the merged
-  `release/v7.7.{1,2}` (still on origin).
 - **Second purge (2026-12-16, user).**
   - Docs: 12 closed plans and 9 accuracy screens deleted after their unique
     facts were folded into this ledger; this ledger and the speed and V7.8.0
@@ -100,8 +66,7 @@ owns the status and evidence.
   - New gate rows record `DirectNet`/`BSIM-AR`. The collector still accepts
     the old names (`canonical_model_family`), which every earlier campaign
     and the frozen V7.8.0 runtime write.
-  - The `FAMILY=` deck assertion accepts `directnet`/`bsimar` and the old
-    `-full` names.
+  - The `FAMILY=` deck assertion accepts `directnet`/`bsimar`.
   - Unchanged, because they are stored in files: the marker `family` values
     `directnet-full`/`bsimar-full`, which published bundles and campaign
     manifests hash, the `dnf`/`tff` stems and campaign IDs such as
@@ -109,6 +74,81 @@ owns the status and evidence.
   - Entries below keep their original names. Before V7.7.0, a bare
     "DirectNet" or "BSIM-AR" there means the retired reduced LEVEL=73/74
     family.
+- **Only three NN compact models remain (user, 2026-12-16).** DirectNet
+  (LEVEL=75), decoder-only BSIM-AR and encoder–decoder BSIM-AR (LEVEL=76),
+  all full-terminal and per-technology. Removed, each at `47b8240` or later
+  as noted:
+  - Leftovers of retired versions (`b6867c1`): the parser's LEVEL=73/74 hint
+    (the generic unsupported-LEVEL error stays), the `FAMILY=…-full` alias,
+    the `TechConfig` alias and a test of removed reduced-model options.
+  - Z-score output normalization (`efdda92`): `asinh` is the only mode, as
+    in every bundle since V7.7.0; loaders reject any other mode.
+  - The three-target `ar3`/`ar3roll` BSIM-AR variant (`efe7992`): three
+    autoregressive charges plus a parallel current tail; no bundle used it.
+    `ar_target_dim` stays in sidecars and markers and must equal 6.
+  - The universal technology scope: `refac_*` and bare `dnf_*`/`tff_*`
+    fallback stems, `--universal` generation, the 18-code universal
+    vocabulary and its training default. `--tech-scope` is now required.
+    The parser raises when no complete per-tech bundle exists (formerly a
+    nonexistent fallback path) or when a stem does not name its technology
+    (formerly the universal vocabulary). The registry codes stay, because
+    dataset label sidecars store them.
+  - Evidence against `365f386`, the last pushed tree before these removals:
+    - Fixed-seed CPU training of a DirectNet, decoder-only and
+      encoder–decoder model on 20,000 TSMC5 rows: identical `_best.pt`
+      SHA-256.
+    - Terminal and charge stamps of one bundle per model: `array_equal`.
+    - Checkpoint resolution over every (level, tech, VT, polarity) on both
+      released roots: all 150 real resolutions identical; only the 90
+      former not-found sentinels now raise.
+    - The five `tests/perf` gates on `released_checkpoints/v772_r2`: 80/80
+      checks pass.
+    - Root suite 1,308 passed.
+  - Kept on purpose: the marker values `directnet-full`/`bsimar-full`, the
+    decoder-only default for a sidecar without `architecture` (V7.7.2
+    bundles), `canonical_model_family` for rows written before V7.8.1, and
+    the `--exclude-techs` data option, which prunes `--tech all`.
+
+### V7.8.0 — encoder–decoder merge and full re-run
+
+2026-12-08. No checkpoint promoted; published scores remain V7.7.6 until the
+re-run completes. The [plan](plans/2026-12-08-v780-encoder-decoder-regate.md)
+owns the status and evidence.
+
+- **Merged** `experiment/encoder-decoder-transformer` (`18e44d1`): an opt-in
+  LEVEL=76 encoder–decoder (`--transformer-architecture encoder-decoder`),
+  parameter-matched to the decoder-only model within 1% and selected by the
+  configuration sidecar. The
+  [2026-10-10 comparison](accuracy/2026-10-10-encoder-decoder-transformer.md)
+  rejected it; the default stays decoder-only.
+- **Neutral.** Raw `_eval` arrays are bit-identical to `18e44d1` for both
+  architectures and to `b23d892` for the V7.7.2 bundles. The P2, P4, P5 and
+  bypass device gates pass on encoder–decoder bundles; P3 never runs on one.
+  On TSMC5 small against V7.7.8, all 16 BSIM-AR flags-off archives are
+  byte-identical and all 21 gate rows equal (closes the V7.7.9 item).
+- **Scope.** All three families at all four sizes; only the encoder–decoder
+  is trained (user, 2026-12-09). Retrained small bundles reproduced V7.7.2
+  bit-for-bit (10/10 DirectNet, 8/10 decoder-only), so the V7.7.2 bundles
+  are scored as a distinct arm at `c617d9c`.
+- **Full-state trainer resume** (`8bf8d88`, merged at `4f4c67f`): an atomic
+  `{prefix}_resume.pt` per epoch that restores the exact `_best.pt` and
+  normalization bytes; `--resume` refuses any changed commit, seed, dataset,
+  split order or training argument. Not resumable: SWA, epoch
+  snapshots, the worst-group loss and DataLoader runs. CUDA gates 1–3 passed
+  on 2026-12-12; two shutdowns had cost about 160 trainer-hours.
+- **Moved to `/data3`** (2026-12-11). Eval manifests record resolved paths, so
+  `results/v771_r2_checkpoints` and the OSDI `build/` stay real at their old
+  `/data2` paths until the campaign ends.
+- **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
+  fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
+- **Purge (2026-12-09).** The approved "everything stale" list: eighteen
+  `results/` paths (`nn_accuracy_*`, `amplifier_gds_20261204`,
+  `ac_triage_20261204`, `plan_review_*`, `research_*_20261004`,
+  `merge_backup_20261205`, `v778_work/tmp`); everything in
+  `encoder_decoder_20261010` except `tools/`, `STATUS.md`, the verdict JSONs
+  and the `data.json` reports; the `PyCircuitSim-retry` worktree; three
+  `codex/*` branches (tagged `archive/codex-*` first) and the merged
+  `release/v7.7.{1,2}` (still on origin).
 
 ## V7.7 — full-terminal-only NN stack
 

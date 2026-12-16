@@ -427,4 +427,5 @@ setsid nohup $PY -u tools/eval_queue.py --par 8 --units 8 >> logs/eval_queue.log
 Done 2026-12-09, ahead of the campaign: it touches nothing the campaign
 reads, and the V7.7.9 purge was lost once when a session ended. Script:
 `results/v780_campaign/tools/purge.sh`; the [changelog](../CHANGELOG.md#v780--encoderdecoder-merge-and-full-re-run)
-lists what was deleted. The second purge (2026-12-16) is recorded there too.
+lists what was deleted. The second purge (2026-12-16) is recorded under
+[V7.8.1](../CHANGELOG.md#v781--three-model-cleanup-and-released-bundles).

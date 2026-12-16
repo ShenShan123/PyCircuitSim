@@ -53,7 +53,7 @@ class FullTerminalFamily:
     slug: str
     level: int
     family_parameter: str
-    # Persisted in every bundle's completion marker; kept with its pre-V7.8.0
+    # Persisted in every bundle's completion marker; kept with its pre-V7.8.1
     # "-full" suffix so published and campaign bundles still load.
     marker_family: str
     nmos_type: type[Any]

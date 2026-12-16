@@ -4,7 +4,13 @@ PyCircuitSim is a pure-Python, SPICE-like circuit simulator for BSIM-CMG and
 neural compact models. NGSPICE running the identical BSIM-CMG OSDI model is
 ground truth for every accuracy claim.
 
-Current release: **V7.8.0**.
+Current release: **V7.8.1**.
+
+V7.8.1 is a cleanup release with no new accuracy result. It removes retired
+code, so exactly three NN compact models remain: DirectNet (LEVEL=75) and
+decoder-only and encoder–decoder BSIM-AR (LEVEL=76), all full-terminal and
+per-technology. It drops "-Full" from their names and tracks the released
+bundles in [`released_checkpoints/`](released_checkpoints/README.md).
 
 V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR (LEVEL=76),
 parameter-matched to the default decoder-only model. A full re-run of data,

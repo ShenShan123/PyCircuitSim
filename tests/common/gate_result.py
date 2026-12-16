@@ -12,7 +12,7 @@ RESULT_MARKER = "===PYCIRCUITSIM_GATE_RESULT "
 
 # NN model-family names recorded in gate rows, by LEVEL.
 MODEL_FAMILIES: Dict[int, str] = {75: "DirectNet", 76: "BSIM-AR"}
-# Rows written before V7.8.0 dropped the "-Full" suffix carry these names,
+# Rows written before V7.8.1 dropped the "-Full" suffix carry these names,
 # and the frozen V7.8.0 campaign runtime still writes them.
 LEGACY_MODEL_FAMILIES: Dict[str, str] = {
     "DirectNet-Full": "DirectNet", "BSIM-AR-Full": "BSIM-AR",

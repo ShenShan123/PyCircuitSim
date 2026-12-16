@@ -1,6 +1,6 @@
 # Released checkpoint bundles
 
-These are NN compact-model bundles tracked in Git (user decision,
+These are NN compact-model bundles tracked in Git since V7.8.1 (user decision,
 2026-12-16). Every other dataset and checkpoint stays ignored. Each directory
 is a complete checkpoint root, so point `BSIMAR_CHECKPOINT_DIR` at one
 directory, never at their parent. The encoder–decoder and decoder-only

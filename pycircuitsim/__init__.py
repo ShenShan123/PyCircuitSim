@@ -1,6 +1,6 @@
 """PyCircuitSim - Simple Python Circuit Simulator"""
 
-__version__ = "7.8.0"
+__version__ = "7.8.1"
 
 from pycircuitsim.circuit import Circuit
 from pycircuitsim.parser import Parser
