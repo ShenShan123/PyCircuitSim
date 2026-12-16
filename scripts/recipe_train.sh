@@ -13,7 +13,7 @@ Usage: [ENV=VALUE ...] bash scripts/recipe_train.sh [--force]
 Environment:
   MODEL        direct | transformer (default: direct)
   RECIPES      clean | s7 | s17 | s123 | sub | corridor
-  TECHS        space-separated lowercase technology names
+  TECHS        space-separated lowercase technology names (required)
   SIZES        space-separated small | medium | large | xl
   DEVS         space-separated nmos | pmos
   GPUS         space-separated physical GPU IDs
@@ -133,7 +133,7 @@ if [ -n "$FORCE" ] && [ "$FORCE" != "--force" ]; then
 fi
 
 read -r -a recipes <<< "${RECIPES:-clean}"
-read -r -a techs <<< "${TECHS:-tsmc5 tsmc6 tsmc7 tsmc12 tsmc16}"
+read -r -a techs <<< "${TECHS:?set TECHS: every model is trained for one technology}"
 read -r -a sizes <<< "${SIZES:-small medium large xl}"
 read -r -a devs <<< "${DEVS:-nmos pmos}"
 

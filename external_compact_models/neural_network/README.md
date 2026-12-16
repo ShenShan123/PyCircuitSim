@@ -35,8 +35,8 @@ tracked in [`released_checkpoints/v772_r2/`](../../released_checkpoints/README.m
 external_compact_models/neural_network/
 ├── cli/train.py       unified training entry point
 ├── config.py          technology vocabularies, paths, and size configuration
-├── data/              dataset contracts, loading, sampling, and normalization
-├── eval/              metrics and technology-label sidecars
+├── data/              dataset contracts, loading, sampling, normalization, and technology-label sidecars
+├── eval/              physical-unit metrics
 ├── losses/            physical-space training losses
 ├── models/            DirectNet and BSIM-AR implementations
 ├── training/          shared training and checkpoint lifecycle

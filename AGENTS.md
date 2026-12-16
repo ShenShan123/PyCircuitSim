@@ -204,7 +204,10 @@ Every NN model is per-technology and uses a local embedding vocabulary. Derive
 
 For LEVEL=75/76:
 
-- Require `TECH` and `VT` in the netlist model declaration.
+- Require `TECH` and `VT` in the netlist model declaration, `--tech` or
+  `--tech-scope` at every training, data and evaluation entry point (only
+  `--list` modes are exempt) and `tech_code` on every device instance.
+  Nothing selects a technology or the UNKNOWN row by default.
 - Keep ASAP7 outside the NN checkpoint scope.
 - Read an explicit checkpoint environment pin before automatic resolution.
   Raise when the pinned path is missing.

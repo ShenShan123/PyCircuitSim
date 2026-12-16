@@ -212,7 +212,7 @@ def test_same_seed_configuration_and_data_reproduce_the_checkpoint(
     """Two CPU runs at one seed must be bit-identical; a new seed must not be."""
     data_path = _write_smoke_dataset(tmp_path)
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(48, dtype=int),
     )
     monkeypatch.setattr(trainer, "CHECKPOINT_DIR", tmp_path)
@@ -272,7 +272,7 @@ def test_epoch_snapshots_do_not_perturb_training_and_horizon_is_recorded(
 ) -> None:
     path = _write_smoke_dataset(tmp_path)
     monkeypatch.setattr(
-        'neural_network.eval.loo_labels.get_or_build_tech_variant_labels',
+        'neural_network.data.tech_labels.get_or_build_tech_variant_labels',
         lambda *_args, **_kwargs: np.zeros(48, dtype=int))
     monkeypatch.setattr(trainer, 'CHECKPOINT_DIR', tmp_path)
     monkeypatch.setattr(trainer, '_NUM_WORKERS', 1)

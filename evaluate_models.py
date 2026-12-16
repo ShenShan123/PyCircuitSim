@@ -11,9 +11,9 @@ front end to ``python main.py evaluate``; run
 
 Examples:
   python evaluate_models.py --list
-  python evaluate_models.py --model direct --dry-run
-  python evaluate_models.py --model direct transformer --case ring_osc opamp
-  python evaluate_models.py --data-dir results/other_run/data \\
+  python evaluate_models.py --tech tsmc5 --model direct --dry-run
+  python evaluate_models.py --tech tsmc5 --model direct transformer --case ring_osc opamp
+  python evaluate_models.py --tech tsmc5 --data-dir results/other_run/data \\
       --checkpoint-dir results/other_run/checkpoints --run-dir results/other_eval
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--size", nargs="+", choices=workflow.SIZES, default=["small"],
                         help="size presets (default: small)")
     parser.add_argument("--tech", nargs="+", type=str.lower, choices=workflow.TECHS,
-                        default=["tsmc5"], help="technologies (default: tsmc5)")
+                        help="technologies (required unless --list; every NN model is per-technology)")
     parser.add_argument("--case", nargs="+", choices=tuple(inventory), metavar="NAME",
                         help="circuits or device suites to run (default: all; see --list)")
     parser.add_argument("--parallel", type=workflow.positive, default=4,
@@ -51,12 +51,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true",
                         help="print the commands without running or writing anything")
     args = parser.parse_args(argv)
+    if not args.tech and not args.list:
+        parser.error("--tech is required: every NN model is trained for one technology")
     for name in ("model", "size", "tech", "case"):
         values = getattr(args, name) or []
         if len(values) != len(set(values)):
             parser.error(f"--{name} must not contain duplicates")
     command = ["evaluate", "--run-dir", str(args.run_dir), "--model", *args.model,
-               "--size", *args.size, "--tech", *args.tech,
+               "--size", *args.size, *(["--tech", *args.tech] if args.tech else []),
                "--parallel", str(args.parallel)]
     for option, path in (("--data-dir", args.data_dir),
                          ("--checkpoint-dir", args.checkpoint_dir)):

@@ -61,7 +61,7 @@ from neural_network.config import (  # noqa: E402
     TECH_CONFIGS,
     TECH_VARIANT_CODES,
 )
-from neural_network.eval.loo_labels import (  # noqa: E402
+from neural_network.data.tech_labels import (  # noqa: E402
     get_or_build_tech_variant_labels,
 )
 from neural_network.data.contracts import dataset_filename  # noqa: E402

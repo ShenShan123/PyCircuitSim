@@ -244,7 +244,7 @@ def test_loader_uses_dataset_declared_output_columns(
         sample_class=np.zeros(8, dtype=np.int8),
     )
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(8, dtype=int),
     )
 
@@ -467,7 +467,7 @@ def test_full_terminal_training_writes_runtime_complete_artifacts(
     )
     dataset_marker = _write_dataset_marker(data_path)
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(n_rows, dtype=int),
     )
     monkeypatch.setattr(trainer, "CHECKPOINT_DIR", tmp_path)
@@ -530,7 +530,7 @@ def test_full_terminal_transformer_writes_verified_bundle(
     )
     _write_dataset_marker(data_path)
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(n_rows, dtype=int),
     )
     monkeypatch.setattr(trainer, "CHECKPOINT_DIR", tmp_path)
@@ -620,7 +620,7 @@ def test_loader_retains_exact_raw_targets_and_persisted_row_order(
         split_partition=partition, split_rank=rank,
         row_ids=np.arange(rows, dtype=np.int64) + 100)
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(rows, dtype=int))
     train, validation, test, _ = dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5")
     for code, ds in enumerate((train, validation, test)):
@@ -646,7 +646,7 @@ def test_fixed_id_transform_fits_only_training_rows_and_preserves_other_heads(
         split_rank=np.tile(np.arange(4), 3))
     np.savez(path, **arrays)
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(rows, dtype=int))
     _, _, _, baseline = dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5")
     train, _, _, scaled = dataset_module.load_and_split_bsimar(

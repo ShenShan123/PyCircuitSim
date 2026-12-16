@@ -126,7 +126,7 @@ Use <command> --help for stage-specific options.
         sub.add_argument("--data-dir", type=Path, help="reuse a dataset directory")
         tech_choices = (*TECHS, "asap7", "all") if stage == "data" else TECHS
         sub.add_argument("--tech", "--tech-scope", nargs="+", type=str.lower, choices=tech_choices,
-                         default=["tsmc5"], help="space-separated technologies")
+                         help="space-separated technologies (required; every NN model is per-technology)")
         sub.add_argument("--dry-run", action="store_true",
                          help="print commands and paths without executing or writing")
         if stage in ("data", "train", "flow"):
@@ -175,6 +175,10 @@ Use <command> --help for stage-specific options.
     args = parser.parse_args(arguments)
     if args.stage == "simulate":
         return args
+    if not args.tech:
+        if not getattr(args, "list_cases", False):
+            parser.error("--tech is required: every NN model is trained for one technology")
+        args.tech = []
     for name in ("tech", "model", "size", "pools", "gpus", "recipe", "evaluation_group", "device_suite", "circuit"):
         values = getattr(args, name, None)
         if values and len(values) != len(set(values)):
@@ -328,9 +332,6 @@ def check_outputs(args: argparse.Namespace) -> None:
     if args.stage in ("data", "flow"):
         for _, _, path in datasets(args):
             paths.extend((path, path.with_suffix(".npz.complete")))
-            if getattr(args, "data_finetune_size", 0):
-                fine = path.with_name(f"finetune_{path.name}")
-                paths.extend((fine, fine.with_suffix(".npz.complete")))
     # A resumed run continues its own partial bundle, so those files must exist.
     if (args.stage in ("train", "flow") and not getattr(args, "train_overwrite", False)
             and not getattr(args, "train_resume", False)):
@@ -432,7 +433,7 @@ def execute(args: argparse.Namespace, env: dict[str, str]) -> int:
                 print(f"Diagnostic dataset: {path}; excluded from training and scoring.")
                 continue
             code = ("import sys; from neural_network.data.dataset import validate_canonical_dataset; "
-                    "from neural_network.eval.loo_labels import get_or_build_tech_variant_labels; "
+                    "from neural_network.data.tech_labels import get_or_build_tech_variant_labels; "
                     "validate_canonical_dataset(sys.argv[1]); "
                     "get_or_build_tech_variant_labels(sys.argv[1], sys.argv[2])")
             run(f"labels-{tech}-{device}", [sys.executable, "-c", code, str(path), device])

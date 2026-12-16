@@ -254,7 +254,6 @@ def load_and_split_bsimar(
     train_ratio: float = 0.8,
     val_ratio: float = 0.1,
     seed: int = 42,
-    exclude_techs: Optional[Set[str]] = None,
     max_rows: Optional[int] = None,
     *,
     tech_scope: str,
@@ -267,16 +266,16 @@ def load_and_split_bsimar(
     ``tech_scope`` names the model's technology (``"tsmc5"`` ...). Each
     row's tech_code is remapped from the registry code stored with the
     dataset to a 0-indexed local vocab whose size matches the trained
-    per-tech embedding. Rows outside the scope (which should already be
-    removed by ``exclude_techs``) collapse to the local UNKNOWN slot at the
-    tail.
+    per-tech embedding. Rows labelled with another technology are dropped;
+    a row whose (tech, VT) pair is outside the registry takes the local
+    UNKNOWN slot at the tail.
 
     ``training_overlay_classes`` is an opt-in set of circuit-derived sample
     classes.  Under the combo split, every complete stratum containing one of
     those rows is promoted to training so the overlay cannot silently land in
     validation/test or leak a geometry across partitions.
     """
-    from neural_network.eval.loo_labels import get_or_build_tech_variant_labels
+    from neural_network.data.tech_labels import get_or_build_tech_variant_labels
 
     data = np.load(data_path, allow_pickle=True)
     inputs = data["inputs"]
@@ -347,21 +346,23 @@ def load_and_split_bsimar(
                 f"dataset sample classes {sample_class_names}"
             )
 
-    if exclude_techs:
-        from neural_network.config import TECH_VARIANT_CODES
-        excl = {
-            code for (tech, _), code in TECH_VARIANT_CODES.items()
-            if tech in exclude_techs
-        }
-        keep = np.array(
-            [int(c) not in excl for c in tech_codes], dtype=bool)
-        inputs, geometry, outputs = inputs[keep], geometry[keep], outputs[keep]
-        tech_codes = tech_codes[keep]
-        sample_class = sample_class[keep]
-        row_ids = row_ids[keep]
-        if frozen:
-            partition, rank = partition[keep], rank[keep]
-        print(f"  Excluded {exclude_techs}: kept {keep.sum()} samples")
+    # Every model is per-technology: drop rows of every other technology.
+    from neural_network.config import TECH_VARIANT_CODES
+    other_codes = {
+        code for (tech, _), code in TECH_VARIANT_CODES.items()
+        if tech != tech_scope
+    }
+    keep = np.array(
+        [int(c) not in other_codes for c in tech_codes], dtype=bool)
+    inputs, geometry, outputs = inputs[keep], geometry[keep], outputs[keep]
+    tech_codes = tech_codes[keep]
+    sample_class = sample_class[keep]
+    row_ids = row_ids[keep]
+    if frozen:
+        partition, rank = partition[keep], rank[keep]
+    if not keep.all():
+        print(f"  tech_scope={tech_scope}: dropped {int((~keep).sum())} rows "
+              f"of other technologies; kept {int(keep.sum())}")
 
     if max_rows is not None and len(outputs) > max_rows:
         cap_strata = np.column_stack(
@@ -398,8 +399,8 @@ def load_and_split_bsimar(
             remapped[i] = local_table.get(tv, unk)
     tech_codes = remapped
     if n_outside:
-        print(f"  tech_scope={tech_scope}: {n_outside} rows fell to "
-              f"UNKNOWN (expected 0 if exclude_techs is set correctly)")
+        print(f"  tech_scope={tech_scope}: {n_outside} rows outside the "
+              f"registry fell to UNKNOWN")
     print(f"  tech_scope={tech_scope}: remapped to local vocab "
           f"(size={len(local_table) + 1})")
 

@@ -72,7 +72,7 @@ def _write_dataset(root: Path) -> Path:
 @pytest.fixture
 def data_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(N_ROWS, dtype=int),
     )
     monkeypatch.setattr(trainer, "_NUM_WORKERS", 1)

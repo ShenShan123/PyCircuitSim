@@ -70,13 +70,15 @@ The shortest complete run, TSMC5 with the small DirectNet model:
 
 ```bash
 conda activate pycircuitsim
-python simulate_reference.py               # ~30 s
-python generate_data.py --workers 8        # ~15-20 min
-python train_models.py --gpus 0            # ~15-30 min on one GPU
-python evaluate_models.py                  # ~0.4 CPU-hours over 35 jobs
+python simulate_reference.py --tech tsmc5             # ~30 s
+python generate_data.py --tech tsmc5 --workers 8      # ~15-20 min
+python train_models.py --tech tsmc5 --gpus 0          # ~15-30 min on one GPU
+python evaluate_models.py --tech tsmc5                # ~0.4 CPU-hours over 35 jobs
 ```
 
-Every script prints its options with `--help`. Stages 2–4 accept `--dry-run`,
+Every NN model is trained for one technology, so every stage requires
+`--tech`; only the `--list` modes run without it. Every script prints its
+options with `--help`. Stages 2–4 accept `--dry-run`,
 which prints each command and output path without running or writing
 anything. The defaults are `--tech tsmc5`, `--model direct`, `--size small`
 and `--run-dir results/tutorial`. Pass the same `--tech`, `--model`, `--size`
@@ -160,14 +162,14 @@ Simulate every circuit for TSMC5 with NGSPICE on BSIM-CMG (LEVEL=72):
 
 ```bash
 python simulate_reference.py --list          # circuits and their analyses
-python simulate_reference.py                 # all 27 circuits, 73 analyses
+python simulate_reference.py --tech tsmc5     # all 27 circuits, 73 analyses
 python simulate_reference.py --case ring_osc opamp --tech tsmc5 tsmc12
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--case NAME ...` | all | Circuits to simulate |
-| `--tech T ...` | `tsmc5` | Any of `tsmc5 tsmc6 tsmc7 tsmc12 tsmc16` |
+| `--tech T ...` | required | Any of `tsmc5 tsmc6 tsmc7 tsmc12 tsmc16` |
 | `--run-dir DIR` | `results/tutorial` | Output root; must be under `results/` |
 
 Each analysis writes to
@@ -204,14 +206,14 @@ NGSPICE loads) over:
   plateau, with inverter-trip and subthreshold-off overlays.
 
 ```bash
-python generate_data.py --dry-run
-python generate_data.py --workers 8
+python generate_data.py --tech tsmc5 --dry-run
+python generate_data.py --tech tsmc5 --workers 8
 python generate_data.py --tech tsmc5 tsmc12 --workers 8
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--tech T ...` | `tsmc5` | Technologies; one NMOS and one PMOS dataset each |
+| `--tech T ...` | required | Technologies; one NMOS and one PMOS dataset each |
 | `--workers N` | `4` | Generator processes per dataset |
 | `--run-dir DIR` | `results/tutorial` | Run root; data goes to `<run-dir>/data` |
 | `--dry-run` | off | Print commands only |
@@ -245,24 +247,24 @@ Two model types are available:
   An encoder–decoder variant (V7.8.0) encodes the three context tokens
   bidirectionally and decodes the six surfaces through cross-attention. Each
   size matches the decoder-only model's trainable parameters within 1%. Select
-  it with `python main.py train --model transformer --transformer-architecture
-  encoder-decoder`. Both variants write `tff` bundles, so keep them in separate
+  it with `python main.py train --tech tsmc5 --model transformer
+  --transformer-architecture encoder-decoder`. Both variants write `tff` bundles, so keep them in separate
   `--run-dir`s. The configuration sidecar records the variant; older bundles
   load as decoder-only.
 
 Train each type for TSMC5 on GPU 0:
 
 ```bash
-python train_models.py --model direct --gpus 0
-python train_models.py --model transformer --gpus 0
-python train_models.py --model direct transformer --size small medium --gpus 0 2
+python train_models.py --tech tsmc5 --model direct --gpus 0
+python train_models.py --tech tsmc5 --model transformer --gpus 0
+python train_models.py --tech tsmc5 --model direct transformer --size small medium --gpus 0 2
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--model M ...` | `direct` | `direct` (DirectNet) and/or `transformer` (BSIM-AR) |
 | `--size S ...` | `small` | `small medium large xl` size presets |
-| `--tech T ...` | `tsmc5` | Technologies with a stage-2 dataset |
+| `--tech T ...` | required | Technologies with a stage-2 dataset; one model per technology |
 | `--gpus ID ...` | CPU | Physical GPU IDs; jobs are spread one per GPU |
 | `--epochs N` | preset | Override the epoch budget, e.g. `--epochs 3` for a smoke run |
 | `--run-dir DIR` | `results/tutorial` | Run root; bundles go to `<run-dir>/checkpoints` |
@@ -320,17 +322,17 @@ physical circuit.
 
 ```bash
 python evaluate_models.py --list                     # case names, groups, pools
-python evaluate_models.py --dry-run
-python evaluate_models.py                            # DirectNet small, TSMC5
-python evaluate_models.py --model transformer --case ring_osc opamp nand2
-python evaluate_models.py --model direct transformer --size small --parallel 16
+python evaluate_models.py --tech tsmc5 --dry-run
+python evaluate_models.py --tech tsmc5               # DirectNet small, TSMC5
+python evaluate_models.py --tech tsmc5 --model transformer --case ring_osc opamp nand2
+python evaluate_models.py --tech tsmc5 --model direct transformer --size small --parallel 16
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--model M ...` | `direct` | Families to evaluate; their bundles must exist |
 | `--size S ...` | `small` | Size presets to evaluate |
-| `--tech T ...` | `tsmc5` | Technologies |
+| `--tech T ...` | required unless `--list` | Technologies |
 | `--case NAME ...` | all | Circuits and device suites (see `--list`) |
 | `--parallel N` | `4` | Concurrent jobs; each is pinned to one CPU thread |
 | `--data-dir DIR` | `<run-dir>/data` | Dataset root, used for the geometry-coverage guard |
@@ -439,8 +441,8 @@ scripts call, plus `flow` (alias `all`), which runs the three in order and
 stops at the first failure:
 
 ```bash
-python main.py flow --run-dir results/my_first_nn --dry-run
-python main.py flow --run-dir results/my_first_nn --gpus 0
+python main.py flow --tech tsmc5 --run-dir results/my_first_nn --dry-run
+python main.py flow --tech tsmc5 --run-dir results/my_first_nn --gpus 0
 ```
 
 `main.py` defaults differ from the tutorial: run directory
@@ -451,7 +453,7 @@ or duplicate entries fail.
 | Option | Applies to | Purpose |
 |---|---|---|
 | `--run-dir results/NAME` | all stages | Run output root |
-| `--tech tsmc5 tsmc7` | all stages | TSMC5/6/7/12/16; standalone data also accepts `asap7`/`all` |
+| `--tech tsmc5 tsmc7` | all stages (required) | TSMC5/6/7/12/16; standalone data also accepts `asap7`/`all` |
 | `--data-dir PATH` | all stages | Explicit dataset root; default `<run-dir>/data` |
 | `--model direct transformer` | train, evaluate, flow | LEVEL=75 and LEVEL=76 families |
 | `--size small medium large xl` | train, evaluate, flow | Training size presets |
@@ -528,7 +530,7 @@ recipe.
 | Experimental overlays (disabled by default) | `--overshoot-per-axis`, `--n-vbs-lhs` (nonnegative counts; 0 disables) |
 | Progress output | `--quiet` |
 | Evaluation tolerance and geometry sampling | `--dc-solve-tol`, `--max-l-ratio` |
-| Output variants | `--version`, `--finetune-size` |
+| Output variants | `--version` |
 | Rejected samples | `--allow-safety-rejections`, `--allow-rejected-points` |
 
 The root defaults enable both targeted overlays and declared safety
@@ -567,7 +569,7 @@ promoted. Both Transformer architectures autoregress all six surfaces.
 | `corridor` | Prepared trajectory-overlay data and class weighting; standalone training |
 
 ```bash
-python main.py train --run-dir results/strategy_compare \
+python main.py train --tech tsmc5 --run-dir results/strategy_compare \
   --data-dir results/my_first_nn/data --model transformer \
   --recipe clean sub --size small medium --gpus 0 1 \
   --lr 0.0008 --patience 30 --swa-mode swa --dry-run

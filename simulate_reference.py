@@ -47,12 +47,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--case", nargs="+", choices=circuits, metavar="NAME",
                         help="circuits to simulate (default: all; see --list)")
     parser.add_argument("--tech", nargs="+", type=str.lower, choices=TECHS,
-                        default=["tsmc5"], help="technologies (default: tsmc5)")
+                        help="technologies (required unless --list)")
     parser.add_argument("--run-dir", type=Path, default=Path("results/tutorial"),
                         help="output root under results/ (default: results/tutorial)")
     parser.add_argument("--list", action="store_true",
                         help="list the circuits and their analyses, then exit")
     args = parser.parse_args(argv)
+    if not args.tech and not args.list:
+        parser.error("--tech is required")
     for name in ("case", "tech"):
         values = getattr(args, name) or []
         if len(values) != len(set(values)):

@@ -1102,8 +1102,8 @@ class Parser:
                     "Install: pip install torch"
                 )
 
-            tech_key = (model_params.get('TECH') or "asap7").lower()
-            vt_key = (model_params.get('VT') or "svt").lower()
+            tech_key = str(model_params['TECH']).lower()
+            vt_key = str(model_params['VT']).lower()
             device_key = model_type.lower()
 
             nn_model_path, nn_tech_code = _resolve_nn_checkpoint(

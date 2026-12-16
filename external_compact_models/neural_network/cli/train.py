@@ -24,7 +24,6 @@ from neural_network.training.trainer import train_directnet, train_transformer
 from neural_network.utils.seed import set_seed
 from neural_network.models.encoder_decoder import parameter_matched_config
 
-_ALL_TECH_NAMES = ("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16", "asap7")
 
 SIZE_PRESETS = {
     ("direct", "small"): {
@@ -147,9 +146,6 @@ def _run(args: argparse.Namespace) -> None:
             "--autoregressive-training requires --model transformer"
         )
 
-    excluded = {
-        tech for tech in _ALL_TECH_NAMES if tech != args.tech_scope
-    }
     if args.num_tech_codes is None:
         args.num_tech_codes = tech_scope_vocab_size(args.tech_scope)
 
@@ -167,7 +163,6 @@ def _run(args: argparse.Namespace) -> None:
         "device_type": args.device_type,
         "device_str": "cuda" if args.cuda else "cpu",
         "save_prefix": _make_save_prefix(args),
-        "exclude_techs": excluded,
         "num_tech_codes": args.num_tech_codes,
         "p_unknown": args.p_unknown,
         "max_rows": args.max_rows,

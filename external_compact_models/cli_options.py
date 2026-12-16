@@ -69,7 +69,7 @@ def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7"
     )
     parser.add_argument("--device", choices=["nmos", "pmos", "both"], default="nmos")
     parser.add_argument("--tech", choices=list(techs) + ["all"],
-                        default="asap7")
+                        required=True)
     parser.add_argument("--variants", default="all",
                         help="Comma-separated variant names (default: all)")
 
@@ -122,11 +122,6 @@ def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7"
     parser.add_argument("--n-workers", type=int, default=1,
                         help="Parallel worker count (1 = serial)")
     parser.add_argument("--seed", type=int, default=42)
-
-    # D8
-    parser.add_argument("--finetune-size", type=int, default=0,
-                        help="If >0, also write finetune_<base>.npz with a "
-                             "stratified random subset of N samples (D8)")
 
     # v5 plan §4-B5: dataset versioning + tech exclusion.
     parser.add_argument(

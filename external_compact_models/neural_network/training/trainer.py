@@ -940,7 +940,6 @@ def train_directnet(
     *,
     save_prefix: str,
     tech_scope: str,
-    exclude_techs: Optional[Set[str]] = None,
     num_tech_codes: Optional[int] = None,
     p_unknown: float = 0.1,
     max_rows: Optional[int] = None,
@@ -968,14 +967,11 @@ def train_directnet(
     device = torch.device(device_str)
     print(f"DirectNet on {device}; tech codes={num_tech_codes}, "
           f"p_unknown={p_unknown}")
-    if exclude_techs:
-        print(f"  Excluding techs: {exclude_techs}")
 
     dataset_provenance = _full_terminal_dataset_provenance(data_path)
     train_ds, val_ds, test_ds, normalizer = load_and_split_bsimar(
         data_path, device_type=device_type,
         train_ratio=config.train_ratio, val_ratio=config.val_ratio,
-        exclude_techs=exclude_techs,
         max_rows=max_rows,
         tech_scope=tech_scope,
         split_mode=split_mode,
@@ -1066,7 +1062,6 @@ def train_transformer(
     lr: Optional[float] = None,
     device_str: str = "cpu",
     overwrite: bool = False,
-    exclude_techs: Optional[Set[str]] = None,
     num_tech_codes: Optional[int] = None,
     p_unknown: float = 0.1,
     max_rows: Optional[int] = None,
@@ -1135,8 +1130,6 @@ def train_transformer(
     device = torch.device(device_str)
     print(f"BSIMAR {config.architecture} Transformer on {device}; tech codes={num_tech_codes}, "
           f"p_unknown={p_unknown}")
-    if exclude_techs:
-        print(f"  Excluding techs: {exclude_techs}")
 
     dataset_provenance = _full_terminal_dataset_provenance(data_path)
     # Recorded in the sidecar and marker; every target is autoregressive.
@@ -1145,7 +1138,6 @@ def train_transformer(
 
     train_ds, val_ds, test_ds, normalizer = load_and_split_bsimar(
         data_path, device_type=device_type,
-        exclude_techs=exclude_techs,
         max_rows=max_rows,
         tech_scope=tech_scope,
         split_mode=split_mode,

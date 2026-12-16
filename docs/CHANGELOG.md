@@ -114,6 +114,25 @@ runtime `c617d9c`).
     data-side `--exclude-techs` (prunes `--tech all`), and `--num-tech-codes`
     and `--p-unknown` (the local UNKNOWN row is still trained).
 
+- **A technology is always explicit; no leave-one-out remnants (user,
+  2026-12-16).**
+  - `--tech` is required by every `main.py` stage, the four tutorial scripts
+    and `generate_nn_data.py` (formerly `tsmc5`, or `asap7` for the
+    generator); only `--list` modes run without it. `recipe_train.sh`
+    requires `TECHS`. Device classes require `tech_code` (formerly the
+    UNKNOWN row by default); model classes require `num_tech_codes`
+    (formerly the universal 18 or 22).
+  - Removed: the trainers' and loader's `exclude_techs` (rows of another
+    technology are now always dropped), `--finetune-size` and its
+    `finetune_*.npz` split, which nothing read. `eval/loo_labels.py`, the
+    label-sidecar builder, is now `data/tech_labels.py`.
+  - Evidence against `60d1a82`: identical tiny-training `_best.pt` SHA-256
+    without `exclude_techs`, `array_equal` stamps, and identical DirectNet
+    TSMC5 DC and encoder–decoder TSMC12 lifted-source tables. With
+    `PYCIRCUITSIM_NN_STRICT_TECH_CODE=1` (raise instead of using the UNKNOWN
+    row) the root suite and the TSMC7 gates pass. Root suite 1,311,
+    bsim_cmg not-slow 303.
+
 ### V7.8.0 — encoder–decoder merge and full re-run
 
 2026-12-08. No checkpoint promoted; published scores remain V7.7.6 until the

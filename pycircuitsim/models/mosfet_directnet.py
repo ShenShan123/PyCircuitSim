@@ -213,7 +213,8 @@ class _FullTerminalNNBase(Component):
         L: float,
         NFIN: float,
         temperature: float = 300.15,
-        tech_code: Optional[int] = None,
+        *,
+        tech_code: int,
         multiplier: float = 1.0,
     ) -> None:
         super().__init__(name, nodes, None)
@@ -238,8 +239,9 @@ class _FullTerminalNNBase(Component):
                 f"permutation of {list(_OUTPUT_COLUMNS)}, got "
                 f"{list(self._model_output_columns)}")
 
-        self._tech_code = (
-            num_tech_codes - 1 if tech_code is None else int(tech_code))
+        # The caller names the (tech, VT) row; the parser maps it through
+        # local_variant_code. There is no technology-agnostic default.
+        self._tech_code = int(tech_code)
         if not 0 <= self._tech_code < num_tech_codes:
             raise ValueError(
                 f"tech_code {self._tech_code} is outside checkpoint vocab")

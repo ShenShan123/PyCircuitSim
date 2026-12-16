@@ -5,9 +5,8 @@ training and autoregressive inference at test time.
 
 Input: 7-dim continuous [V(4), NFIN_log, L, T] plus a discrete integer
 ``tech_code`` per sample. The tech code is looked up in an ``nn.Embedding``
-table, providing a learned representation of the technology variant.
-This supports a reserved UNKNOWN code for zero-shot inference on unseen
-technologies.
+table holding one row per VT variant of the model's single technology,
+plus a reserved UNKNOWN row for a VT outside that vocabulary.
 
 Three context tokens (voltage / geometry / tech-embedding) feed into the
 Transformer, followed by AR target tokens with causal masking.
@@ -64,8 +63,8 @@ class TransformerEncoderModel(nn.Module):
         num_tech_codes: Vocabulary size for the tech embedding.
         tech_embed_dropout: During training, probability of replacing the
             real tech code with ``unknown_code_id``. Trains the UNKNOWN
-            embedding to serve as a generic-device representation
-            for zero-shot inference.
+            row, which the parser falls back to (with a warning) for a VT
+            outside the technology's vocabulary.
         unknown_code_id: Index of the UNKNOWN slot inside the embedding
             vocabulary. Per-tech local vocabs (Rule 16) place it at
             ``num_tech_codes - 1``; ``None`` derives exactly that.
@@ -86,7 +85,7 @@ class TransformerEncoderModel(nn.Module):
         dim_feedforward: int = 1024,
         dropout: float = 0.2,
         *,
-        num_tech_codes: int = 22,
+        num_tech_codes: int,
         tech_embed_dropout: float = 0.0,
         unknown_code_id: int | None = None,
     ) -> None:

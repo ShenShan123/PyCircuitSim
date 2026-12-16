@@ -20,17 +20,20 @@ class DirectNet(nn.Module):
         hidden_dim: int = 384,
         n_layers: int = 6,
         output_dim: int = 6,
-        num_tech_codes: int = 18,
+        *,
+        num_tech_codes: int,
         tech_embed_dim: int = 32,
         tech_embed_dropout: float = 0.1,
-        unknown_code_id: int = 17,
+        unknown_code_id: int | None = None,
     ) -> None:
         super().__init__()
         self.output_dim = output_dim
         self.num_tech_codes = num_tech_codes
         self.tech_embed_dim = tech_embed_dim
         self._tech_embed_dropout = tech_embed_dropout
-        self._unknown_code_id = unknown_code_id
+        # UNKNOWN is the tail slot of the per-technology vocabulary.
+        self._unknown_code_id = (
+            num_tech_codes - 1 if unknown_code_id is None else unknown_code_id)
 
         self.tech_embedding = nn.Embedding(num_tech_codes, tech_embed_dim)
         layers: list[nn.Module] = []

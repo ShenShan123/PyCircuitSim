@@ -1167,6 +1167,7 @@ def test_transformer_defaults_to_the_six_surface_contract() -> None:
         num_layers=1,
         dim_feedforward=16,
         dropout=0.0,
+        num_tech_codes=2,
     )
     inputs = torch.zeros((2, 7))
     codes = torch.zeros(2, dtype=torch.long)

@@ -33,7 +33,7 @@ class TransformerEncoderDecoderModel(TransformerEncoderModel):
         *,
         num_encoder_layers: int = 1,
         num_decoder_layers: int = 2,
-        num_tech_codes: int = 5,
+        num_tech_codes: int,
         tech_embed_dropout: float = 0.0,
         unknown_code_id: int | None = None,
     ) -> None:

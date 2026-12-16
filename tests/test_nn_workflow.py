@@ -16,7 +16,7 @@ import main as cli
 
 def test_generation_controls_are_forwarded_to_the_backend(tmp_path: Path) -> None:
     args = cli.parse_args([
-        "data", "--run-dir", str(tmp_path), "--dry-run", "--device", "nmos",
+        "data", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run", "--device", "nmos",
         "--sampler", "lhs", "--n-lhs-samples", "123", "--temperatures", "280,300",
         "--voltage-box-factor", "1.8", "--variants", "lvt", "--data-seed", "7",
         "--data-version", "custom", "--no-data-enable-inv-trip",
@@ -32,7 +32,7 @@ def test_generation_controls_are_forwarded_to_the_backend(tmp_path: Path) -> Non
 
 def test_training_loss_and_rollout_options_reach_the_existing_trainer(tmp_path: Path) -> None:
     args = cli.parse_args([
-        "train", "--dry-run", "--run-dir", str(tmp_path), "--model", "transformer",
+        "train", "--tech", "tsmc5", "--dry-run", "--run-dir", str(tmp_path), "--model", "transformer",
         "--recipe", "sub", "--autoregressive-training", "--lam-subthresh", "0.2",
         "--class-weights", "subvt_off=3", "--swa-mode", "swa",
         "--lr", "0.0002", "--patience", "12", "--split-mode", "random",
@@ -46,7 +46,7 @@ def test_training_loss_and_rollout_options_reach_the_existing_trainer(tmp_path: 
 
 def test_named_evaluation_selects_only_requested_cases() -> None:
     args = cli.parse_args([
-        "evaluate", "--circuit", "ring_osc", "current_mirror", "--dry-run",
+        "evaluate", "--tech", "tsmc5", "--circuit", "ring_osc", "current_mirror", "--dry-run",
         "--device-suite", "nn_multi_tech_dc",
     ])
     assert set(args.pools) == {"clean", "simple_v2"}
@@ -58,7 +58,7 @@ _BACKEND_SAMPLES = {
         "device": "both", "tech": "tsmc7", "variants": "lvt",
         "temperatures": "280,310", "n_lhs_samples": "123", "voltage_box_factor": "1.8",
         "sampler": "lhs", "grid_per_axis": "13", "vbs_levels": "3", "hot_per_axis": "7",
-        "jitter_sigma_frac": "0.03", "n_workers": "2", "seed": "17", "finetune_size": "80",
+        "jitter_sigma_frac": "0.03", "n_workers": "2", "seed": "17",
         "version": "trial", "exclude_techs": "tsmc16", "enable_inv_trip": True,
         "enable_subvt_off": True, "dc_solve_tol": "1e-13", "max_l_ratio": "1.2",
         "allow_rejected_points": True, "allow_safety_rejections": True, "data_dir": "/tmp/data",
@@ -107,7 +107,7 @@ def test_every_backend_option_survives_root_command_dispatch(
     if mode != "alias" and name not in shared[prefix]:
         flag = f"--{prefix}-{name.replace('_', '-')}"
     stage = "flow" if mode == "flow" else prefix
-    argv = [stage, "--dry-run"]
+    argv = [stage, "--dry-run", "--tech", "tsmc5"]
     if prefix == "train":
         argv += ["--model", "transformer", "--device", "both" if stage == "flow" else "nmos"]
     argv += [flag] if value is True else [flag, str(value)]
@@ -149,7 +149,7 @@ def test_generator_public_inputs_have_cli_controls() -> None:
     for action in backend._actions if isinstance(action, argparse._StoreTrueAction)
 ])
 def test_boolean_options_can_be_explicitly_disabled(prefix: str, flag: str) -> None:
-    argv = [prefix, "--dry-run", f"--{prefix}-{flag[2:]}", f"--no-{prefix}-{flag[2:]}"]
+    argv = [prefix, "--dry-run", "--tech", "tsmc5", f"--{prefix}-{flag[2:]}", f"--no-{prefix}-{flag[2:]}"]
     if prefix == "train":
         argv += ["--model", "transformer"]
     args = cli.parse_args(argv)
@@ -160,9 +160,9 @@ def test_boolean_options_can_be_explicitly_disabled(prefix: str, flag: str) -> N
 @pytest.mark.parametrize("flag", ("--overshoot-per-axis", "--n-vbs-lhs"))
 def test_experimental_overlay_counts_reject_negative_values(flag: str) -> None:
     with pytest.raises(SystemExit) as exc:
-        cli.parse_args(["data", "--dry-run", flag, "-1"])
+        cli.parse_args(["data", "--tech", "tsmc5", "--dry-run", flag, "-1"])
     assert exc.value.code == 2
-    args = cli.parse_args(["data", "--dry-run", flag, "0"])
+    args = cli.parse_args(["data", "--tech", "tsmc5", "--dry-run", flag, "0"])
     assert all(command[command.index(flag) + 1] == "0"
                for _, command in cli.generation_commands(args))
 
@@ -184,7 +184,8 @@ def test_generator_dispatches_overlay_and_verbosity_controls(
 
     monkeypatch.setattr(generator, "generate_dataset", capture)
     monkeypatch.setenv("NN_DC_SOLVE_TOL", "1e-12")
-    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--data-dir", str(tmp_path), *options])
+    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--tech", "asap7",
+                                      "--data-dir", str(tmp_path), *options])
     with pytest.raises(CapturedGeneration):
         generator.main()
     assert captured["overshoot_per_axis"] == (4 if options else 0)
@@ -213,7 +214,7 @@ def test_generation_supports_diagnostic_modes_without_training(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Each technology gets its own dataset; no command mixes technologies."""
-    args = cli.parse_args(["data", "--tech=tsmc7", "--allow-rejected-points", "--finetune-size", "50",
+    args = cli.parse_args(["data", "--tech=tsmc7", "--allow-rejected-points",
                            "--run-dir", str(tmp_path), "--dry-run"])
     commands = cli.generation_commands(args)
     assert len(commands) == 2
@@ -226,6 +227,18 @@ def test_generation_supports_diagnostic_modes_without_training(
     monkeypatch.setattr(cli, "run_command", lambda name, command, env, root: calls.append(name))
     assert cli.execute(args, cli.environment(args)) == 0
     assert calls == ["data-tsmc7-nmos", "data-tsmc7-pmos"]
+
+
+@pytest.mark.parametrize("stage", ("data", "train", "evaluate", "flow"))
+def test_every_stage_requires_a_technology(
+    stage: str, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Every NN model is per-technology; no stage may pick one by default."""
+    with pytest.raises(SystemExit) as exc:
+        cli.parse_args([stage, "--dry-run"])
+    assert exc.value.code == 2
+    assert "--tech is required" in capsys.readouterr().err
+    assert cli.parse_args(["evaluate", "--list-cases"]).tech == []
 
 
 def test_custom_training_inputs_names_and_explicit_overrides(tmp_path: Path) -> None:
@@ -250,7 +263,7 @@ def test_custom_training_inputs_names_and_explicit_overrides(tmp_path: Path) -> 
 ))
 def test_invalid_evaluation_selection_fails_before_any_work(options: list[str]) -> None:
     with pytest.raises(SystemExit) as exc:
-        cli.main(["evaluate", "--dry-run", *options])
+        cli.main(["evaluate", "--tech", "tsmc5", "--dry-run", *options])
     assert exc.value.code == 2
 
 
@@ -274,7 +287,7 @@ def test_flow_executes_the_same_commands_as_the_separate_stages(
     monkeypatch.setattr(cli, "run_command", capture)
     monkeypatch.setattr(cli, "evaluation_verdict", lambda *args: 0)
     for stage in ("data", "train", "evaluate", "flow"):
-        args = cli.parse_args([stage, "--run-dir", str(tmp_path), "--dry-run"])
+        args = cli.parse_args([stage, "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run"])
         args.dry_run = False
         assert cli.execute(args, cli.environment(args)) == 0
         if stage == "evaluate":
@@ -290,7 +303,7 @@ def test_flow_executes_the_same_commands_as_the_separate_stages(
 
 
 def test_all_remains_an_alias_for_flow() -> None:
-    assert cli.parse_args(["all", "--dry-run"]).stage == "flow"
+    assert cli.parse_args(["all", "--tech", "tsmc5", "--dry-run"]).stage == "flow"
 
 
 @pytest.mark.parametrize("argv", (
@@ -312,7 +325,7 @@ def test_preview_works_outside_repo_without_writing(
 ) -> None:
     output = tmp_path / "run with spaces"
     result = subprocess.run(
-        [sys.executable, str(cli.ROOT / "main.py"), stage,
+        [sys.executable, str(cli.ROOT / "main.py"), stage, "--tech", "tsmc5",
          "--run-dir", str(output), "--dry-run"],
         cwd=tmp_path, capture_output=True, text=True, timeout=30,
     )
@@ -333,7 +346,7 @@ def test_preview_works_outside_repo_without_writing(
 ))
 def test_bad_flow_options_fail_before_any_work(options: list[str]) -> None:
     with pytest.raises(SystemExit) as exc:
-        cli.main(["flow", "--dry-run", *options])
+        cli.main(["flow", "--tech", "tsmc5", "--dry-run", *options])
     assert exc.value.code == 2
 
 
@@ -343,7 +356,7 @@ def test_child_environment_cannot_inherit_experiment_pins(
     monkeypatch.setenv("PYCIRCUITSIM_NN_AR_CACHE", "1")
     monkeypatch.setenv("V710_TEST_BYPASS_MANIFEST", "1")
     monkeypatch.setenv("BSIMAR_CHECKPOINT_DIR", "/old/control")
-    args = cli.parse_args(["evaluate", "--run-dir", str(tmp_path), "--dry-run"])
+    args = cli.parse_args(["evaluate", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run"])
     env = cli.environment(args)
     assert "PYCIRCUITSIM_NN_AR_CACHE" not in env
     assert "V710_TEST_BYPASS_MANIFEST" not in env
@@ -365,7 +378,7 @@ def test_failed_data_stage_never_starts_training(
         raise RuntimeError("generator failed")
 
     monkeypatch.setattr(cli, "run_command", fail)
-    assert cli.main(["flow", "--run-dir", str(tmp_path / "results/run")]) == 2
+    assert cli.main(["flow", "--tech", "tsmc5", "--run-dir", str(tmp_path / "results/run")]) == 2
     assert calls == ["data-tsmc5-nmos"]
 
 
@@ -374,7 +387,7 @@ def test_data_stage_refuses_to_replace_an_existing_dataset(tmp_path: Path) -> No
     data.mkdir()
     existing = data / "tsmc5_dnf_nmos.npz"
     existing.write_bytes(b"preserved control")
-    args = cli.parse_args(["data", "--run-dir", str(tmp_path), "--dry-run"])
+    args = cli.parse_args(["data", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run"])
     with pytest.raises(ValueError, match="already exists"):
         cli.check_outputs(args)
     assert existing.read_bytes() == b"preserved control"
@@ -456,7 +469,7 @@ def test_training_matrix_uses_shared_datasets_and_distinct_bundles(tmp_path: Pat
 def test_root_and_backends_accept_the_planned_commands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    args = cli.parse_args(["flow", "--run-dir", str(tmp_path), "--dry-run"])
+    args = cli.parse_args(["flow", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run"])
     # Capture the exact launcher commands and ask each argparse backend for help.
     args.dry_run = False
     commands: list[list[str]] = []
@@ -503,7 +516,7 @@ def test_child_failure_preserves_output_and_propagates(tmp_path: Path) -> None:
 def test_preflight_requires_clean_source_before_expensive_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    args = cli.parse_args(["data", "--run-dir", str(tmp_path), "--dry-run"])
+    args = cli.parse_args(["data", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run"])
     monkeypatch.setattr(cli.subprocess, "check_output", lambda *args, **kwargs: " M solver.py\n")
     with pytest.raises(ValueError, match="clean Git worktree"):
         cli.preflight(args, cli.environment(args))
@@ -513,7 +526,7 @@ def test_preflight_requires_clean_source_before_expensive_work(
 def test_preflight_resolves_physical_gpus_and_pins_the_selected_interpreter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    args = cli.parse_args(["train", "--run-dir", str(tmp_path), "--dry-run", "--gpus", "0", "3"])
+    args = cli.parse_args(["train", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run", "--gpus", "0", "3"])
     calls: list[tuple[list[str], dict[str, str]]] = []
 
     def query(command: list[str], **kwargs: object) -> str:
@@ -542,7 +555,7 @@ def test_preflight_resolves_physical_gpus_and_pins_the_selected_interpreter(
 def test_evaluation_preflight_fails_before_dispatch_when_inputs_are_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str,
 ) -> None:
-    args = cli.parse_args(["evaluate", "--run-dir", str(tmp_path), "--dry-run",
+    args = cli.parse_args(["evaluate", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run",
                           "--model", "transformer"])
     monkeypatch.setattr(cli.subprocess, "check_output", lambda *args, **kwargs: "")
     monkeypatch.setattr(cli.subprocess, "run", lambda *args, **kwargs: None)
@@ -565,7 +578,7 @@ def test_evaluation_preflight_fails_before_dispatch_when_inputs_are_missing(
 def test_parallel_training_keeps_each_job_on_its_selected_gpu(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    args = cli.parse_args(["train", "--run-dir", str(tmp_path), "--dry-run", "--gpus", "0", "3"])
+    args = cli.parse_args(["train", "--tech", "tsmc5", "--run-dir", str(tmp_path), "--dry-run", "--gpus", "0", "3"])
     args.dry_run = False
     seen: dict[str, str] = {}
 
@@ -583,7 +596,7 @@ def test_main_preserves_verdict_and_excludes_concurrent_writers(
 ) -> None:
     monkeypatch.setattr(cli, "ROOT", tmp_path)
     monkeypatch.setattr(cli, "preflight", lambda args, env: None)
-    argv = ["evaluate", "--run-dir", "results/run"]
+    argv = ["evaluate", "--tech", "tsmc5", "--run-dir", "results/run"]
 
     def execute(args: object, env: dict[str, str]) -> int:
         assert cli.main(argv) == 2  # The outer workflow owns the run lock.
@@ -595,10 +608,10 @@ def test_main_preserves_verdict_and_excludes_concurrent_writers(
 
 def test_old_dataset_pin_is_validated_before_any_stage() -> None:
     with pytest.raises(SystemExit) as exc:
-        cli.main(["evaluate", "--dataset-source-commit", "typo", "--dry-run"])
+        cli.main(["evaluate", "--tech", "tsmc5", "--dataset-source-commit", "typo", "--dry-run"])
     assert exc.value.code == 2
     with pytest.raises(SystemExit) as exc:
-        cli.main(["flow", "--dataset-source-commit", "a" * 40, "--dry-run"])
+        cli.main(["flow", "--tech", "tsmc5", "--dataset-source-commit", "a" * 40, "--dry-run"])
     assert exc.value.code == 2
-    args = cli.parse_args(["evaluate", "--dataset-source-commit", "a" * 40, "--dry-run"])
+    args = cli.parse_args(["evaluate", "--tech", "tsmc5", "--dataset-source-commit", "a" * 40, "--dry-run"])
     assert cli.environment(args)["V710_DATASET_SOURCE_COMMIT"] == "a" * 40

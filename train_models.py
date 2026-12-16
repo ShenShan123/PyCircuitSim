@@ -12,9 +12,9 @@ Training uses the clean recipe (seed 42, EMA). This is a thin front end to
 losses and every trainer option.
 
 Examples:
-  python train_models.py --dry-run
-  python train_models.py --model direct --gpus 0
-  python train_models.py --model direct transformer --size small medium --gpus 0 2
+  python train_models.py --tech tsmc5 --dry-run
+  python train_models.py --tech tsmc5 --model direct --gpus 0
+  python train_models.py --tech tsmc5 --model direct transformer --size small medium --gpus 0 2
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--size", nargs="+", choices=workflow.SIZES, default=["small"],
                         help="size presets (default: small)")
     parser.add_argument("--tech", nargs="+", type=str.lower, choices=workflow.TECHS,
-                        default=["tsmc5"], help="technologies (default: tsmc5)")
+                        required=True, help="technologies; every NN model is per-technology")
     parser.add_argument("--gpus", nargs="+", metavar="ID",
                         help="physical GPU IDs, one job per GPU (default: CPU)")
     parser.add_argument("--epochs", type=workflow.positive,

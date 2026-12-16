@@ -5,15 +5,12 @@ Usage (from PyCMG root):
     python scripts/generate_nn_data.py --device both --tech tsmc5
     python scripts/generate_nn_data.py --device nmos --tech asap7
     python scripts/generate_nn_data.py --device both --tech tsmc7 --n-workers 8
-    python scripts/generate_nn_data.py --device both --tech tsmc7 \
-        --finetune-size 8000
 
 Phase D rewrite features:
     --n-workers N           : parallelize bins via multiprocessing.Pool (D4)
     --temperatures T1,T2..  : Kelvin temperature sweep (D1)
     --n-lhs-samples N       : LHS sample budget per bin (D3)
     --voltage-box-factor F  : Vg/Vd/Vbs box width in units of VDD (D3)
-    --finetune-size N       : also write a stratified finetune split (D8)
 
 Output goes to --data-dir (default: ../../neural_network/data/datasets/).
 """
@@ -29,7 +26,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import numpy as np
 
 from cli_options import generation_parser
 from pycmg.nn_config import TECH_CONFIGS
@@ -38,7 +34,6 @@ from pycmg.nn_generate import (
 )
 from pycmg.sweep import save_npz
 
-from neural_network.data.sampling import stratified_sample_indices
 from neural_network.data.contracts import (
     dataset_filename,
 )
@@ -50,51 +45,6 @@ def _default_data_dir() -> Path:
     return (project_root / "external_compact_models" / "neural_network"
             / "data" / "datasets")
 
-
-
-def _save_finetune_split(
-    full: dict,
-    parent_path: Path,
-    out_path: Path,
-    n_samples: int,
-    seed: int,
-) -> None:
-    """Write a subset stratified by geometry, process variant, and class."""
-    n_total = full["inputs"].shape[0]
-    n = min(n_samples, n_total)
-    sample_class_full = full.get("sample_class")
-    if sample_class_full is None:
-        sample_class_full = np.full(n_total, -1, dtype=np.int8)
-    strata = np.column_stack([full["geometry"], sample_class_full])
-    idx = stratified_sample_indices(strata, n, seed)
-
-    sample_class = full.get("sample_class")
-    if sample_class is not None:
-        sample_class = sample_class[idx]
-
-    metadata = dict(full["metadata"])
-    metadata.update({
-        "dataset_variant": (
-            f"{metadata.get('dataset_variant', 'generated')}_finetune_stratified"
-        ),
-        "requested_rows": np.int64(len(idx)),
-        "kept_rows": np.int64(len(idx)),
-        "rejected_rows": np.int64(0),
-        "dropped_bins": np.int64(0),
-        "allow_rejected_points": np.bool_(False),
-        "parent_dataset": parent_path.name,
-        "parent_dataset_sha256": _sha256(parent_path),
-    })
-    save_npz(
-        full["inputs"][idx],
-        full["geometry"][idx],
-        full["outputs"][idx],
-        out_path,
-        metadata=metadata,
-        sample_class=sample_class,
-    )
-    _write_completion_marker(out_path, len(idx), metadata)
-    print(f"  Fine-tune split: {n:,} samples -> {out_path}")
 
 
 def _sha256(path: Path) -> str:
@@ -219,11 +169,6 @@ def main() -> None:
                      sample_class=data.get("sample_class"))
             _write_completion_marker(out, data["inputs"].shape[0], data["metadata"])
             print(f"  Wrote {out} ({data['inputs'].shape[0]:,} rows)")
-            if args.finetune_size > 0:
-                ft_out = data_dir / f"finetune_{out.name}"
-                _save_finetune_split(
-                    data, out, ft_out, args.finetune_size, seed=args.seed,
-                )
 
 
 if __name__ == "__main__":

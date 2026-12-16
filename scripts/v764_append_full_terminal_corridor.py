@@ -40,7 +40,7 @@ from neural_network.data.contracts import (  # noqa: E402
     FULL_TERMINAL_OUTPUT_CONTRACT,
 )
 from neural_network.data.dataset import validate_canonical_dataset  # noqa: E402
-from neural_network.eval.loo_labels import (  # noqa: E402
+from neural_network.data.tech_labels import (  # noqa: E402
     get_or_build_tech_variant_labels,
     write_sidecar_meta,
 )

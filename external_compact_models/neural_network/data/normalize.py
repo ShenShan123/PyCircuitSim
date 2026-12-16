@@ -38,8 +38,8 @@ _OUTPUT_LOG_FLOORS = {
     "qg": 1e-19, "qd": 1e-19, "qb": 1e-19,
 }
 
-# LOO sprint S2 (2026-04-10): pin gmb / qb scales so a TSMC-only train
-# pool cannot collapse them below physically meaningful magnitudes.
+# Floor the qb asinh scale (2026-04-10) so a training pool cannot collapse
+# it below a physically meaningful magnitude.
 _OUTPUT_ASINH_SCALE_MIN = {"qb": 1e-15}
 
 

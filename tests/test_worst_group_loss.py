@@ -168,7 +168,7 @@ def test_bin_identity_matches_real_boundary_selection_not_geometry(monkeypatch: 
 def test_preparation_preserves_ids_and_rejects_heldout_scales(monkeypatch: pytest.MonkeyPatch,
                                                            tmp_path: Path) -> None:
     from neural_network.data import worst_group
-    from neural_network.eval import loo_labels
+    from neural_network.data import tech_labels
     path = tmp_path / "fixture.npz"
     geometry = np.zeros((3, 15))
     geometry[:, :3] = [10., 16e-9, 300.15]
@@ -176,7 +176,7 @@ def test_preparation_preserves_ids_and_rejects_heldout_scales(monkeypatch: pytes
              outputs=np.array([[1.] * 6, [3.] * 6, [1e9] * 6]), geometry=geometry,
              inputs=np.array([[1e-3, .2, 0, 0], [-1e-3, .2, 0, 0], [.1, .2, 0, 0]]),
              meta_output_columns=np.array(FULL_TERMINAL_OUTPUT_COLUMN_ORDER))
-    monkeypatch.setattr(loo_labels, "get_or_build_tech_variant_labels",
+    monkeypatch.setattr(tech_labels, "get_or_build_tech_variant_labels",
                         lambda *args, **kwargs: np.zeros(3, dtype=np.int64))
     monkeypatch.setattr(worst_group, "resolve_pdk_bins",
                         lambda geometry, codes, device: (np.full(len(geometry), "pdk.1"), {}))

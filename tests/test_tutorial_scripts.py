@@ -36,7 +36,7 @@ def test_stage_one_and_stage_four_default_to_the_same_circuits(
     forwarded: list[list[str]],
 ) -> None:
     """Every circuit simulated in stage 1 is scored by default in stage 4."""
-    assert evaluate_models.main([]) == 0
+    assert evaluate_models.main(["--tech", "tsmc5"]) == 0
     argv = forwarded[0]
     pools = argv[argv.index("--pools") + 1:]
     _, selected = workflow.select_cases(pools, None, None)
@@ -49,7 +49,7 @@ def test_stage_one_and_stage_four_default_to_the_same_circuits(
 def test_evaluate_case_selection_is_split_by_group_without_dropping_names(
     forwarded: list[list[str]],
 ) -> None:
-    evaluate_models.main(["--case", "ring_osc", "device_integrity", "nand2",
+    evaluate_models.main(["--tech", "tsmc5", "--case", "ring_osc", "device_integrity", "nand2",
                           "--dry-run"])
     argv = forwarded[0]
 
@@ -64,7 +64,7 @@ def test_stage_wrappers_forward_the_shared_run_selection(
     forwarded: list[list[str]],
 ) -> None:
     generate_data.main(["--tech", "tsmc5", "tsmc12", "--workers", "8"])
-    train_models.main(["--model", "direct", "transformer", "--gpus", "0", "2",
+    train_models.main(["--tech", "tsmc5", "tsmc12", "--model", "direct", "transformer", "--gpus", "0", "2",
                        "--epochs", "3"])
     data, train = forwarded
 
@@ -77,11 +77,16 @@ def test_stage_wrappers_forward_the_shared_run_selection(
 
 @pytest.mark.parametrize("module, argv", (
     (generate_data, ["--tech", "tsmc5", "tsmc5"]),
-    (train_models, ["--size", "small", "small"]),
-    (evaluate_models, ["--case", "opamp", "opamp"]),
-    (evaluate_models, ["--case", "not_a_case"]),
-    (simulate_reference, ["--case", "opamp", "opamp"]),
-    (simulate_reference, ["--run-dir", "/tmp/outside"]),
+    (train_models, ["--tech", "tsmc5", "--size", "small", "small"]),
+    (evaluate_models, ["--tech", "tsmc5", "--case", "opamp", "opamp"]),
+    (evaluate_models, ["--tech", "tsmc5", "--case", "not_a_case"]),
+    (simulate_reference, ["--tech", "tsmc5", "--case", "opamp", "opamp"]),
+    (simulate_reference, ["--tech", "tsmc5", "--run-dir", "/tmp/outside"]),
+    # Every NN model is per-technology, so no stage picks one by default.
+    (generate_data, []),
+    (train_models, ["--model", "direct"]),
+    (evaluate_models, ["--case", "opamp"]),
+    (simulate_reference, ["--case", "opamp"]),
 ))
 def test_bad_selections_fail_before_any_work(
     module: object, argv: list[str], forwarded: list[list[str]],
@@ -91,6 +96,12 @@ def test_bad_selections_fail_before_any_work(
 
     assert raised.value.code == 2
     assert forwarded == []
+
+
+def test_listing_cases_needs_no_technology(forwarded: list[list[str]]) -> None:
+    """Listing names runs nothing, so it is the one mode without --tech."""
+    assert evaluate_models.main(["--list"]) == 0
+    assert "--list-cases" in forwarded[0] and "--tech" not in forwarded[0]
 
 
 def test_reference_failure_is_reported_and_not_green(
@@ -108,7 +119,7 @@ def test_reference_failure_is_reported_and_not_green(
     monkeypatch.setattr(simulate_reference, "plot_trace", lambda *args: None)
     monkeypatch.setattr(simulate_reference, "ROOT", tmp_path)
 
-    code = simulate_reference.main(["--case", "source_follower",
+    code = simulate_reference.main(["--tech", "tsmc5", "--case", "source_follower",
                                     "--run-dir", "results/run"])
 
     root = tmp_path / "results/run/reference"

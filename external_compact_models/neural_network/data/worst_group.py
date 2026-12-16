@@ -182,7 +182,7 @@ def prepare_worst_group(
     ``label_bounds`` records each canonical surface's training-label
     [min, max]; the loss then evaluates W only inside that range.
     """
-    from neural_network.eval.loo_labels import get_or_build_tech_variant_labels
+    from neural_network.data.tech_labels import get_or_build_tech_variant_labels
 
     if (device_type not in {"nmos", "pmos"} or not np.isfinite(weak_current)
             or weak_current <= 0 or not np.isfinite(origin_voltage) or origin_voltage <= 0):

@@ -9,8 +9,8 @@ families train on the same files. This is a thin front end to
 generator option.
 
 Examples:
-  python generate_data.py --dry-run
-  python generate_data.py --workers 8
+  python generate_data.py --tech tsmc5 --dry-run
+  python generate_data.py --tech tsmc5 --workers 8
   python generate_data.py --tech tsmc5 tsmc12 --workers 8
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         allow_abbrev=False,
     )
     parser.add_argument("--tech", nargs="+", type=str.lower, choices=workflow.TECHS,
-                        default=["tsmc5"], help="technologies (default: tsmc5)")
+                        required=True, help="technologies; every NN model is per-technology")
     parser.add_argument("--workers", type=workflow.positive, default=4,
                         help="generator processes per dataset (default: 4)")
     parser.add_argument("--run-dir", type=Path, default=Path("results/tutorial"),

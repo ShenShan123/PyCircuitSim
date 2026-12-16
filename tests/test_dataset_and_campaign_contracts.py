@@ -259,7 +259,7 @@ def test_loader_passes_full_combo_strata_to_grouped_split(
     )
     tech_codes = np.asarray([0, 0, 1, 1, 1, 1])
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: tech_codes,
     )
     observed: List[np.ndarray] = []
@@ -303,7 +303,7 @@ def test_training_overlay_moves_its_whole_combo_stratum_to_train(
         meta_sample_class_names=np.asarray(["grid", "traj_corridor"]),
     )
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(6, dtype=int),
     )
     monkeypatch.setattr(
@@ -340,7 +340,7 @@ def test_training_overlay_rejects_unknown_class_and_random_split(
         meta_sample_class_names=np.asarray(["grid", "traj_corridor"]),
     )
     monkeypatch.setattr(
-        "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
+        "neural_network.data.tech_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(3, dtype=int),
     )
 
