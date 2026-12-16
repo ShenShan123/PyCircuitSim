@@ -103,11 +103,16 @@ runtime `c617d9c`).
       former not-found sentinels now raise.
     - The five `tests/perf` gates on `released_checkpoints/v772_r2`: 80/80
       checks pass.
-    - Root suite 1,308 passed.
+    - Root suite 1,305 passed; bsim_cmg `-m "not slow"` 303 passed.
+    The training-side `--exclude-techs`, inert once every other technology
+    is excluded automatically, is removed too. A custom `--exp-name` must
+    keep the `{tech}_dnf_`/`{tech}_tff_` prefix to load.
   - Kept on purpose: the marker values `directnet-full`/`bsimar-full`, the
     decoder-only default for a sidecar without `architecture` (V7.7.2
-    bundles), `canonical_model_family` for rows written before V7.8.1, and
-    the `--exclude-techs` data option, which prunes `--tech all`.
+    bundles), `canonical_model_family` for rows written before V7.8.1, the
+    registry codes and `UNKNOWN_CODE_ID` that dataset labels store, the
+    data-side `--exclude-techs` (prunes `--tech all`), and `--num-tech-codes`
+    and `--p-unknown` (the local UNKNOWN row is still trained).
 
 ### V7.8.0 — encoder–decoder merge and full re-run
 

@@ -137,8 +137,8 @@ def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7"
     )
     parser.add_argument(
         "--exclude-techs", default="",
-        help="Comma-separated tech names to exclude from generation "
-             "(case-insensitive). Common v5 use: --exclude-techs asap7.",
+        help="Comma-separated tech names to drop from --tech all "
+             "(case-insensitive).",
     )
 
     # v5p (V5'): inv_trip overlay is now opt-in. Default off matches the
@@ -239,7 +239,6 @@ def training_parser(tech_scopes: Sequence[str] = ("tsmc5", "tsmc6", "tsmc7", "ts
     parser.add_argument("--worst-group-bound-labels", action="store_true",
                         help="Evaluate W only inside each surface's training-label range")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--exclude-techs", type=str)
     parser.add_argument("--num-tech-codes", type=int)
     parser.add_argument("--p-unknown", type=float, default=0.1)
     parser.add_argument(

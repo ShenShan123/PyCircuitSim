@@ -541,7 +541,7 @@ training-ready.
 
 | Trainer configuration | Arguments |
 |---|---|
-| Explicit input and split | `--data`, `--max-rows`, `--split-mode combo\|random`, `--exclude-techs` |
+| Explicit input and split | `--data`, `--max-rows`, `--split-mode combo\|random` |
 | Optimizer and stopping | `--epochs`, `--batch-size`, `--lr`, `--patience` |
 | Averaging and initialization | `--swa-mode none\|ema\|swa`, `--ema-decay`, `--init-from` |
 | Precision and repeatability | `--amp`, `--cuda` (physical GPU 0), `--seed`; use `--gpus` for an explicit GPU list |
@@ -577,7 +577,9 @@ Recipe bundles use `{tech}_{tag}_{recipe}_{size}_{device}`; `clean` keeps the
 `{tech}_{tag}_{size}_{device}` stem. Match `--recipe` when evaluating. Keep
 differently configured runs in distinct directories. `--data` requires one
 technology and one polarity; `--exp-name` requires one technology, model,
-size and recipe. `flow` uses the canonical per-technology names. It rejects
+size and recipe. The simulator loads a bundle only when its stem starts with
+`{tech}_dnf_` or `{tech}_tff_`, because the stem selects the technology's
+embedding vocabulary; a custom `--exp-name` must keep that prefix. `flow` uses the canonical per-technology names. It rejects
 versioned and diagnostic datasets, custom names, and corridor
 preparation before it starts.
 

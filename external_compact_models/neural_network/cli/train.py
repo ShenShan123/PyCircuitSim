@@ -147,14 +147,9 @@ def _run(args: argparse.Namespace) -> None:
             "--autoregressive-training requires --model transformer"
         )
 
-    auto_excluded = {
+    excluded = {
         tech for tech in _ALL_TECH_NAMES if tech != args.tech_scope
     }
-    explicit_excluded = (
-        {tech.strip().lower() for tech in args.exclude_techs.split(",")}
-        if args.exclude_techs else set()
-    )
-    excluded = auto_excluded | explicit_excluded
     if args.num_tech_codes is None:
         args.num_tech_codes = tech_scope_vocab_size(args.tech_scope)
 

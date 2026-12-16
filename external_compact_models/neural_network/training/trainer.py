@@ -304,9 +304,8 @@ def _assert_codes_in_vocab(
     raise ValueError(
         f"tech_scope={tech_scope!r}: dataset carries tech code(s) outside "
         f"the embedding vocabulary (num_tech_codes={num_tech_codes}, valid "
-        f"0..{num_tech_codes - 1}): {named}. Drop those rows with "
-        f"--exclude-techs, or size the vocabulary with --num-tech-codes "
-        f"and warm-start from a checkpoint that has the extra rows.")
+        f"0..{num_tech_codes - 1}): {named}. Leave --num-tech-codes unset "
+        f"to use the scope's local vocabulary size.")
 
 
 # ── Per-epoch helpers ──────────────────────────────────────────────────────

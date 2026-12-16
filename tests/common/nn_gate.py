@@ -1919,13 +1919,13 @@ def run_dc_tests(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        # Skip techs whose code is out of the NN vocabulary (ASAP7 — out of
+        # Skip techs without NN bundles (ASAP7 — out of
         # scope, Rule 14). Matches the skip already present in the PMOS-DC /
         # inverter runners; without it a bare `--tech` (which defaults to the
         # full TECH_ORDER incl. ASAP7) ran ASAP7 NMOS DC and produced garbage
         # rows + a nonzero exit (bug report B6).
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  DC {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  DC {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
         work_dir = RESULTS_BASE / "dc" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -2112,9 +2112,9 @@ def run_pmos_dc_tests(
             print(f"\n  PMOS DC {tech.name} -- SKIPPED (no PMOS model configured)")
             continue
 
-        # Skip ASAP7 if tech code is out of vocabulary
+        # Skip techs without NN bundles (ASAP7)
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  PMOS DC {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  PMOS DC {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
 
         work_dir = RESULTS_BASE / "pmos_dc" / tech.name
@@ -2263,9 +2263,9 @@ def run_inverter_vtc_tests(
         if not tech.pmos_model:
             continue
 
-        # Skip ASAP7 if tech code is out of vocabulary
+        # Skip techs without NN bundles (ASAP7)
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  Inverter VTC {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  Inverter VTC {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
 
         work_dir = RESULTS_BASE / "inverter_vtc" / tech.name
@@ -2366,9 +2366,9 @@ def run_inverter_tran_tests(
         if not tech.pmos_model:
             continue
 
-        # Skip ASAP7 if tech code is out of vocabulary
+        # Skip techs without NN bundles (ASAP7)
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  Inverter tran {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  Inverter tran {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
 
         work_dir = RESULTS_BASE / "inverter_tran" / tech.name
@@ -2530,12 +2530,12 @@ def run_tran_tests(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        # Skip out-of-vocab techs (ASAP7 — Rule 14), as the PMOS-DC / inverter
+        # Skip techs without NN bundles (ASAP7 — Rule 14), as the PMOS-DC / inverter
         # runners do; a bare `--tech` defaults to the full TECH_ORDER incl.
         # ASAP7 and otherwise runs ASAP7 NMOS transient -> garbage/ERROR rows
         # and a nonzero exit (bug report B6).
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  Transient {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  Transient {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
         work_dir = RESULTS_BASE / "tran" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -2865,7 +2865,7 @@ def run_sign_diagnostic(
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
 
         work_dir = RESULTS_BASE / "sign_diagnostic" / tech.name
@@ -3153,7 +3153,7 @@ def run_idvds_diagnostic(
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
         if not has_nn_scope(tech.nn_tech_key):
-            print(f"\n  {tech.name} -- SKIPPED (tech code out of vocab)")
+            print(f"\n  {tech.name} -- SKIPPED (no NN model for this tech)")
             continue
 
         work_dir = RESULTS_BASE / "idvds_diagnostic" / tech.name
