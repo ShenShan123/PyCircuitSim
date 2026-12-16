@@ -1,4 +1,4 @@
-# BSIM-AR-Full (LEVEL=76) — clean full-terminal scan
+# BSIM-AR (LEVEL=76) — clean full-terminal scan
 
 This autoregressive Transformer learns the same six independent OSDI terminal
 surfaces as LEVEL=75. It emits `qg`, `qb`, `qd`, `i_d`, `i_g`, and `i_b`
@@ -18,7 +18,7 @@ owned by [`methodology.md`](methodology.md).
 ## Status
 
 LEVEL=76 is the supported autoregressive alternative. This scan reports its
-evidence without changing the DirectNet-Full default.
+evidence without changing the DirectNet default.
 
 The evidence is the clean pool of the scored (limiter-off) arm of the
 [V7.7.6 evaluation](v776-evaluation.md), which also covers simple-v2, the

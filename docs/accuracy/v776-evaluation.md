@@ -3,11 +3,11 @@
 Run: 2026-09-26 to 2026-09-30.
 
 **Status: one complete campaign pass from one commit.** It scores the 80
-V7.7.2-trained bundles (DirectNet-Full and BSIM-AR-Full × 4 sizes × 5
+V7.7.2-trained bundles (DirectNet and BSIM-AR × 4 sizes × 5
 technologies × NMOS/PMOS) on every nominal cell the campaign generator emits,
 in two arms that differ only in `PYCIRCUITSIM_NN_NR_LIMIT`. The `off` arm is
 the scored V7.7.6 runtime; the `on` arm is the limiter re-gate (criterion 4 of
-the [plan](../plans/2026-09-21-v776-nn-voltage-limiting.md)). Methodology §5's
+the limiter plan, at `47b8240`; see the [changelog](../CHANGELOG.md#v776--capacitor-state-fix-and-opt-in-nn-limiting)). Methodology §5's
 single-campaign condition holds, and the `off` arm's clean pool is the evidence
 pass of [`DirectNet-L75-clean.md`](DirectNet-L75-clean.md) and
 [`BSIM-AR-L76-clean.md`](BSIM-AR-L76-clean.md). Gate rules are owned by
@@ -56,7 +56,7 @@ Every other table uses the 1,680 OMP=1 cells.
 | inverter VTC/transient configs (/100) | 100 | 100 | 100 | 98 | 100 | 100 | 100 | 100 |
 | lifted-source canary configs (/30) | 30 | 30 | 30 | 30 | 30 | 30 | 30 | 30 |
 
-DN = DirectNet-Full (LEVEL=75), AR = BSIM-AR-Full (LEVEL=76); S/M/L/XL = size.
+DN = DirectNet (LEVEL=75), AR = BSIM-AR (LEVEL=76); S/M/L/XL = size.
 Every verdict equals V7.7.5 rounds 1–3, whose reports (in Git history)
 explain each miss: [round 1](https://github.com/ShenShan123/PyCircuitSim/blob/bde2c11/docs/accuracy/v775-quick-round1.md),
 [round 2](https://github.com/ShenShan123/PyCircuitSim/blob/bde2c11/docs/accuracy/v775-round2.md), [round 3](https://github.com/ShenShan123/PyCircuitSim/blob/bde2c11/docs/accuracy/v775-round3.md). One cell depends on
@@ -101,16 +101,16 @@ technologies. The matrix files split each level by technology and test case.
 
 | model | technology | rows | converged | ERROR | median NRMSE % | NRMSE > 10% | median MRE % | median R² | row max V error, median (mV) | max V error (mV) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| DirectNet-Full | TSMC5 | 708 | 646 | 62 | 0.29 | 53 | 0.69 | 0.9998 | 8.7 | 668 |
-| DirectNet-Full | TSMC6 | 708 | 682 | 26 | 0.57 | 58 | 1.23 | 0.9996 | 16.1 | 760 |
-| DirectNet-Full | TSMC7 | 688 | 661 | 27 | 0.54 | 59 | 1.23 | 0.9996 | 16.2 | 777 |
-| DirectNet-Full | TSMC12 | 724 | 694 | 30 | 0.24 | 39 | 0.52 | 0.9999 | 6.8 | 841 |
-| DirectNet-Full | TSMC16 | 708 | 693 | 15 | 0.35 | 48 | 0.61 | 0.9998 | 7.8 | 871 |
-| BSIM-AR-Full | TSMC5 | 708 | 662 | 46 | 0.53 | 68 | 1.08 | 0.9996 | 9.9 | 687 |
-| BSIM-AR-Full | TSMC6 | 708 | 673 | 35 | 0.47 | 54 | 1.20 | 0.9997 | 12.2 | 788 |
-| BSIM-AR-Full | TSMC7 | 688 | 664 | 24 | 0.47 | 60 | 1.12 | 0.9997 | 11.0 | 786 |
-| BSIM-AR-Full | TSMC12 | 724 | 685 | 39 | 0.47 | 52 | 1.07 | 0.9997 | 11.7 | 829 |
-| BSIM-AR-Full | TSMC16 | 708 | 657 | 51 | 0.53 | 54 | 1.27 | 0.9995 | 20.0 | 872 |
+| DirectNet | TSMC5 | 708 | 646 | 62 | 0.29 | 53 | 0.69 | 0.9998 | 8.7 | 668 |
+| DirectNet | TSMC6 | 708 | 682 | 26 | 0.57 | 58 | 1.23 | 0.9996 | 16.1 | 760 |
+| DirectNet | TSMC7 | 688 | 661 | 27 | 0.54 | 59 | 1.23 | 0.9996 | 16.2 | 777 |
+| DirectNet | TSMC12 | 724 | 694 | 30 | 0.24 | 39 | 0.52 | 0.9999 | 6.8 | 841 |
+| DirectNet | TSMC16 | 708 | 693 | 15 | 0.35 | 48 | 0.61 | 0.9998 | 7.8 | 871 |
+| BSIM-AR | TSMC5 | 708 | 662 | 46 | 0.53 | 68 | 1.08 | 0.9996 | 9.9 | 687 |
+| BSIM-AR | TSMC6 | 708 | 673 | 35 | 0.47 | 54 | 1.20 | 0.9997 | 12.2 | 788 |
+| BSIM-AR | TSMC7 | 688 | 664 | 24 | 0.47 | 60 | 1.12 | 0.9997 | 11.0 | 786 |
+| BSIM-AR | TSMC12 | 724 | 685 | 39 | 0.47 | 52 | 1.07 | 0.9997 | 11.7 | 829 |
+| BSIM-AR | TSMC16 | 708 | 657 | 51 | 0.53 | 54 | 1.27 | 0.9995 | 20.0 | 872 |
 
 Voltage error covers every DC, operating-point and transient voltage trace:
 simple-v2 cases, the four simple-v1 gates, inverter transients and
@@ -220,8 +220,8 @@ analyses are not saved and remain unaudited.
 
 | family | `off` cell-hours | `on` cell-hours | longest cell |
 |---|---:|---:|---|
-| DirectNet-Full | 30.7 | 27.0 | 1.1 h, XL TSMC12 `ring_osc_supply` |
-| BSIM-AR-Full | 2,066.7 | 2,189.6 | 57.0 h, XL TSMC16 `ring_osc_supply` |
+| DirectNet | 30.7 | 27.0 | 1.1 h, XL TSMC12 `ring_osc_supply` |
+| BSIM-AR | 2,066.7 | 2,189.6 | 57.0 h, XL TSMC16 `ring_osc_supply` |
 
 Wall time runs from verdict-log creation to verdict. Both arms ran together on
 a shared 76-core host with 76 parallel workers (84 after the reboot). Cells over

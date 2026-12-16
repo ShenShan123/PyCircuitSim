@@ -1,4 +1,4 @@
-# DirectNet-Full (LEVEL=75) — clean full-terminal scan
+# DirectNet (LEVEL=75) — clean full-terminal scan
 
 This default DirectNet family learns six independent OSDI terminal surfaces:
 `i_d`, `i_g`, `i_b`, `qd`, `qg`, and `qb`. Source current and charge are

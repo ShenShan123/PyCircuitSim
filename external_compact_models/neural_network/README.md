@@ -25,10 +25,9 @@ The [V7.7.5 cleanup](../../docs/CHANGELOG.md#v775--repository-cleanup) removed
 unused helpers and retired report scaffolding. It did not retrain or promote
 these models; the repository README owns the current package version.
 
-The [V7.7.2 campaign](../../docs/plans/2026-09-05-v772-full-retraining.md)
-retains the already regenerated dataset and ongoing training queue from the
-consolidated V7.7.1 task. Both families cover all four sizes. Original artifact
-provenance is preserved; in-progress models are not promoted bundles.
+The [V7.7.2 campaign](../../docs/CHANGELOG.md#v772--complete-four-terminal-model-refresh-training-complete-2026-09-11) regenerated the dataset and retrained both
+families at all four sizes; training closed on 2026-09-11. Its bundles are
+tracked in [`released_checkpoints/v772_r2/`](../../released_checkpoints/README.md).
 
 ## Package boundaries
 
@@ -78,8 +77,8 @@ owns selection and campaign commands.
 Every campaign-ready full-terminal bundle is checksum bound to its clean-source
 dataset:
 
-- DirectNet-Full: `_best.pt`, `_norm.npz`, `_best.pt.complete`.
-- BSIM-AR-Full: `_best.pt`, `_norm.npz`, `_config.npz`, `_best.pt.complete`.
+- DirectNet: `_best.pt`, `_norm.npz`, `_best.pt.complete`.
+- BSIM-AR: `_best.pt`, `_norm.npz`, `_config.npz`, `_best.pt.complete`.
 
 A bare checkpoint is best-so-far output, not a completed model. Training and
 inference reject missing, stale, dirty-source, or checksum-mismatched bundles.

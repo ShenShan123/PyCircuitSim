@@ -3,7 +3,7 @@
 PyCMG is the vendored Python ctypes host for the BSIM-CMG OSDI binary used by
 PyCircuitSim LEVEL=72. NGSPICE loads the identical binary for independent
 reference comparisons. The package also generates the canonical training data
-for DirectNet-Full LEVEL=75 and BSIM-AR-Full LEVEL=76.
+for DirectNet LEVEL=75 and BSIM-AR LEVEL=76.
 
 The repository [README](../../README.md) owns the current release, conda setup,
 OSDI build, and the data → training → evaluation workflow. See its

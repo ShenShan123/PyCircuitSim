@@ -6,7 +6,7 @@ ground truth for every accuracy claim.
 
 Current release: **V7.8.0**.
 
-V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR-Full (LEVEL=76),
+V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR (LEVEL=76),
 parameter-matched to the default decoder-only model. A full re-run of data,
 training and evaluation is in progress; the
 [plan](docs/plans/2026-12-08-v780-encoder-decoder-regate.md) tracks it. Until it
@@ -38,8 +38,8 @@ can be enabled. The [changelog](docs/CHANGELOG.md) records the evidence.
 | LEVEL | Model | Role |
 |---:|---|---|
 | 72 | BSIM-CMG through PyCMG/OSDI | Ground-truth reference adapter |
-| 75 | DirectNet-Full | Default six-surface NN (an MLP) |
-| 76 | BSIM-AR-Full | Six-surface autoregressive NN (a Transformer; decoder-only by default, encoder–decoder opt-in) |
+| 75 | DirectNet | Default six-surface NN (an MLP) |
+| 76 | BSIM-AR | Six-surface autoregressive NN (a Transformer; decoder-only by default, encoder–decoder opt-in) |
 
 Supported analyses are `.op`, `.dc`, `.ac`, and `.tran`. Components include
 resistors, capacitors, inductors in DC/AC, independent sources, PULSE sources,
@@ -57,7 +57,7 @@ all four share one run directory, `results/tutorial`:
 | 0 | — | Set up the environment and build the OSDI model | — |
 | 1 | `simulate_reference.py` | Simulate the test circuits in NGSPICE with BSIM-CMG | `reference/` |
 | 2 | `generate_data.py` | Sweep BSIM-CMG into NN training datasets | `data/` |
-| 3 | `train_models.py` | Train DirectNet-Full and/or BSIM-AR-Full | `checkpoints/` |
+| 3 | `train_models.py` | Train DirectNet and/or BSIM-AR | `checkpoints/` |
 | 4 | `evaluate_models.py` | Score the NN models against NGSPICE on the same circuits | `evaluation/` |
 
 The shortest complete run, TSMC5 with the small DirectNet model:
@@ -228,11 +228,11 @@ exceeds 1 A, are rejected and recorded.
 
 Two model types are available:
 
-- **DirectNet-Full** (`--model direct`, LEVEL=75): an MLP. It maps the four
+- **DirectNet** (`--model direct`, LEVEL=75): an MLP. It maps the four
   source-relative terminal voltages, log2 NFIN, L and temperature, plus a
   learned technology/VT embedding, to all six surfaces in one forward pass.
   It is fast and the default.
-- **BSIM-AR-Full** (`--model transformer`, LEVEL=76): a causal Transformer.
+- **BSIM-AR** (`--model transformer`, LEVEL=76): a causal Transformer.
   It embeds voltage, geometry and technology as three context tokens, then
   generates the six surfaces autoregressively, each conditioned on the ones
   before it. Training is teacher-forced; validation uses the deployed rollout.
@@ -254,7 +254,7 @@ python train_models.py --model direct transformer --size small medium --gpus 0 2
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--model M ...` | `direct` | `direct` (DirectNet-Full) and/or `transformer` (BSIM-AR-Full) |
+| `--model M ...` | `direct` | `direct` (DirectNet) and/or `transformer` (BSIM-AR) |
 | `--size S ...` | `small` | `small medium large xl` size presets |
 | `--tech T ...` | `tsmc5` | Technologies with a stage-2 dataset |
 | `--gpus ID ...` | CPU | Physical GPU IDs; jobs are spread one per GPU |
@@ -266,7 +266,7 @@ Size presets. Parameter counts are for TSMC5. Training times are TSMC5 NMOS
 on one A100 from the V7.7.2 campaign; DirectNet stops early, so large can
 finish before medium:
 
-| Size | DirectNet-Full | BSIM-AR-Full |
+| Size | DirectNet | BSIM-AR |
 |---|---|---|
 | small | 4×128 hidden, 56 k params, ≤80 epochs, 7–16 min | 3 layers, d=128, 0.67 M params, ≤60 epochs, ~45 min |
 | medium | 6×256 hidden, 0.34 M params, ≤200 epochs, ~35 min | 4 layers, d=192, 1.9 M params, ≤150 epochs, ~3 h |
@@ -336,7 +336,7 @@ Scored inference is pinned to the CPU with one OpenMP, MKL and Torch thread,
 so results do not depend on the host. The cost comes almost entirely from
 BSIM-AR. In V7.7.6, the 35 retained jobs per technology took:
 
-| Size | DirectNet-Full cell-hours | BSIM-AR-Full cell-hours | Longest BSIM-AR job |
+| Size | DirectNet cell-hours | BSIM-AR cell-hours | Longest BSIM-AR job |
 |---|---:|---:|---:|
 | small | 0.4 | 23 | 21 h |
 | medium | 0.6 | 37 | 24 h |
@@ -410,8 +410,9 @@ M1 out in 0 0 nmos_nn L=16n NFIN=10
 .end
 ```
 
-`FAMILY=directnet-full` or `FAMILY=bsimar-full` may be supplied as an
-assertion, but LEVEL uniquely selects the family. NN declarations require
+`FAMILY=directnet` or `FAMILY=bsimar` may be supplied as an assertion, but
+LEVEL uniquely selects the family; the pre-V7.8.0 names `directnet-full` and
+`bsimar-full` are still accepted. NN declarations require
 `TECH` and `VT`; LEVEL=73/74 fail explicitly.
 
 ```bash
@@ -608,9 +609,8 @@ bash scripts/benchmark_gen_data.sh 20
 
 Rejected accuracy arms (J, unbounded W, B, SB, K, K2, R/S, N, warp, PDK-bin,
 secants and the E1–E7 re-tries) were removed after screening; the
-[accuracy plan](docs/plans/2026-10-01-nn-accuracy-improvement.md) records
-their outcomes and the commits that hold their code. The band gds loss G is
-recorded in the [amplifier plan](docs/plans/2026-12-04-amplifier-ac-accuracy.md).
+[V7.7.7 accuracy cycle](docs/CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion) records their outcomes, the band gds loss G
+and the commits that hold their code.
 
 ### Accuracy screens and diagnostics
 
@@ -721,7 +721,7 @@ clean LEVEL=75/76 reports only.
 ### Closed release campaigns
 
 The V7.7.2 regeneration and retraining campaign is closed and recorded in
-[its plan](docs/plans/2026-09-05-v772-full-retraining.md). Its supervisor ran
+[the CHANGELOG](docs/CHANGELOG.md#v772--complete-four-terminal-model-refresh-training-complete-2026-09-11). Its supervisor ran
 from the clean V7.7.2 worktree; its supervisor script was removed on
 2026-12-16. Rebuild its documentation with:
 
@@ -735,7 +735,7 @@ data, and its bundles are tracked in `released_checkpoints/v772_r2/`.
 
 ### V7.7.2 saved-model evaluation
 
-The [2026-09-12 evaluation schedule](docs/plans/2026-09-12-v772-model-evaluation.md)
+The [2026-09-12 evaluation schedule](docs/CHANGELOG.md#2026-09-12--v772-model-evaluation-scheduled)
 is closed, and its supervisor scripts were removed on 2026-12-16. Run a
 saved-model arm through `scripts/v710_regate.sh` as shown above. The low-level
 manifest option `--evaluation-runtime-commit FULL_HEAD_SHA` (or the dispatcher
@@ -813,7 +813,7 @@ and campaign manifests record each one:
 Each perturbing knob has a focused gate under `tests/perf/`. Training may use
 CUDA; scored inference stays CPU-only. The
 [inference-speed plan](docs/plans/2026-12-05-nn-inference-speed.md) records
-measured speedups and the pending re-gate.
+the V7.7.9 measured speedups; the V7.8.0 `fast` arm is the re-gate.
 
 Datasets and checkpoints are ignored by Git, except the released bundles in
 [`released_checkpoints/`](released_checkpoints/README.md). Keep comparison jobs in isolated
@@ -834,7 +834,7 @@ checkpoints.
 |---|---|
 | `simulate_reference.py` | Tutorial stage 1: NGSPICE reference simulation of the test circuits |
 | `generate_data.py` | Tutorial stage 2: NN training datasets |
-| `train_models.py` | Tutorial stage 3: DirectNet-Full / BSIM-AR-Full training |
+| `train_models.py` | Tutorial stage 3: DirectNet / BSIM-AR training |
 | `evaluate_models.py` | Tutorial stage 4: NN evaluation on the test circuits |
 | `main.py` | Full CLI: simulate, data, train, evaluate, and flow |
 | `pycircuitsim/` | Parser, circuit representation, solvers, runtime device models |

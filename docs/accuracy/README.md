@@ -10,7 +10,7 @@ runtime evaluation.
 
 ## Current NN policy
 
-DirectNet-Full LEVEL=75 is the default NN path. BSIM-AR-Full LEVEL=76 is the
+DirectNet LEVEL=75 is the default NN path. BSIM-AR LEVEL=76 is the
 autoregressive alternative. Both are the 80 V7.7.2-trained bundles, scored by
 the V7.7.6 runtime. Reports of earlier versions, including retired LEVEL=73/74,
 are available in Git history; [the changelog](../CHANGELOG.md#2026-10-01--v776-report-promotion-and-evidence-purge)
@@ -28,12 +28,6 @@ records the last revision that holds them.
 
 ## Experimental screens
 
-The raw `results/` artifacts of these screens are still on disk; the V7.7.9
-purge is pending
-([changelog](../CHANGELOG.md#v779--faster-nn-inference-and-stale-artifact-purge)).
-
-- [Band gds loss calibration](2026-12-05-band-gds-calibration.md): G
-  rejected; it fixes band gds about 10× but degrades band Id and gm at every λ.
 - [Amplifier AC attribution](2026-12-04-amplifier-ac-attribution.md): no
   simulator or interface defect found;
   open-loop AC error is NN saturation-gds error at sub-µA bias, inside a
@@ -41,31 +35,18 @@ purge is pending
 - [Encoder–decoder Transformer](2026-10-10-encoder-decoder-transformer.md):
   40 parameter-matched encoder–decoder candidates against 40 decoder-only
   BSIM-AR controls, 920 cells per arm; the candidate loses 71% of paired
-  rows and is rejected at every scale, no model promoted.
-- [Rejected-proposal retry](2026-10-05-rejected-proposal-retry.md): closed
-  both-family exploration, seed calibration, the K2 CUDA random-state
-  confound and the BSIM-AR continuation; every arm rejected, no model promoted.
-- [V7.7.7 model experiments](2026-10-03-v777-model-experiments.md): complete
-  pilot comparisons; all changed candidates rejected.
-- [Next-cycle experiments](2026-10-03-next-cycle-model-experiments.md):
-  physical-Jacobian supervision, worst-group loss and within-bin coverage.
-  These isolated screens do not replace the clean qualification reports.
-- [Source-current basis screen](2026-10-04-source-basis-screen.md): learn
-  `i_s` and derive `i_d`; rejected in all four bundles despite large leakage
-  gains.
-- [KCL-closure screen](2026-10-04-kcl-closure-screen.md): four learned
-  currents with weighted KCL projection; rejected in all four bundles on
-  drain-slope vetoes.
-- [Earlier-family re-try](2026-10-04-earlier-family-retry.md): id-Sobolev,
-  subthreshold, µA-band, charge-Sobolev, anchoring, Hermite/J and LDS on the
-  full-terminal stack; no survivor, derivative arms mostly diverge.
+  rows and is rejected, no model promoted.
+- Earlier screens of the V7.7.7 accuracy cycle (2026-10-01 to 12-05): every
+  arm was rejected. The
+  [changelog](../CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion)
+  keeps their outcomes; the reports are in Git at `47b8240`.
 
 ## Clean scoreboard
 
 | LEVEL | family | role | current evidence | CPU cost |
 |---|---|---|---|---|
-| 75 | **DirectNet-Full** | **default** | V7.7.6 `medium` **20/20** | see report |
-| 76 | **BSIM-AR-Full** | autoregressive alternative | V7.7.6 `large` **20/20** | see report |
+| 75 | **DirectNet** | **default** | V7.7.6 `medium` **20/20** | see report |
+| 76 | **BSIM-AR** | autoregressive alternative | V7.7.6 `large` **20/20** | see report |
 
 Strict = passes at OMP ∈ {1, 2, 4}. Totals are **/20** — 4 circuits × 5 techs, TSMC6 included (`methodology.md` §2). Earlier reports scored /16 over four techs, so a /20 total here and a /16 total there can be the same measurement.
 

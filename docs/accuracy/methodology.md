@@ -13,7 +13,7 @@ analysis limits; only the MOSFET model changes.
 
 Simplified equations, hand-written approximations, and PyCircuitSim output are
 not independent references. LEVEL=72 is the yardstick, not a graded family.
-The graded NN families are DirectNet-Full (LEVEL=75) and BSIM-AR-Full
+The graded NN families are DirectNet (LEVEL=75) and BSIM-AR
 (LEVEL=76). LEVEL=75 is the default runtime family. Both use
 TSMC5/6/7/12/16 and the `small`, `medium`, `large`, and `xl` tiers. Retired
 LEVEL=73/74 measurements remain historical evidence only. Their retired reports
@@ -141,7 +141,7 @@ narrow current pulses. Do not rectify current before integration. Preserve
 step-sensitivity results separately from the scored/default step settings.
 V7.7.6 and earlier energy numbers use the former rectified, resampled metric
 and cannot be compared directly with this definition. The
-[V7.7.7 attribution report](2026-10-03-v777-phase1-attribution.md) records the
+[V7.7.7 changelog entry](../CHANGELOG.md#v777--geometry-correct-reference-modelcards) records the
 correction; historical reports retain their original contract.
 
 ### Low-current diagnostic resolution
@@ -209,7 +209,7 @@ A report is publishable only when all of the following hold:
 - Reference and candidate decks are rendered and compared before a numerical
   mismatch is attributed to the model.
 
-The current clean pool contains DirectNet-Full and BSIM-AR-Full × 4 tiers × 5
+The current clean pool contains DirectNet and BSIM-AR × 4 tiers × 5
 technologies, with every catalog and device suite generated from one source.
 `scripts/v710_regate_jobs.py` is the denominator source of truth; record its
 job count and digest with every campaign. Older 480- and 600-job campaigns are

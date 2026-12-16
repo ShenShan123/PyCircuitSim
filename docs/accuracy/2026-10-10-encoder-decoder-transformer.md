@@ -1,11 +1,13 @@
 # Encoder–decoder vs decoder-only Transformer — 2026-10-10
 
 Status: **complete 2026-11-04; encoder–decoder rejected, no model promoted.**
-At matched trainable parameters the decoder-only BSIM-AR-Full (LEVEL=76)
+At matched trainable parameters the decoder-only BSIM-AR (LEVEL=76)
 control beats the encoder–decoder candidate in 2,267 of 3,203 rows that converge
-in both arms (71%), at median NRMSE 0.48% against 0.90%. The
-[plan](../plans/2026-10-10-encoder-decoder-transformer.md) owns scope and
-schedule. Artifacts are in `results/encoder_decoder_20261010/` (not in Git).
+in both arms (71%), at median NRMSE 0.48% against 0.90%. Its plan is in Git at `47b8240`; the
+[changelog](../CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion)
+keeps its outcome. `results/encoder_decoder_20261010/` (not in Git) keeps only
+`tools/`, `STATUS.md`, the four verdict JSONs and the twelve `data.json`
+reports; the worktree, bundles and logs were deleted on 2026-12-09.
 
 ## Evidence pass
 
@@ -160,7 +162,7 @@ medium TSMC7 `beta_multiplier` ran about 14×. Every outlier converged.
 
 The encoder–decoder is rejected at every scale. Parameter matching does not
 match compute, and the extra encoder capacity does not improve device or
-circuit fidelity. BSIM-AR-Full stays decoder-only. This is one seed per
+circuit fidelity. BSIM-AR stays decoder-only. This is one seed per
 bundle, so the small-scale validation and convergence differences are not
 resolved; the medium–XL accuracy gap is consistent across technologies and
 polarities.

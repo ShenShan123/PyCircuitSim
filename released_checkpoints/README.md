@@ -8,8 +8,8 @@ families both write `tff` stems, so they must not share a root.
 
 | Directory | Bundles | Provenance |
 |---|---|---|
-| `v780_ed/` | Encoder–decoder BSIM-AR-Full (LEVEL=76, opt-in). In progress: the complete bundles from the V7.8.0 campaign | Dataset source `c617d9c`, seed 42. The small, medium and first five large bundles were trained at `c617d9c`. XL and the three large pmos bundles use the resume trainer `8bf8d88` |
-| `v772_r2/` | V7.7.2 DirectNet-Full (`dnf`, LEVEL=75) and decoder-only BSIM-AR-Full (`tff`, LEVEL=76): 5 technologies × 4 sizes × NMOS/PMOS | Dataset source `6be8334`. This is the `r2` arm of the V7.8.0 evaluation |
+| `v780_ed/` | Encoder–decoder BSIM-AR (LEVEL=76, opt-in). In progress: the complete bundles from the V7.8.0 campaign | Dataset source `c617d9c`, seed 42. The small, medium and first five large bundles were trained at `c617d9c`. XL and the three large pmos bundles use the resume trainer `8bf8d88` |
+| `v772_r2/` | V7.7.2 DirectNet (`dnf`, LEVEL=75) and decoder-only BSIM-AR (`tff`, LEVEL=76): 5 technologies × 4 sizes × NMOS/PMOS | Dataset source `6be8334`. This is the `r2` arm of the V7.8.0 evaluation |
 
 A bundle consists of these files:
 

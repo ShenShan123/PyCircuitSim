@@ -10,7 +10,7 @@ runtime evaluation.
 
 ## Current NN policy
 
-DirectNet-Full LEVEL=75 is the default NN path. BSIM-AR-Full LEVEL=76 is the
+DirectNet LEVEL=75 is the default NN path. BSIM-AR LEVEL=76 is the
 autoregressive alternative. Both are the 80 V7.7.2-trained bundles, scored by
 the V7.7.6 runtime. Reports of earlier versions, including retired LEVEL=73/74,
 are available in Git history; [the changelog](../CHANGELOG.md#2026-10-01--v776-report-promotion-and-evidence-purge)
@@ -25,6 +25,21 @@ records the last revision that holds them.
 | [`v776-evaluation.md`](v776-evaluation.md) | the full V7.7.6 campaign behind both clean reports, with the NN limiter off (scored) and on: L0–L4 levels, per-technology error, limiter re-gate, KCL audit |
 | [`v776-case-matrix-off.md`](v776-case-matrix-off.md), [`v776-case-matrix-on.md`](v776-case-matrix-on.md) | technology × test case × model tables for each V7.7.6 arm |
 | [`v780-evaluation.md`](v780-evaluation.md) | **interim**: the V7.8.0 campaign's completed units, regenerated as evaluation progresses (user, 2026-12-14). An exception to the one-complete-pass rule below until the scored report replaces it |
+
+## Experimental screens
+
+- [Amplifier AC attribution](2026-12-04-amplifier-ac-attribution.md): no
+  simulator or interface defect found;
+  open-loop AC error is NN saturation-gds error at sub-µA bias, inside a
+  large retrain-noise envelope.
+- [Encoder–decoder Transformer](2026-10-10-encoder-decoder-transformer.md):
+  40 parameter-matched encoder–decoder candidates against 40 decoder-only
+  BSIM-AR controls, 920 cells per arm; the candidate loses 71% of paired
+  rows and is rejected, no model promoted.
+- Earlier screens of the V7.7.7 accuracy cycle (2026-10-01 to 12-05): every
+  arm was rejected. The
+  [changelog](../CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion)
+  keeps their outcomes; the reports are in Git at `47b8240`.
 
 ## Clean scoreboard
 

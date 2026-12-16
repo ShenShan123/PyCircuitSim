@@ -4,13 +4,13 @@
 amplifier AC accuracy.** The open-loop AC errors come from the NN fit of
 saturation output conductance
 (gds) at sub-µA to µA bias. A separate finding concerns convergence, not
-accuracy. The [plan](../plans/2026-12-04-amplifier-ac-accuracy.md) owns the
-follow-up. These are diagnostics, not gate evidence; the published scores
+accuracy. The follow-up plan is in Git at `47b8240`; its outcome and open items
+are in the [changelog](../CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion). These are diagnostics, not gate evidence; the published scores
 remain the [V7.7.6 campaign](v776-evaluation.md).
 
 Runtime: `main` at `423db93`, CPU, one thread, NGSPICE 45.2, the 80 V7.7.2
-bundles in `results/v771_r2_checkpoints`. Artifacts and scripts are in
-`results/ac_triage_20261204/`.
+bundles (now tracked in `released_checkpoints/v772_r2`). The artifacts in
+`results/ac_triage_20261204/` were deleted on 2026-12-09.
 
 ## Where the AC error is
 
