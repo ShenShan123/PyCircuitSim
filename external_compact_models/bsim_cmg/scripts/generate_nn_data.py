@@ -2,10 +2,10 @@
 """Generate NN training data (.npz) from PyCMG BSIM-CMG sweeps.
 
 Usage (from PyCMG root):
-    python scripts/generate_nn_data.py --device both --universal
+    python scripts/generate_nn_data.py --device both --tech tsmc5
     python scripts/generate_nn_data.py --device nmos --tech asap7
-    python scripts/generate_nn_data.py --device both --universal --n-workers 8
-    python scripts/generate_nn_data.py --device both --universal \
+    python scripts/generate_nn_data.py --device both --tech tsmc7 --n-workers 8
+    python scripts/generate_nn_data.py --device both --tech tsmc7 \
         --finetune-size 8000
 
 Phase D rewrite features:
@@ -35,7 +35,6 @@ from cli_options import generation_parser
 from pycmg.nn_config import TECH_CONFIGS
 from pycmg.nn_generate import (
     generate_dataset,
-    generate_universal_dataset,
 )
 from pycmg.sweep import save_npz
 
@@ -192,30 +191,7 @@ def main() -> None:
         allow_safety_rejections=args.allow_safety_rejections,
     )
 
-    if args.universal:
-        for device_type in devices:
-            data = generate_universal_dataset(
-                device_type,
-                exclude_techs=exclude_techs,
-                **common_kw,
-            )
-            _add_run_provenance(data)
-            out = data_dir / dataset_filename(
-                "universal", device_type, version_tag,
-            )
-            save_npz(data["inputs"], data["geometry"], data["outputs"],
-                     out, metadata=data["metadata"],
-                     sample_class=data.get("sample_class"))
-            _write_completion_marker(out, data["inputs"].shape[0], data["metadata"])
-            print(f"  Wrote {out} ({data['inputs'].shape[0]:,} rows)")
-            if args.finetune_size > 0:
-                ft_out = data_dir / f"finetune_{out.name}"
-                _save_finetune_split(
-                    data, out, ft_out, args.finetune_size, seed=args.seed,
-                )
-        return
-
-    # Per-tech path: --exclude-techs prunes the explicit list too.
+    # --exclude-techs prunes the explicit list too.
     if args.tech == "all":
         techs = [t for n, t in TECH_CONFIGS.items() if n not in exclude_techs]
     elif args.tech in exclude_techs:

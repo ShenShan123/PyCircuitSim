@@ -163,7 +163,7 @@ def _resolve_nn_checkpoint(
     distinct key; logging and the UNKNOWN-code check still run per device
     so counts and strict-mode raises stay exact.
     """
-    from neural_network.config import UNKNOWN_CODE_ID, LOCAL_UNKNOWN_CODE_ID
+    from neural_network.config import LOCAL_UNKNOWN_CODE_ID
 
     memo_key = (level, device_key, tech_key, vt_key, explicit_path)
     hit = _RESOLUTION_MEMO.get(memo_key)
@@ -175,7 +175,7 @@ def _resolve_nn_checkpoint(
     path, tech_code, chk_name, scope = hit
 
     # Fail loud: log every NN checkpoint resolution so the .lis /
-    # stdout makes the universal-vs-per-tech choice and tech_code visible.
+    # stdout makes the per-tech choice and tech_code visible.
     # V7.2.0 Phase 1a: collapsed — first device prints the full line; repeats
     # are counted and summarised by `_flush_resolver_log` instead
     # of printing 6,144 identical lines for a 32x32 array.
@@ -184,13 +184,11 @@ def _resolve_nn_checkpoint(
         f"[NN-resolver] L{level} {netlist_name} TECH={tech_key} VT={vt_key} "
         f"-> {chk_name} (scope={scope}, tech_code={tech_code})")
 
-    # audit C6m: the UNKNOWN slot is per-vocab (universal 17; tsmc5 4,
-    # tsmc7 3, tsmc12/tsmc16 5), so the old `scope == "universal"` guard
-    # never fired for a per-tech checkpoint — an out-of-vocab VT, or a
-    # pinned per-tech checkpoint under a netlist declaring a different TECH,
-    # routed every device to the untrained UNKNOWN row in silence.
-    _unknown = (UNKNOWN_CODE_ID if scope == "universal"
-                else LOCAL_UNKNOWN_CODE_ID[scope])
+    # audit C6m: the UNKNOWN slot is per-vocab (tsmc5 4, tsmc7 3,
+    # tsmc12/tsmc16 5). An out-of-vocab VT, or a pinned per-tech checkpoint
+    # under a netlist declaring a different TECH, would otherwise route every
+    # device to the untrained UNKNOWN row in silence.
+    _unknown = LOCAL_UNKNOWN_CODE_ID[scope]
     if tech_code == _unknown:
         msg = (f"MOSFET {netlist_name}: TECH={tech_key} VT={vt_key} maps to "
                f"the UNKNOWN tech code ({_unknown}) in the '{scope}' vocab "
@@ -221,8 +219,9 @@ def _resolve_nn_checkpoint_uncached(
 ) -> Tuple[str, int, str, str]:
     """Resolve (path, tech_code, checkpoint name, scope) for LEVEL=75/76.
 
-    Cascade: environment pin > explicit ``MODEL_PATH`` > per-tech >
-    universal > bare.
+    Cascade: environment pin > explicit ``MODEL_PATH`` > per-tech stems,
+    large first. Every bundle is per-technology: its stem starts with
+    ``{tech}_dnf_`` or ``{tech}_tff_``, which selects the local vocabulary.
     """
     from neural_network.config import (
         CHECKPOINT_DIR, LOCAL_VARIANT_CODES, local_variant_code,
@@ -286,55 +285,33 @@ def _resolve_nn_checkpoint_uncached(
 
     if explicit_path is not None:
         path = explicit_path
-    elif level == 75:
-        per_tech_preempt: list = []
-        if tech_key in LOCAL_VARIANT_CODES:
-            per_tech_preempt = [
-                CHECKPOINT_DIR / f"{tech_key}_dnf_large_{device_key}_best.pt",
-                CHECKPOINT_DIR / f"{tech_key}_dnf_medium_{device_key}_best.pt",
-                CHECKPOINT_DIR / f"{tech_key}_dnf_small_{device_key}_best.pt",
-                CHECKPOINT_DIR / f"{tech_key}_dnf_xl_{device_key}_best.pt",
-            ]
-        candidates = per_tech_preempt + [
-            CHECKPOINT_DIR / f"refac_dnf_large_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"refac_dnf_medium_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"refac_dnf_small_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"refac_dnf_xl_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"dnf_{tech_key}_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"dnf_{device_key}_best.pt",
+    else:
+        tag = {75: "dnf", 76: "tff"}[level]
+        if tech_key not in LOCAL_VARIANT_CODES:
+            raise ValueError(
+                f"No LEVEL={level} NN model exists for TECH={tech_key}; NN "
+                f"bundles cover {sorted(LOCAL_VARIANT_CODES)}")
+        candidates = [
+            CHECKPOINT_DIR / f"{tech_key}_{tag}_{size}_{device_key}_best.pt"
+            for size in ("large", "medium", "small", "xl")
         ]
         path = next((str(p) for p in candidates if _nn_bundle_ready(p, level)),
-                    str(candidates[-1]))
-    else:  # level == 76
-        per_tech_preempt: list = []
-        if tech_key in LOCAL_VARIANT_CODES:
-            per_tech_preempt = [
-                CHECKPOINT_DIR / f"{tech_key}_tff_large_{device_key}_best.pt",
-                CHECKPOINT_DIR / f"{tech_key}_tff_medium_{device_key}_best.pt",
-                CHECKPOINT_DIR / f"{tech_key}_tff_small_{device_key}_best.pt",
-                CHECKPOINT_DIR / f"{tech_key}_tff_xl_{device_key}_best.pt",
-            ]
-        candidates = per_tech_preempt + [
-            CHECKPOINT_DIR / f"refac_tff_large_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"refac_tff_medium_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"refac_tff_small_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"refac_tff_xl_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"tff_{tech_key}_{device_key}_best.pt",
-            CHECKPOINT_DIR / f"tff_{device_key}_best.pt",
-        ]
-        path = next((str(p) for p in candidates if _nn_bundle_ready(p, level)),
-                    str(candidates[-1]))
+                    None)
+        if path is None:
+            raise FileNotFoundError(
+                f"No complete LEVEL={level} {tech_key} {device_key} bundle in "
+                f"{CHECKPOINT_DIR}; searched "
+                f"{', '.join(p.name for p in candidates)}")
 
-    # Determine vocab scope from the resolved checkpoint name.
-    # Per-tech full-terminal stems use a local vocabulary; everything else
-    # uses the universal vocabulary.
+    # The stem names the technology, which selects the local vocabulary.
     chk_name = Path(path).name
-    scope = "universal"
-    for s in LOCAL_VARIANT_CODES:
-        if (chk_name.startswith(f"{s}_dnf_")
-                or chk_name.startswith(f"{s}_tff_")):
-            scope = s
-            break
+    scope = next((s for s in LOCAL_VARIANT_CODES
+                  if chk_name.startswith((f"{s}_dnf_", f"{s}_tff_"))), None)
+    if scope is None:
+        raise ValueError(
+            f"NN checkpoint {chk_name} does not name its technology; bundle "
+            f"stems must start with {{tech}}_dnf_ or {{tech}}_tff_ for one of "
+            f"{sorted(LOCAL_VARIANT_CODES)}")
     tech_code = local_variant_code(scope, tech_key, vt_key)
 
     # Logging and the UNKNOWN-code check live in the memoizing wrapper

@@ -71,29 +71,16 @@ def mre(pred: np.ndarray, true: np.ndarray,
         np.abs((true[mask] - pred[mask]) / true[mask]))) * 100.0
 
 
-# ── ASAP7 tech-code guard ──────────────────────────────────────────────────
+# ── NN technology-scope guard ──────────────────────────────────────────────
 
-def tech_code_in_vocab(
-    tech_key: str, vt_key: str, num_codes: int = 18,
-) -> bool:
-    """True if the (tech, vt) pair maps to a code inside the embedding.
+def has_nn_scope(tech_key: str) -> bool:
+    """True if per-technology NN bundles exist for ``tech_key``.
 
-    v4 universal models are trained with ``--num-tech-codes 18``
-    (indices 0-17). ASAP7 codes (18-21) are out-of-range and will crash
-    the embedding layer.
-
-    Per-tech checkpoints (Rule 16) use a SHRUNK **local** vocab — the netlist
-    tech_code is remapped to 0..N-1 at parse time — so a tech's *universal*
-    code is irrelevant to whether its per-tech model can be scored. TSMC6 was
-    tail-appended to the universal vocab at codes 22-24 (V6.9.0), which exceeds
-    the 18-ceiling, but it is a first-class per-tech node. Any tech present in
-    ``LOCAL_VARIANT_CODES`` therefore passes unconditionally; the universal
-    ceiling only still needs to gate ASAP7 (no local vocab, no per-tech ckpt).
+    Every NN model is trained for one technology (``LOCAL_VARIANT_CODES``).
+    ASAP7 has none, so NN gates skip it instead of failing the resolver.
     """
-    from neural_network.config import tech_variant_to_code, LOCAL_VARIANT_CODES
-    if tech_key.lower() in LOCAL_VARIANT_CODES:
-        return True
-    return tech_variant_to_code(tech_key, vt_key) < num_codes
+    from neural_network.config import LOCAL_VARIANT_CODES
+    return tech_key.lower() in LOCAL_VARIANT_CODES
 
 
-__all__ = ["PROJECT_ROOT", "nrmse", "mre", "tech_code_in_vocab"]
+__all__ = ["PROJECT_ROOT", "nrmse", "mre", "has_nn_scope"]

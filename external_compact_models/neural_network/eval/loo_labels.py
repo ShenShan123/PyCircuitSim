@@ -1,4 +1,4 @@
-"""Tech-variant labeling for BSIMAR ``universal_{device}.npz`` datasets.
+"""Tech-variant labeling for BSIM-CMG ``{tech}_dnf_{device}.npz`` datasets.
 
 Builds a per-sample integer code from
 ``neural_network.config.TECH_VARIANT_CODES``
@@ -22,12 +22,11 @@ V6.9.0 — per-tech scope filter + collision guard:
 * TSMC6 core devices were copied from N7 by TSMC (153/204 core ``.model``
   blocks byte-identical to the N7 card), so tsmc6 and tsmc7 bins share
   identical fingerprints and are NOT distinguishable by this labeller.
-  tsmc6 is therefore excluded from the no-filter (universal) fingerprint
+  tsmc6 is therefore excluded from the no-filter (full-scan) fingerprint
   map (``_TECH_ORDER``) and is labelled only through the per-tech path:
   a dataset whose stem starts with a known tech scope (``tsmc6_nmos.npz``)
-  is labelled against that tech's fingerprints alone. Universal datasets
-  that mix tsmc6 must carry sidecars built by ``scripts/uni_concat_npz.py``
-  (which concatenates per-tech sidecars), never by this fingerprint scan.
+  is labelled against that tech's fingerprints alone. A custom-named
+  dataset takes the full scan and so cannot label tsmc6 rows.
 * ``_build_fingerprint_map`` now raises on a cross-(tech, variant)
   fingerprint collision instead of silently keeping the last writer.
 """
@@ -52,7 +51,7 @@ from pycmg.nn_config import extract_process_params  # noqa: E402
 from pycmg.parser import parse_modelcard  # noqa: E402
 
 
-# Universal (no-filter) fingerprint scan order. Deliberately EXCLUDES
+# Full-scan (no-filter) fingerprint scan order. Deliberately EXCLUDES
 # tsmc6: its N7-copied bins collide with tsmc7 fingerprints (see module
 # docstring). Per-tech datasets are labelled via the tech_filter path.
 _TECH_ORDER: List[str] = ["asap7", "tsmc5", "tsmc7", "tsmc12", "tsmc16"]
@@ -189,7 +188,7 @@ def _infer_tech_filter(stem: str) -> str | None:
     """Infer a per-tech scope from a dataset filename stem.
 
     ``tsmc6_nmos`` -> ``"tsmc6"``; anything whose leading token is not a
-    known tech (``universal_nmos``, ``u716_...``) -> ``None`` (full scan).
+    known tech (``custom_nmos``, ``fixture``) -> ``None`` (full scan).
     """
     head = stem.split("_", 1)[0].lower()
     return head if head in TECH_CONFIGS else None
@@ -259,8 +258,7 @@ def _validate_cached_sidecar(
     legacy case (32 sidecars on disk predate it, and two external producer
     scripts still write bare ``.npy``) — warn and keep the weaker checks.
     Never rebuilds silently: a sidecar that fails here means someone's
-    bookkeeping is broken, and some sidecars (the concatenated universal
-    ones) cannot be rebuilt by this labeller at all.
+    bookkeeping is broken.
     """
     def _reject(reason: str) -> None:
         raise ValueError(

@@ -445,7 +445,7 @@ or duplicate entries fail.
 | Option | Applies to | Purpose |
 |---|---|---|
 | `--run-dir results/NAME` | all stages | Run output root |
-| `--tech tsmc5 tsmc7` | all stages | TSMC5/6/7/12/16; standalone data also accepts `asap7`/`all`, standalone train accepts `universal` |
+| `--tech tsmc5 tsmc7` | all stages | TSMC5/6/7/12/16; standalone data also accepts `asap7`/`all` |
 | `--data-dir PATH` | all stages | Explicit dataset root; default `<run-dir>/data` |
 | `--model direct transformer` | train, evaluate, flow | LEVEL=75 and LEVEL=76 families |
 | `--size small medium large xl` | train, evaluate, flow | Training size presets |
@@ -514,7 +514,7 @@ recipe.
 
 | Generator configuration | Arguments |
 |---|---|
-| Variants and technology aggregation | `--variants`, `--universal`, `--exclude-techs` |
+| Variants and technology selection | `--variants`, `--exclude-techs` |
 | Temperature and repeatability | `--temperatures` (comma-separated Kelvin), `--seed` |
 | Sampler and voltage coverage | `--sampler grid\|lhs`, `--n-lhs-samples`, `--voltage-box-factor` |
 | Grid and densification | `--grid-per-axis`, `--vbs-levels`, `--hot-per-axis`, `--jitter-sigma-frac` |
@@ -527,9 +527,9 @@ recipe.
 
 The root defaults enable both targeted overlays and declared safety
 rejections; `--no-data-enable-inv-trip`, `--no-data-enable-subvt-off` and
-`--no-data-allow-safety-rejections` disable them. Standalone universal
-generation defaults to all five TSMC technologies. ASAP7 is generated
-separately and stays out of universal NN training. A diagnostic run with
+`--no-data-allow-safety-rejections` disable them. Every NN model is trained
+for one technology; ASAP7 data can be generated but has no NN model. A
+diagnostic run with
 `--allow-rejected-points` writes artifacts that are not labelled
 training-ready.
 
@@ -572,7 +572,7 @@ Recipe bundles use `{tech}_{tag}_{recipe}_{size}_{device}`; `clean` keeps the
 differently configured runs in distinct directories. `--data` requires one
 technology and one polarity; `--exp-name` requires one technology, model,
 size and recipe. `flow` uses the canonical per-technology names. It rejects
-universal, versioned and diagnostic datasets, custom names, and corridor
+versioned and diagnostic datasets, custom names, and corridor
 preparation before it starts.
 
 The old one-polarity backend commands remain available:

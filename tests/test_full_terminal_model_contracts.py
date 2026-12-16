@@ -1049,9 +1049,10 @@ def test_resolved_stem_decides_the_variant_vocabulary(
 
     AGENTS.md: per-technology models carry a local embedding vocabulary, so
     the parser maps ``(scope, tech, variant)`` through ``local_variant_code``.
-    TSMC5 cannot witness this — its local codes equal its universal ones — so
-    this uses TSMC7, where ``svt`` is 0 locally and not 0 universally.  A
-    resolver that lost the scope would index the wrong embedding row and run.
+    TSMC5 cannot witness this — its local codes equal its registry codes — so
+    this uses TSMC7, where ``svt`` is 0 locally and not 0 in the registry.  A
+    resolver that lost the scope would index the wrong embedding row and run,
+    so every path that cannot name a scope must raise instead.
     """
     import neural_network.config as nn_config
 
@@ -1072,19 +1073,23 @@ def test_resolved_stem_decides_the_variant_vocabulary(
             (tmp_path / f"{stem}_config.npz").touch()
         return model
 
-    def resolve() -> tuple:
+    def resolve(tech: str = "tsmc7", explicit: str | None = None) -> tuple:
         return _resolve_nn_checkpoint_uncached(
-            level=level, device_key="nmos", tech_key="tsmc7", vt_key="svt",
-            explicit_path=None,
+            level=level, device_key="nmos", tech_key=tech, vt_key="svt",
+            explicit_path=explicit,
         )
 
-    universal_code = nn_config.tech_variant_to_code("tsmc7", "svt")
+    registry_code = nn_config.tech_variant_to_code("tsmc7", "svt")
     local_code = nn_config.LOCAL_VARIANT_CODES["tsmc7"][("tsmc7", "svt")]
-    assert local_code == 0 and universal_code != local_code
+    assert local_code == 0 and registry_code != local_code
 
-    universal = complete_bundle(f"refac_{tag}_large_nmos")
-    path, code, _name, scope = resolve()
-    assert (Path(path), scope, code) == (universal, "universal", universal_code)
+    with pytest.raises(FileNotFoundError, match=f"tsmc7_{tag}_large_nmos"):
+        resolve()
+    with pytest.raises(ValueError, match="TECH=asap7"):
+        resolve("asap7")
+    unnamed = complete_bundle(f"custom_{tag}_large_nmos")
+    with pytest.raises(ValueError, match="does not name its technology"):
+        resolve(explicit=str(unnamed))
 
     per_tech = complete_bundle(f"tsmc7_{tag}_small_nmos")
     path, code, _name, scope = resolve()

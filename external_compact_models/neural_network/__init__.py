@@ -27,7 +27,6 @@ from neural_network.config import (
     TECH_VARIANT_CODES, CODE_TO_TECH_VARIANT,
     tech_variant_to_code, UNKNOWN_CODE_ID,
     INPUT_COLUMNS, INPUT_DIM,
-    NUM_TSMC_CODES, NUM_TSMC_CODES_WITH_UNKNOWN, NUM_TOTAL_CODES,
 )
 
 __all__ = [
@@ -39,5 +38,4 @@ __all__ = [
     "DirectNetConfig", "TransformerConfig",
     "TECH_VARIANT_CODES", "CODE_TO_TECH_VARIANT",
     "tech_variant_to_code", "UNKNOWN_CODE_ID",
-    "NUM_TSMC_CODES", "NUM_TSMC_CODES_WITH_UNKNOWN", "NUM_TOTAL_CODES",
 ]

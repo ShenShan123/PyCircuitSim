@@ -57,7 +57,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from tests.common.nn import nrmse, mre, tech_code_in_vocab  # noqa: E402
+from tests.common.nn import nrmse, mre, has_nn_scope  # noqa: E402
 from tests.common.base import (  # noqa: E402
     DEVICE_DECKS, deck_tokens, template_deck, render_deck_text, render_template,
 )
@@ -541,9 +541,6 @@ def get_available_checkpoints() -> Dict[str, Optional[Path]]:
             CHECKPOINT_DIR / f"{tech}_{stem_tag}_{size}_{dev}_best.pt"
             for size in ("large", "medium", "small", "xl")
             for tech in ("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16")
-        ] + [
-            CHECKPOINT_DIR / f"refac_{stem_tag}_{size}_{dev}_best.pt"
-            for size in ("large", "medium", "small", "xl")
         ]
         checkpoints[f"{key}_{dev}"] = next(
             (
@@ -728,7 +725,7 @@ def run_pycircuitsim_nn_nmos_dc(
         level, tech.nn_tech_key, tech.nn_vt,
     )
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
-    # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
+    # (tsmc{5,6,7,12,16}_{dnf,tff}_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
     # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
@@ -877,7 +874,7 @@ def run_pycircuitsim_nn_nmos_tran(
         level, tech.nn_tech_key, tech.nn_vt,
     )
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
-    # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
+    # (tsmc{5,6,7,12,16}_{dnf,tff}_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
     # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
@@ -1049,7 +1046,7 @@ def run_pycircuitsim_nn_pmos_dc(
         level, tech.nn_tech_key, tech.effective_pmos_vt,
     )
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
-    # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
+    # (tsmc{5,6,7,12,16}_{dnf,tff}_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
     # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
@@ -1180,9 +1177,8 @@ def _cascade_handles_stem(path: Optional[Path]) -> bool:
     For these stems we deliberately omit MODEL_PATH in the netlist so a
     single test invocation can pick TSMC5 large for TSMC5 netlists, TSMC7
     large for TSMC7 netlists, etc. — instead of pinning ONE tech's net for
-    every tech. All five per-tech ``tsmc{5,6,7,12,16}_dnf_*`` stems route
-    through the parser's preempt cascade; ``refac_dnf_*`` is the
-    universal-refactor preset the cascade also recognises. An explicit env
+    every tech. All five per-tech ``tsmc{5,6,7,12,16}_{dnf,tff}_*`` stems
+    route through the parser's preempt cascade. An explicit env
     pin (``PYCIRCUITSIM_NN_CHECKPOINT_DNF_{NMOS,PMOS}``) still wins because the
     parser reads it before the preempt, so omitting MODEL_PATH never defeats
     the benchmark's capacity-tier pinning.
@@ -1192,8 +1188,8 @@ def _cascade_handles_stem(path: Optional[Path]) -> bool:
     stem = path.name
     return any(stem.startswith(p) for p in (
         "tsmc5_dnf_", "tsmc6_dnf_", "tsmc7_dnf_", "tsmc12_dnf_",
-        "tsmc16_dnf_", "refac_dnf_", "tsmc5_tff_", "tsmc6_tff_",
-        "tsmc7_tff_", "tsmc12_tff_", "tsmc16_tff_", "refac_tff_",
+        "tsmc16_dnf_", "tsmc5_tff_", "tsmc6_tff_", "tsmc7_tff_",
+        "tsmc12_tff_", "tsmc16_tff_",
     ))
 
 
@@ -1928,7 +1924,7 @@ def run_dc_tests(
         # inverter runners; without it a bare `--tech` (which defaults to the
         # full TECH_ORDER incl. ASAP7) ran ASAP7 NMOS DC and produced garbage
         # rows + a nonzero exit (bug report B6).
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.nn_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  DC {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
         work_dir = RESULTS_BASE / "dc" / tech.name
@@ -2117,7 +2113,7 @@ def run_pmos_dc_tests(
             continue
 
         # Skip ASAP7 if tech code is out of vocabulary
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.effective_pmos_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  PMOS DC {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
 
@@ -2268,7 +2264,7 @@ def run_inverter_vtc_tests(
             continue
 
         # Skip ASAP7 if tech code is out of vocabulary
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.nn_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  Inverter VTC {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
 
@@ -2371,7 +2367,7 @@ def run_inverter_tran_tests(
             continue
 
         # Skip ASAP7 if tech code is out of vocabulary
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.nn_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  Inverter tran {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
 
@@ -2538,7 +2534,7 @@ def run_tran_tests(
         # runners do; a bare `--tech` defaults to the full TECH_ORDER incl.
         # ASAP7 and otherwise runs ASAP7 NMOS transient -> garbage/ERROR rows
         # and a nonzero exit (bug report B6).
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.nn_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  Transient {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
         work_dir = RESULTS_BASE / "tran" / tech.name
@@ -2868,7 +2864,7 @@ def run_sign_diagnostic(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.nn_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
 
@@ -2883,9 +2879,7 @@ def run_sign_diagnostic(
             (0.0, tech.vdd * 0.5, False, "<=0"),
         ]
         pmos_points: List[Tuple[float, float, bool, str]] = []
-        if tech.pmos_model and tech_code_in_vocab(
-            tech.nn_tech_key, tech.effective_pmos_vt
-        ):
+        if tech.pmos_model and has_nn_scope(tech.nn_tech_key):
             pmos_points = [
                 (0.0, 0.0,             True, "~0"),
                 (0.0, -0.02,           True, ">=0"),
@@ -3042,7 +3036,7 @@ def run_pycircuitsim_nn_nmos_idvds(
         level, tech.nn_tech_key, tech.nn_vt,
     )
     # Omit MODEL_PATH for stems the parser's per-tech preempt cascade handles
-    # (tsmc{5,7,12,16}_dnf_* / refac_dnf_*) so each tech resolves its own
+    # (tsmc{5,6,7,12,16}_{dnf,tff}_*) so each tech resolves its own
     # checkpoint from TECH= instead of being pinned to whichever single tech the
     # `directnet` alias happened to resolve to (bug report B1). A genuine
     # env pin still wins (the parser reads it before the preempt).
@@ -3158,7 +3152,7 @@ def run_idvds_diagnostic(
 
     for tech_name in tech_names:
         tech = ALL_TEST_TECHS[tech_name]
-        if not tech_code_in_vocab(tech.nn_tech_key, tech.nn_vt):
+        if not has_nn_scope(tech.nn_tech_key):
             print(f"\n  {tech.name} -- SKIPPED (tech code out of vocab)")
             continue
 

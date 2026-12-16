@@ -72,8 +72,6 @@ def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7"
                         default="asap7")
     parser.add_argument("--variants", default="all",
                         help="Comma-separated variant names (default: all)")
-    parser.add_argument("--universal", action="store_true",
-                        help="Generate universal dataset across all techs/variants")
 
     # D1
     parser.add_argument(
@@ -134,7 +132,7 @@ def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7"
     parser.add_argument(
         "--version", default="",
         help="Version tag inserted after the scope in output filenames "
-             "(e.g. 'v5' -> universal_v5_dnf_nmos.npz). Empty preserves "
+             "(e.g. 'v5' -> tsmc5_v5_dnf_nmos.npz). Empty preserves "
              "the unversioned name.",
     )
     parser.add_argument(
@@ -196,7 +194,7 @@ def generation_parser(techs: Sequence[str] = ("asap7", "tsmc5", "tsmc6", "tsmc7"
     return parser
 
 
-def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16")) -> argparse.ArgumentParser:
+def training_parser(tech_scopes: Sequence[str] = ("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16")) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Train a full-terminal DirectNet or BSIM-AR compact model"
     )
@@ -245,7 +243,7 @@ def training_parser(tech_scopes: Sequence[str] = ("universal", "tsmc5", "tsmc6",
     parser.add_argument("--num-tech-codes", type=int)
     parser.add_argument("--p-unknown", type=float, default=0.1)
     parser.add_argument(
-        "--tech-scope", choices=list(tech_scopes), default="universal",
+        "--tech-scope", choices=list(tech_scopes), required=True,
     )
     parser.add_argument("--exp-name", type=str)
     parser.add_argument("--overwrite", action="store_true")

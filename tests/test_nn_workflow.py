@@ -55,7 +55,7 @@ def test_named_evaluation_selects_only_requested_cases() -> None:
 
 _BACKEND_SAMPLES = {
     "data": {
-        "device": "both", "tech": "tsmc7", "variants": "lvt", "universal": True,
+        "device": "both", "tech": "tsmc7", "variants": "lvt",
         "temperatures": "280,310", "n_lhs_samples": "123", "voltage_box_factor": "1.8",
         "sampler": "lhs", "grid_per_axis": "13", "vbs_levels": "3", "hot_per_axis": "7",
         "jitter_sigma_frac": "0.03", "n_workers": "2", "seed": "17", "finetune_size": "80",
@@ -111,7 +111,7 @@ def test_every_backend_option_survives_root_command_dispatch(
     if prefix == "train":
         argv += ["--model", "transformer", "--device", "both" if stage == "flow" else "nmos"]
     argv += [flag] if value is True else [flag, str(value)]
-    standalone_only = {"data": {"universal", "version", "allow_rejected_points"},
+    standalone_only = {"data": {"version", "allow_rejected_points"},
                        "train": {"data", "exp_name"}}
     if stage == "flow" and name in standalone_only[prefix]:
         with pytest.raises(SystemExit) as exc:
@@ -138,9 +138,9 @@ def test_generator_public_inputs_have_cli_controls() -> None:
 
     controls = {action.dest for action in cli.generation_parser()._actions}
     aliases = {"device_type": "device", "variant_names": "variants", "verbose": "quiet"}
-    for function in (generator.generate_dataset, generator.generate_universal_dataset):
-        parameters = {aliases.get(name, name) for name in inspect.signature(function).parameters}
-        assert parameters <= controls
+    parameters = {aliases.get(name, name)
+                  for name in inspect.signature(generator.generate_dataset).parameters}
+    assert parameters <= controls
 
 
 @pytest.mark.parametrize(("prefix", "flag"), [
@@ -167,10 +167,9 @@ def test_experimental_overlay_counts_reject_negative_values(flag: str) -> None:
                for _, command in cli.generation_commands(args))
 
 
-@pytest.mark.parametrize("universal", (False, True))
 @pytest.mark.parametrize("options", ([], ["--overshoot-per-axis", "4", "--n-vbs-lhs", "11", "--quiet"]))
 def test_generator_dispatches_overlay_and_verbosity_controls(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, universal: bool, options: list[str],
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: list[str],
 ) -> None:
     from external_compact_models.bsim_cmg.scripts import generate_nn_data as generator
 
@@ -184,10 +183,8 @@ def test_generator_dispatches_overlay_and_verbosity_controls(
         raise CapturedGeneration
 
     monkeypatch.setattr(generator, "generate_dataset", capture)
-    monkeypatch.setattr(generator, "generate_universal_dataset", capture)
     monkeypatch.setenv("NN_DC_SOLVE_TOL", "1e-12")
-    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--data-dir", str(tmp_path),
-                                      *(["--universal"] if universal else []), *options])
+    monkeypatch.setattr(sys, "argv", ["generate_nn_data", "--data-dir", str(tmp_path), *options])
     with pytest.raises(CapturedGeneration):
         generator.main()
     assert captured["overshoot_per_axis"] == (4 if options else 0)
@@ -212,34 +209,28 @@ def test_named_job_lists_keep_recipe_identity_and_selected_denominators(tmp_path
     assert not (tmp_path / "jobs_canary.txt").exists()
 
 
-def test_generation_supports_universal_and_diagnostic_modes_without_training(
+def test_generation_supports_diagnostic_modes_without_training(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    args = cli.parse_args(["data", "--universal", "--allow-rejected-points", "--finetune-size", "50",
+    """Each technology gets its own dataset; no command mixes technologies."""
+    args = cli.parse_args(["data", "--tech=tsmc7", "--allow-rejected-points", "--finetune-size", "50",
                            "--run-dir", str(tmp_path), "--dry-run"])
     commands = cli.generation_commands(args)
     assert len(commands) == 2
-    assert all("--universal" in command for _, command in commands)
-    assert all(command[command.index("--exclude-techs") + 1] == "asap7" for _, command in commands)
-    assert {path.name for _, _, path in cli.datasets(args)} == {"universal_dnf_nmos.npz", "universal_dnf_pmos.npz"}
+    assert all(command[command.index("--tech") + 1] == "tsmc7" for _, command in commands)
+    assert all("--allow-rejected-points" in command for _, command in commands)
+    assert not any("--exclude-techs" in command for _, command in commands)
+    assert {path.name for _, _, path in cli.datasets(args)} == {"tsmc7_dnf_nmos.npz", "tsmc7_dnf_pmos.npz"}
     calls: list[str] = []
     args.dry_run = False
     monkeypatch.setattr(cli, "run_command", lambda name, command, env, root: calls.append(name))
     assert cli.execute(args, cli.environment(args)) == 0
-    assert calls == ["data-universal-nmos", "data-universal-pmos"]
-
-
-def test_universal_generation_honors_equals_style_scope_selection() -> None:
-    args = cli.parse_args(["data", "--universal", "--tech=tsmc5", "--dry-run"])
-    assert args.tech == ["tsmc5"]
-    _, command = cli.generation_commands(args)[0]
-    assert set(command[command.index("--exclude-techs") + 1].split(",")) == {
-        "asap7", "tsmc6", "tsmc7", "tsmc12", "tsmc16"}
+    assert calls == ["data-tsmc7-nmos", "data-tsmc7-pmos"]
 
 
 def test_custom_training_inputs_names_and_explicit_overrides(tmp_path: Path) -> None:
     args = cli.parse_args([
-        "train", "--data", str(tmp_path / "custom.npz"), "--device", "nmos", "--tech-scope", "universal",
+        "train", "--data", str(tmp_path / "custom.npz"), "--device", "nmos", "--tech-scope", "tsmc7",
         "--exp-name", "experiment", "--recipe", "s7", "--seed", "9", "--overwrite", "--amp", "--dry-run",
         "--max-rows", "100", "--init-from", str(tmp_path / "initial.pt"), "--p-unknown", "0.2",
     ])
@@ -247,7 +238,8 @@ def test_custom_training_inputs_names_and_explicit_overrides(tmp_path: Path) -> 
     assert stem == "experiment_nmos"
     assert command[command.index("--data") + 1] == str(tmp_path / "custom.npz")
     assert command[command.index("--seed") + 1] == "9"
-    assert command[command.index("--exclude-techs") + 1] == "asap7"
+    assert command[command.index("--tech-scope") + 1] == "tsmc7"
+    assert "--exclude-techs" not in command
     assert "--overwrite" in command and "--amp" in command
 
 

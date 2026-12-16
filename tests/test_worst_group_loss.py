@@ -242,13 +242,14 @@ def test_bsimar_w_bounded_training_keeps_update_budget_and_complete_metadata(
     floors = [1e-12] * 3 + [1e-22] * 3
     with pytest.raises(ValueError, match="unbounded W was rejected"):
         trainer.train_transformer(str(tmp_path / "fixture.npz"), config=config,
+                                  save_prefix="rejected", tech_scope="tsmc5",
                                   num_tech_codes=2, lam_worst_group=.01, worst_group_floors=floors)
     markers = []
     for prefix, coefficient in (("control", 0.), ("worst", .01)):
         torch.manual_seed(779)
         trainer.train_transformer(
             str(tmp_path / "fixture.npz"), config=config, save_prefix=prefix,
-            device_str="cpu", num_tech_codes=2, p_unknown=0., overwrite=True,
+            device_str="cpu", num_tech_codes=2, tech_scope="tsmc5", p_unknown=0., overwrite=True,
             lam_worst_group=coefficient, worst_group_floors=floors,
             worst_group_min_count=2, worst_group_weight_cap=2.,
             worst_group_bound_labels=bool(coefficient),

@@ -256,19 +256,20 @@ def load_and_split_bsimar(
     seed: int = 42,
     exclude_techs: Optional[Set[str]] = None,
     max_rows: Optional[int] = None,
-    tech_scope: str = "universal",
+    *,
+    tech_scope: str,
     split_mode: str = "combo",
     training_overlay_classes: Optional[Set[str]] = None,
     id_asinh_scale: Optional[float] = None,
 ) -> Tuple[MOSFETDataset, MOSFETDataset, MOSFETDataset, _NormalizerBase]:
     """Load, validate, split, and normalize a six-surface dataset.
 
-    ``tech_scope``: one of ``"universal"`` (no remap; default) or a
-    per-tech scope name (``"tsmc5"`` / ``"tsmc7"``). When non-universal,
-    each row's tech_code is remapped from the universal vocab to a
-    0-indexed local vocab whose size matches the trained per-tech
-    embedding. Rows outside the scope (which should already be removed
-    by ``exclude_techs``) collapse to the local UNKNOWN slot at the tail.
+    ``tech_scope`` names the model's technology (``"tsmc5"`` ...). Each
+    row's tech_code is remapped from the registry code stored with the
+    dataset to a 0-indexed local vocab whose size matches the trained
+    per-tech embedding. Rows outside the scope (which should already be
+    removed by ``exclude_techs``) collapse to the local UNKNOWN slot at the
+    tail.
 
     ``training_overlay_classes`` is an opt-in set of circuit-derived sample
     classes.  Under the combo split, every complete stratum containing one of
@@ -375,33 +376,32 @@ def load_and_split_bsimar(
             partition, rank = partition[idx], rank[idx]
         print(f"  Capped to {max_rows} rows")
 
-    if tech_scope != "universal":
-        from neural_network.config import (
-            CODE_TO_TECH_VARIANT,
-            LOCAL_VARIANT_CODES,
-            LOCAL_UNKNOWN_CODE_ID,
-            VALID_TECH_SCOPES,
-        )
-        if tech_scope not in LOCAL_VARIANT_CODES:
-            raise ValueError(
-                f"tech_scope {tech_scope!r} not in {VALID_TECH_SCOPES}")
-        local_table = LOCAL_VARIANT_CODES[tech_scope]
-        unk = LOCAL_UNKNOWN_CODE_ID[tech_scope]
-        remapped = np.empty_like(tech_codes)
-        n_outside = 0
-        for i, c in enumerate(tech_codes):
-            tv = CODE_TO_TECH_VARIANT.get(int(c))
-            if tv is None or tv[0] != tech_scope:
-                remapped[i] = unk
-                n_outside += 1
-            else:
-                remapped[i] = local_table.get(tv, unk)
-        tech_codes = remapped
-        if n_outside:
-            print(f"  tech_scope={tech_scope}: {n_outside} rows fell to "
-                  f"UNKNOWN (expected 0 if exclude_techs is set correctly)")
-        print(f"  tech_scope={tech_scope}: remapped to local vocab "
-              f"(size={len(local_table) + 1})")
+    from neural_network.config import (
+        CODE_TO_TECH_VARIANT,
+        LOCAL_VARIANT_CODES,
+        LOCAL_UNKNOWN_CODE_ID,
+        VALID_TECH_SCOPES,
+    )
+    if tech_scope not in LOCAL_VARIANT_CODES:
+        raise ValueError(
+            f"tech_scope {tech_scope!r} not in {VALID_TECH_SCOPES}")
+    local_table = LOCAL_VARIANT_CODES[tech_scope]
+    unk = LOCAL_UNKNOWN_CODE_ID[tech_scope]
+    remapped = np.empty_like(tech_codes)
+    n_outside = 0
+    for i, c in enumerate(tech_codes):
+        tv = CODE_TO_TECH_VARIANT.get(int(c))
+        if tv is None or tv[0] != tech_scope:
+            remapped[i] = unk
+            n_outside += 1
+        else:
+            remapped[i] = local_table.get(tv, unk)
+    tech_codes = remapped
+    if n_outside:
+        print(f"  tech_scope={tech_scope}: {n_outside} rows fell to "
+              f"UNKNOWN (expected 0 if exclude_techs is set correctly)")
+    print(f"  tech_scope={tech_scope}: remapped to local vocab "
+          f"(size={len(local_table) + 1})")
 
     if frozen:
         combo_strata = np.column_stack([tech_codes, geometry[:, :3]])

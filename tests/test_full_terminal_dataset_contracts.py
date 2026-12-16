@@ -17,7 +17,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models"))
 
 from neural_network.data import dataset as dataset_module
 from neural_network.cli import train as train_cli
-from neural_network.config import DirectNetConfig, TransformerConfig
+from neural_network.config import DirectNetConfig, LOCAL_VARIANT_CODES, TransformerConfig
 from neural_network.data.contracts import dataset_filename
 from neural_network.losses.bni_mae import SubthresholdIdLoss
 from neural_network.training import trainer
@@ -56,8 +56,8 @@ class _Instance:
 def test_full_terminal_datasets_use_the_canonical_artifact_name() -> None:
     assert dataset_filename("tsmc5", "nmos") == "tsmc5_dnf_nmos.npz"
     assert dataset_filename(
-        "universal", "pmos", "v760",
-    ) == "universal_v760_dnf_pmos.npz"
+        "tsmc7", "pmos", "v760",
+    ) == "tsmc7_v760_dnf_pmos.npz"
 
 
 def test_full_terminal_cli_defaults_match_level75_artifacts() -> None:
@@ -65,16 +65,23 @@ def test_full_terminal_cli_defaults_match_level75_artifacts() -> None:
         data=None, tech_scope="tsmc5", device_type="nmos",
         exp_name=None, model="direct", size="large",
     )
-    universal = train_cli.argparse.Namespace(
-        **{**vars(per_tech), "tech_scope": "universal"},
-    )
 
     assert train_cli._resolve_data_path(per_tech).name == "tsmc5_dnf_nmos.npz"
     assert train_cli._make_save_prefix(per_tech) == "tsmc5_dnf_large_nmos"
-    assert train_cli._resolve_data_path(universal).name == (
-        "universal_dnf_nmos.npz"
-    )
-    assert train_cli._make_save_prefix(universal) == "refac_dnf_large_nmos"
+
+
+def test_training_requires_a_technology_scope() -> None:
+    """Every model is per-technology; a missing scope must not default.
+
+    The scope picks the local embedding vocabulary the parser later reads
+    back from the stem, so a silent default would train codes the runtime
+    maps differently.
+    """
+    with pytest.raises(SystemExit):
+        train_cli._parser().parse_args(["--model", "direct"])
+    scope = next(action for action in train_cli._parser()._actions
+                 if action.dest == "tech_scope")
+    assert scope.required and set(scope.choices) == set(LOCAL_VARIANT_CODES)
 
 
 @pytest.mark.parametrize(
@@ -242,7 +249,7 @@ def test_loader_uses_dataset_declared_output_columns(
     )
 
     train, validation, test, normalizer = dataset_module.load_and_split_bsimar(
-        str(path), "nmos", split_mode="random", seed=3,
+        str(path), "nmos", tech_scope="tsmc5", split_mode="random", seed=3,
     )
     assert sum(map(len, (train, validation, test))) == 8
     assert train.outputs.shape[1] == 6
@@ -258,7 +265,7 @@ def test_loader_uses_dataset_declared_output_columns(
     )
     with pytest.raises(ValueError, match="declared output columns"):
         dataset_module.load_and_split_bsimar(
-            str(bad_path), "nmos", split_mode="random",
+            str(bad_path), "nmos", tech_scope="tsmc5", split_mode="random",
         )
 
 
@@ -277,7 +284,7 @@ def test_training_cli_routes_full_terminal_contract(
     )
     monkeypatch.setattr(sys, "argv", [
         "train", "--model", "direct", "--size", "small",
-        "--device-type", "nmos", "--data", str(data_path),
+        "--device-type", "nmos", "--tech-scope", "tsmc5", "--data", str(data_path),
         "--exp-name", "v760_full_smoke",
     ])
 
@@ -302,7 +309,7 @@ def test_training_cli_routes_full_terminal_transformer(
     )
     monkeypatch.setattr(sys, "argv", [
         "train", "--model", "transformer", "--size", "small",
-        "--device-type", "nmos", "--data", str(data_path),
+        "--device-type", "nmos", "--tech-scope", "tsmc5", "--data", str(data_path),
         "--autoregressive-training",
         "--training-overlay-classes", "traj_corridor,hot",
         "--subthresh", "--amp",
@@ -474,7 +481,7 @@ def test_full_terminal_training_writes_runtime_complete_artifacts(
             max_epochs=1, patience=1,
         ),
         save_prefix="dnf_smoke", device_str="cpu", overwrite=True,
-        num_tech_codes=2, p_unknown=0.0, split_mode="random",
+        num_tech_codes=2, tech_scope="tsmc5", p_unknown=0.0, split_mode="random",
     )
 
     marker_path = tmp_path / "dnf_smoke_best.pt.complete"
@@ -537,7 +544,7 @@ def test_full_terminal_transformer_writes_verified_bundle(
             dim_feedforward=16, dropout=0.0, max_epochs=1, patience=1,
         ),
         save_prefix="tff_smoke", device_str="cpu", overwrite=True,
-        num_tech_codes=2, p_unknown=0.0, split_mode="random",
+        num_tech_codes=2, tech_scope="tsmc5", p_unknown=0.0, split_mode="random",
         subthresh=True,
         autoregressive_training=True,
     )
@@ -615,14 +622,14 @@ def test_loader_retains_exact_raw_targets_and_persisted_row_order(
     monkeypatch.setattr(
         "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(rows, dtype=int))
-    train, validation, test, _ = dataset_module.load_and_split_bsimar(str(path), "nmos")
+    train, validation, test, _ = dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5")
     for code, ds in enumerate((train, validation, test)):
         indices = np.arange(code * 4, (code + 1) * 4)[::-1]
         assert np.array_equal(ds.raw_outputs, outputs[indices])
         assert ds.raw_outputs.dtype == np.float64
         assert np.array_equal(ds.row_ids, indices + 100)
     with pytest.raises(ValueError, match="cannot be resplit"):
-        dataset_module.load_and_split_bsimar(str(path), "nmos", split_mode="random")
+        dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5", split_mode="random")
 
 
 def test_fixed_id_transform_fits_only_training_rows_and_preserves_other_heads(
@@ -641,9 +648,9 @@ def test_fixed_id_transform_fits_only_training_rows_and_preserves_other_heads(
     monkeypatch.setattr(
         "neural_network.eval.loo_labels.get_or_build_tech_variant_labels",
         lambda *_args, **_kwargs: np.zeros(rows, dtype=int))
-    _, _, _, baseline = dataset_module.load_and_split_bsimar(str(path), "nmos")
+    _, _, _, baseline = dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5")
     train, _, _, scaled = dataset_module.load_and_split_bsimar(
-        str(path), "nmos", id_asinh_scale=1e-7)
+        str(path), "nmos", tech_scope="tsmc5", id_asinh_scale=1e-7)
     expected = np.arcsinh(outputs[:4, 0] / 1e-7)
     assert scaled.stats.asinh_scale[0] == 1e-7
     assert scaled.stats.output_mean[0] == pytest.approx(expected.mean())
@@ -654,18 +661,19 @@ def test_fixed_id_transform_fits_only_training_rows_and_preserves_other_heads(
     changed = outputs.copy()
     changed[4:] *= 1e8
     np.savez(path, **{**arrays, "outputs": changed})
-    _, _, _, repeat = dataset_module.load_and_split_bsimar(str(path), "nmos", id_asinh_scale=1e-7)
+    _, _, _, repeat = dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5", id_asinh_scale=1e-7)
     assert np.array_equal(scaled.stats.output_mean, repeat.stats.output_mean)
     assert np.array_equal(scaled.stats.output_std, repeat.stats.output_std)
     for invalid in (0.0, -1e-7, float('nan'), float('inf')):
         with pytest.raises(ValueError, match='finite positive scale'):
-            dataset_module.load_and_split_bsimar(str(path), "nmos", id_asinh_scale=invalid)
+            dataset_module.load_and_split_bsimar(str(path), "nmos", tech_scope="tsmc5", id_asinh_scale=invalid)
 
 
 def test_current_scale_change_rejects_unreconciled_warm_start() -> None:
     for train in (trainer.train_directnet, trainer.train_transformer):
         with pytest.raises(ValueError, match='train from scratch'):
-            train('/not/read.npz', init_from='old', id_asinh_scale=1e-7)
+            train('/not/read.npz', save_prefix='unused', tech_scope='tsmc5',
+                  init_from='old', id_asinh_scale=1e-7)
 
 
 def test_physical_metrics_use_raw_references_when_supplied() -> None:

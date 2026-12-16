@@ -95,10 +95,10 @@ TECH_VARIANT_CODES: Dict[Tuple[str, str], int]
 CODE_TO_TECH_VARIANT: Dict[int, Tuple[str, str]]
 TECH_VARIANT_CODES, CODE_TO_TECH_VARIANT = _build_tech_variant_codes()
 
+# Dataset label sidecars store these registry codes; tech_variant_to_code
+# returns UNKNOWN_CODE_ID for a pair outside the registry. Models never use
+# them directly: every model is per-technology and embeds local codes.
 UNKNOWN_CODE_ID: int = 17
-NUM_TSMC_CODES: int = 17           # codes 0-16 (legacy TSMC block only)
-NUM_TSMC_CODES_WITH_UNKNOWN: int = 18  # codes 0-17 (pre-train vocab)
-NUM_TOTAL_CODES: int = 25          # codes 0-24 (incl. ASAP7 18-21, TSMC6 22-24)
 
 # ── TSMC6: a knowingly-duplicated tech scope ────────────────────────────────
 # TSMC6 was onboarded in V6.9.0, retired on 2026-07-24 (audit D1) and restored
@@ -134,16 +134,15 @@ def tech_variant_to_code(tech: str, variant: str) -> int:
     )
 
 
-# ── Per-tech-scope local variant code maps (V6 dedicated per-tech models) ────
-# When training a dedicated TSMC5 (or TSMC7) model the embedding vocabulary
-# collapses to that tech's variants, with one extra UNKNOWN slot at the tail.
-# Codes are 0-indexed local to the scope and saved into the per-tech
-# checkpoint. The parser must remap (tech, variant) through
-# ``local_variant_code(scope, ...)`` before passing tech_code to the loaded
-# model — the universal code would index out-of-range or pick the wrong row.
+# ── Per-technology local variant codes ──────────────────────────────────────
+# Every model is trained for one technology. Its embedding vocabulary is that
+# technology's variants plus one UNKNOWN slot at the tail, 0-indexed locally
+# and saved with the checkpoint. The parser remaps (tech, variant) through
+# ``local_variant_code(scope, ...)`` before passing tech_code to the model;
+# the registry code would index out of range or pick the wrong row.
 
 VALID_TECH_SCOPES: Tuple[str, ...] = (
-    "universal", "tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16",
+    "tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16",
 )
 
 
@@ -168,12 +167,7 @@ LOCAL_VOCAB_SIZE: Dict[str, int] = {
 
 
 def local_variant_code(scope: str, tech: str, variant: str) -> int:
-    """Look up the local-vocab tech code for a per-tech model.
-
-    For ``scope == "universal"`` falls through to ``tech_variant_to_code``.
-    """
-    if scope == "universal":
-        return tech_variant_to_code(tech, variant)
+    """Look up the local-vocab tech code for a per-tech model."""
     if scope not in LOCAL_VARIANT_CODES:
         raise ValueError(
             f"Unknown tech_scope: {scope!r} (valid: {VALID_TECH_SCOPES})")
@@ -184,20 +178,7 @@ def local_variant_code(scope: str, tech: str, variant: str) -> int:
 
 
 def tech_scope_vocab_size(scope: str) -> int:
-    """Embedding vocabulary size required for a given tech_scope.
-
-    ``"universal"`` means the TSMC-only pre-train vocabulary — codes 0-16
-    plus UNKNOWN 17, i.e. 18 rows — NOT every code in the registry. ASAP7
-    owns codes 18-21 (Rule 14 keeps it out of scope, and no ``asap7_*.npz``
-    exists), so a dataset carrying one would index past an 18-row
-    ``nn.Embedding``; training on ASAP7 needs an explicit
-    ``--num-tech-codes 22`` and an ASAP7-aware checkpoint. Widening this
-    return value instead would resize every universal model's embedding, so
-    the range is guarded at load time
-    (``trainer._assert_codes_in_vocab``, audit C6q) rather than here.
-    """
-    if scope == "universal":
-        return NUM_TSMC_CODES_WITH_UNKNOWN
+    """Embedding vocabulary size of a per-technology model."""
     if scope not in LOCAL_VOCAB_SIZE:
         raise ValueError(
             f"Unknown tech_scope: {scope!r} (valid: {VALID_TECH_SCOPES})")

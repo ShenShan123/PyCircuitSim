@@ -104,9 +104,7 @@ def _make_save_prefix(args: argparse.Namespace) -> str:
     if args.exp_name:
         return f"{args.exp_name}_{args.device_type}"
     tag = {"direct": "dnf", "transformer": "tff"}[args.model]
-    if args.tech_scope != "universal":
-        return f"{args.tech_scope}_{tag}_{args.size}_{args.device_type}"
-    return f"refac_{tag}_{args.size}_{args.device_type}"
+    return f"{args.tech_scope}_{tag}_{args.size}_{args.device_type}"
 
 
 def _run(args: argparse.Namespace) -> None:
@@ -149,20 +147,14 @@ def _run(args: argparse.Namespace) -> None:
             "--autoregressive-training requires --model transformer"
         )
 
-    if args.tech_scope != "universal":
-        auto_excluded = {
-            tech for tech in _ALL_TECH_NAMES if tech != args.tech_scope
-        }
-        explicit_excluded = (
-            {tech.strip().lower() for tech in args.exclude_techs.split(",")}
-            if args.exclude_techs else set()
-        )
-        excluded = auto_excluded | explicit_excluded
-    else:
-        excluded = (
-            {tech.strip().lower() for tech in args.exclude_techs.split(",")}
-            if args.exclude_techs else None
-        )
+    auto_excluded = {
+        tech for tech in _ALL_TECH_NAMES if tech != args.tech_scope
+    }
+    explicit_excluded = (
+        {tech.strip().lower() for tech in args.exclude_techs.split(",")}
+        if args.exclude_techs else set()
+    )
+    excluded = auto_excluded | explicit_excluded
     if args.num_tech_codes is None:
         args.num_tech_codes = tech_scope_vocab_size(args.tech_scope)
 

@@ -38,8 +38,8 @@ from torch.utils.data import DataLoader, TensorDataset
 from neural_network.config import (
     DirectNetConfig, TransformerConfig,
     CHECKPOINT_DIR, RESULTS_DIR,
-    CODE_TO_TECH_VARIANT,
-    NUM_TSMC_CODES_WITH_UNKNOWN,
+    LOCAL_VARIANT_CODES,
+    tech_scope_vocab_size,
 )
 from neural_network.data.dataset import MOSFETDataset, load_and_split_bsimar
 from neural_network.data.contracts import (
@@ -284,9 +284,9 @@ def _assert_codes_in_vocab(
     audit C6q: ``nn.Embedding(num_tech_codes)`` has no range check of its
     own — an out-of-range code is an IndexError on CPU and an opaque
     device-side assert on CUDA, both surfacing an epoch into a multi-hour
-    run with nothing naming the offending tech. The reachable case is the
-    universal scope, whose vocabulary is TSMC-only (0-16 + UNKNOWN 17)
-    while the registry also numbers ASAP7 at 18-21.
+    run with nothing naming the offending tech. The loader already remapped
+    every row to the scope's local codes, so this fires only for an explicit
+    ``num_tech_codes`` smaller than that local vocabulary.
     """
     maxima = [int(ds.tech_codes.max()) for ds in datasets if len(ds) > 0]
     if not maxima or max(maxima) < num_tech_codes:
@@ -297,8 +297,10 @@ def _assert_codes_in_vocab(
         for c in torch.unique(ds.tech_codes).tolist()
         if int(c) >= num_tech_codes
     })
+    local_names = {
+        code: pair for pair, code in LOCAL_VARIANT_CODES[tech_scope].items()}
     named = ", ".join(
-        f"{c}={CODE_TO_TECH_VARIANT.get(c, ('?', '?'))}" for c in offenders)
+        f"{c}={local_names.get(c, ('unknown', 'unknown'))}" for c in offenders)
     raise ValueError(
         f"tech_scope={tech_scope!r}: dataset carries tech code(s) outside "
         f"the embedding vocabulary (num_tech_codes={num_tech_codes}, valid "
@@ -429,17 +431,16 @@ def _collect_predictions(
 def _per_tech_report(
     pred_norm: np.ndarray, true_norm: np.ndarray,
     tech_codes: np.ndarray, normalizer: _NormalizerBase,
-    raw_outputs: Optional[np.ndarray] = None,
-    tech_scope: str = "universal",
+    raw_outputs: Optional[np.ndarray],
+    tech_scope: str,
 ) -> None:
-    from neural_network.config import CODE_TO_TECH_VARIANT, LOCAL_VARIANT_CODES
     from neural_network.eval.metrics import compute_physical_metrics
 
     print(f"\n{'Tech':>15s} | {'n_test':>6s} | "
           f"{'NRMSE%':>8s} | {'R2':>8s}")
     print("-" * 50)
-    code_names = (CODE_TO_TECH_VARIANT if tech_scope == "universal" else
-                  {code: pair for pair, code in LOCAL_VARIANT_CODES[tech_scope].items()})
+    code_names = {
+        code: pair for pair, code in LOCAL_VARIANT_CODES[tech_scope].items()}
     for code in sorted(np.unique(tech_codes)):
         mask = tech_codes == code
         tech, variant = code_names.get(int(code), ("unk", "unk"))
@@ -924,7 +925,7 @@ def _train_loop(
     print("\nPhysical metrics (test set):")
     print_metrics(metrics)
     _per_tech_report(pred_norm, true_norm, test_tc, normalizer,
-                     test_ds.raw_outputs, str(metadata.get("tech_scope", "universal")))
+                     test_ds.raw_outputs, str(metadata["tech_scope"]))
     print(f"\nSaved checkpoint: {best_path}")
     print(f"Saved norm stats: {norm_path}")
     return model, normalizer
@@ -937,13 +938,14 @@ def train_directnet(
     device_type: str = "nmos",
     config: DirectNetConfig = DirectNetConfig(),
     device_str: str = "cpu",
-    save_prefix: str = "refac_dnf_medium_nmos",
+    *,
+    save_prefix: str,
+    tech_scope: str,
     exclude_techs: Optional[Set[str]] = None,
-    num_tech_codes: int = NUM_TSMC_CODES_WITH_UNKNOWN,
+    num_tech_codes: Optional[int] = None,
     p_unknown: float = 0.1,
     max_rows: Optional[int] = None,
     overwrite: bool = False,
-    tech_scope: str = "universal",
     swa_mode: str = "none",
     ema_decay: float = 0.999,
     class_weights: Optional[Dict[str, float]] = None,
@@ -962,6 +964,8 @@ def train_directnet(
     if id_asinh_scale is not None and init_from is not None:
         raise ValueError("a changed current transform must train from scratch")
 
+    if num_tech_codes is None:
+        num_tech_codes = tech_scope_vocab_size(tech_scope)
     device = torch.device(device_str)
     print(f"DirectNet on {device}; tech codes={num_tech_codes}, "
           f"p_unknown={p_unknown}")
@@ -983,8 +987,7 @@ def train_directnet(
         (train_ds, val_ds, test_ds), num_tech_codes, tech_scope)
     in_dim = train_ds.inputs.shape[1]
     out_dim = train_ds.outputs.shape[1]
-    # Place UNKNOWN at the last slot of whatever vocab we have. Universal
-    # vocab=18 keeps unknown=17 (existing convention); per-tech vocab=5
+    # Place UNKNOWN at the last slot of the local vocab: vocab=5
     # (TSMC5) → unknown=4 / vocab=4 (TSMC7) → unknown=3. Without this,
     # `p_unknown` training-time dropout would write code 17 into a 5-row
     # embedding and trigger a CUDA assert.
@@ -1055,7 +1058,7 @@ def train_directnet(
 
 def train_transformer(
     data_path: str,
-    save_prefix: str = "refac_tff_medium_nmos",
+    save_prefix: str,
     device_type: str = "nmos",
     config: TransformerConfig = TransformerConfig(),
     epochs: Optional[int] = None,
@@ -1065,10 +1068,11 @@ def train_transformer(
     device_str: str = "cpu",
     overwrite: bool = False,
     exclude_techs: Optional[Set[str]] = None,
-    num_tech_codes: int = NUM_TSMC_CODES_WITH_UNKNOWN,
+    num_tech_codes: Optional[int] = None,
     p_unknown: float = 0.1,
     max_rows: Optional[int] = None,
-    tech_scope: str = "universal",
+    *,
+    tech_scope: str,
     swa_mode: str = "none",
     ema_decay: float = 0.999,
     class_weights: Optional[Dict[str, float]] = None,
@@ -1127,6 +1131,8 @@ def train_transformer(
     patience = patience if patience is not None else config.patience
     lr = lr if lr is not None else config.lr
 
+    if num_tech_codes is None:
+        num_tech_codes = tech_scope_vocab_size(tech_scope)
     device = torch.device(device_str)
     print(f"BSIMAR {config.architecture} Transformer on {device}; tech codes={num_tech_codes}, "
           f"p_unknown={p_unknown}")

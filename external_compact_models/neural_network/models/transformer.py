@@ -68,8 +68,7 @@ class TransformerEncoderModel(nn.Module):
             for zero-shot inference.
         unknown_code_id: Index of the UNKNOWN slot inside the embedding
             vocabulary. Per-tech local vocabs (Rule 16) place it at
-            ``num_tech_codes - 1``; ``None`` derives exactly that. The
-            universal vocab's 17 falls out of the same rule (18 - 1).
+            ``num_tech_codes - 1``; ``None`` derives exactly that.
     """
 
     # A2 — grouped input layout.
@@ -128,9 +127,9 @@ class TransformerEncoderModel(nn.Module):
         self.tech_embedding = nn.Embedding(num_tech_codes, d_model)
         self.num_tech_codes = num_tech_codes
         self._tech_embed_dropout = tech_embed_dropout
-        # Rule 16: UNKNOWN sits at the tail of the (possibly local) vocab.
-        # Hardcoding the universal 17 here would CUDA-assert on per-tech
-        # vocabs (TSMC5 vocab=5 → unknown=4) the first time p_unknown fires.
+        # Rule 16: UNKNOWN sits at the tail of the local vocab. A hardcoded
+        # registry code (17) would CUDA-assert on a per-tech vocab
+        # (TSMC5 vocab=5 → unknown=4) the first time p_unknown fires.
         self._unknown_code_id = (
             unknown_code_id if unknown_code_id is not None
             else num_tech_codes - 1)
@@ -186,7 +185,7 @@ class TransformerEncoderModel(nn.Module):
         g_tok = self.geom_group(x[:, self.GEOM_SLICE])         # (B, d)
 
         # Embedding dropout: during training, randomly replace codes
-        # with UNKNOWN_CODE_ID to train the generic representation.
+        # with the local UNKNOWN slot to train the generic representation.
         if self.training and self._tech_embed_dropout > 0.0:
             mask = (torch.rand(tech_codes.size(0), device=tech_codes.device)
                     < self._tech_embed_dropout)

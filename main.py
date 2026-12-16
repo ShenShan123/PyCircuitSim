@@ -124,8 +124,7 @@ Use <command> --help for stage-specific options.
         sub.add_argument("--run-dir", type=Path, default=ROOT / "results/v773_nn",
                          help="isolated run directory; relative paths are repo-relative")
         sub.add_argument("--data-dir", type=Path, help="reuse a dataset directory")
-        tech_choices = (*TECHS, "asap7", "all") if stage == "data" else (
-            (*TECHS, "universal") if stage == "train" else TECHS)
+        tech_choices = (*TECHS, "asap7", "all") if stage == "data" else TECHS
         sub.add_argument("--tech", "--tech-scope", nargs="+", type=str.lower, choices=tech_choices,
                          default=["tsmc5"], help="space-separated technologies")
         sub.add_argument("--dry-run", action="store_true",
@@ -190,10 +189,6 @@ Use <command> --help for stage-specific options.
                 parser.error("--tech all cannot be combined with another technology")
             args.tech = ["asap7", *TECHS]
         data_options = backend_values(args, "data")
-        if data_options.get("universal") and not any(
-            argument.split("=", 1)[0] in ("--tech", "--tech-scope") for argument in arguments
-        ):
-            args.tech = list(TECHS)
         excluded = str(data_options.get("exclude_techs", ""))
         if excluded:
             names = [name.strip() for name in excluded.lower().split(",")]
@@ -206,9 +201,9 @@ Use <command> --help for stage-specific options.
         if version and not re.fullmatch(r"[A-Za-z0-9_]+", version):
             parser.error("--data-version must contain only letters, digits, and underscores")
         if args.stage == "flow" and any(data_options.get(name) for name in (
-            "universal", "version", "allow_rejected_points",
+            "version", "allow_rejected_points",
         )):
-            parser.error("flow evaluation requires canonical per-technology datasets; use data/train separately for universal, versioned, or diagnostic data")
+            parser.error("flow evaluation requires canonical per-technology datasets; use data/train separately for versioned or diagnostic data")
     if args.stage in ("train", "flow"):
         train_options = backend_values(args, "train")
         if "direct" in args.model and train_options.get("transformer_architecture", "decoder-only") != "decoder-only":
@@ -278,25 +273,20 @@ def environment(args: argparse.Namespace) -> dict[str, str]:
 def datasets(args: argparse.Namespace) -> list[tuple[str, str, Path]]:
     device = getattr(args, "device", "both")
     devices = ("nmos", "pmos") if device == "both" else (device,)
-    scopes = ["universal"] if getattr(args, "data_universal", False) else args.tech
     version = str(getattr(args, "data_version", "")).strip().strip("_")
     version_part = f"_{version}" if version else ""
     explicit = getattr(args, "train_data", None)
     return [(tech, dev, Path(explicit) if explicit else args.data_dir / f"{tech}{version_part}_dnf_{dev}.npz")
-            for tech in scopes for dev in devices]
+            for tech in args.tech for dev in devices]
 
 
 def generation_commands(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
     values = {"n_workers": args.workers, "enable_inv_trip": True,
               "enable_subvt_off": True, "allow_safety_rejections": True,
               **backend_values(args, "data")}
-    if values.get("universal"):
-        values["exclude_techs"] = ",".join(tech for tech in ("asap7", *TECHS) if tech not in args.tech)
     commands = []
     for tech, device, _ in datasets(args):
-        selected = {**values, "device": device, "data_dir": args.data_dir}
-        if tech != "universal":
-            selected["tech"] = tech
+        selected = {**values, "device": device, "data_dir": args.data_dir, "tech": tech}
         commands.append((f"data-{tech}-{device}", [sys.executable, "-u", GENERATOR,
                                                    *option_arguments(generation_parser(), selected)]))
     return commands
@@ -312,17 +302,13 @@ def training_commands(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
         for size in args.size:
             for recipe in args.recipe:
                 for tech, device, data in datasets(args):
-                    scope = "refac" if tech == "universal" else tech
-                    prefix = f"{scope}_{MODELS[model][0]}_{checkpoint_variant(recipe, size)}"
+                    prefix = f"{tech}_{MODELS[model][0]}_{checkpoint_variant(recipe, size)}"
                     if recipe == "corridor" and not getattr(args, "train_data", None):
                         data = args.data_dir / f"{tech}_dnf_corridor_{device}.npz"
                     values = {"model": model, "size": size, "device_type": device,
                               "tech_scope": tech, "data": str(data), "exp_name": prefix,
                               "swa_mode": "ema", "seed": 42,
                               **TRAINING_RECIPES[recipe], **backend_values(args, "train")}
-                    if tech == "universal":
-                        excluded = {name.strip().lower() for name in str(values.get("exclude_techs", "")).split(",") if name.strip()}
-                        values["exclude_techs"] = ",".join(sorted(excluded | {"asap7"}))
                     for option in ("epochs", "batch_size", "seed"):
                         value = getattr(args, option)
                         if value is not None:

@@ -62,7 +62,7 @@ external_compact_models/bsim_cmg/
 │   └── test_vt_variants.py  # Core Vt variant DC verification (lvt/slvt/sram/ulvt/elvt/hvt/lnvt)
 ├── scripts/                  # Utility scripts
 │   ├── generate_training_data.py # CLI for training data generation
-│   ├── generate_nn_data.py  # CLI: generates universal_nmos.npz / universal_pmos.npz
+│   ├── generate_nn_data.py  # CLI: generates {tech}_dnf_{nmos,pmos}.npz
 │   ├── sensitivity_analysis.py   # CLI for process parameter sensitivity analysis
 │   └── generate_naive_tsmc.py   # Generalized TSMC naive modelcard generator
 ├── build/                    # Build artifacts (generated)
@@ -354,8 +354,8 @@ use that identical binary in reference comparisons.
 - Sensitivity analysis: `pycmg/sensitivity.py` with OAT perturbation, `scripts/sensitivity_analysis.py` CLI.
 - Sensitivity tests: `tests/test_sensitivity.py`.
 - NN training config: `pycmg/nn_config.py` (ProcessParams, NNTechConfig, extract_process_params, TECH_CONFIGS). No hardcoded process params; extracted on-the-fly from modelcards.
-- NN data generation: `pycmg/nn_generate.py` (generate_dataset, generate_universal_dataset). PDK-driven (L, NFIN) combos, source-relative voltage frame, and six-surface `.npz` output.
-- NN data CLI: `scripts/generate_nn_data.py` (--device, --tech, --universal, --n-dense-mid).
+- NN data generation: `pycmg/nn_generate.py` (generate_dataset). PDK-driven (L, NFIN) combos, source-relative voltage frame, and six-surface `.npz` output.
+- NN data CLI: `scripts/generate_nn_data.py` (--device, --tech, --exclude-techs).
 - Sweep extensions: `save_npz()` plus `build_voltage_grid()` support for `v_min`, `n_dense_mid`, and `vth_center`.
 - **Not yet covered**: I/O voltage-domain devices (1.2V/1.8V), PVT corners (SS/FF), RF variants.
 

@@ -200,7 +200,7 @@ def _train_once(
             max_epochs=epochs, patience=2,
         ),
         save_prefix="dnf_repeat", device_str="cpu", overwrite=True,
-        num_tech_codes=2, p_unknown=0.0, split_mode="random",
+        num_tech_codes=2, tech_scope="tsmc5", p_unknown=0.0, split_mode="random",
         save_epoch_snapshots=save_epoch_snapshots, cosine_epochs=cosine_epochs,
     )
     return torch.load(checkpoint_dir / "dnf_repeat_best.pt", map_location="cpu")

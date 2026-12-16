@@ -197,10 +197,10 @@ Import full-terminal contract names and column order from
 `neural_network.data.contracts`; `data.normalize` owns transforms and persisted
 statistics, not schema re-exports.
 
-Per-technology models use a local embedding vocabulary. Derive
-`unknown_code_id` as `num_tech_codes - 1`; never reuse the universal UNKNOWN
-identifier. At inference, map `(scope, tech, variant)` through
-`neural_network.config.local_variant_code()`.
+Every NN model is per-technology and uses a local embedding vocabulary. Derive
+`unknown_code_id` as `num_tech_codes - 1`; never reuse the registry
+`UNKNOWN_CODE_ID` that dataset labels carry. At inference, map
+`(scope, tech, variant)` through `neural_network.config.local_variant_code()`.
 
 For LEVEL=75/76:
 
@@ -208,7 +208,9 @@ For LEVEL=75/76:
 - Keep ASAP7 outside the NN checkpoint scope.
 - Read an explicit checkpoint environment pin before automatic resolution.
   Raise when the pinned path is missing.
-- Resolve per-tech stems large-first before considering a universal fallback.
+- Resolve per-tech stems large-first. Raise when no complete bundle exists or
+  when a resolved stem does not name its technology; never fall back to
+  another vocabulary.
 - Require architecture sidecars where the family loader needs them. A
   LEVEL=76 sidecar without an `architecture` field is decoder-only; an
   unknown name fails. Both architectures write `tff` stems, so never share a

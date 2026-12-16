@@ -272,7 +272,7 @@ def test_loader_passes_full_combo_strata_to_grouped_split(
 
     monkeypatch.setattr(dataset_module, "grouped_split_indices", _capture)
     dataset_module.load_and_split_bsimar(
-        str(path), "nmos",
+        str(path), "nmos", tech_scope="tsmc5",
     )
     np.testing.assert_array_equal(
         observed[0], np.column_stack([tech_codes, geometry[:, :3]]),
@@ -316,7 +316,7 @@ def test_training_overlay_moves_its_whole_combo_stratum_to_train(
 
     train, validation, test, _normalizer = (
         dataset_module.load_and_split_bsimar(
-            str(path), "nmos",
+            str(path), "nmos", tech_scope="tsmc5",
             training_overlay_classes={"traj_corridor"},
         )
     )
@@ -346,12 +346,12 @@ def test_training_overlay_rejects_unknown_class_and_random_split(
 
     with pytest.raises(ValueError, match="not in dataset"):
         dataset_module.load_and_split_bsimar(
-            str(path), "nmos",
+            str(path), "nmos", tech_scope="tsmc5",
             training_overlay_classes={"missing"},
         )
     with pytest.raises(ValueError, match="require split_mode='combo'"):
         dataset_module.load_and_split_bsimar(
-            str(path), "nmos",
+            str(path), "nmos", tech_scope="tsmc5",
             split_mode="random",
             training_overlay_classes={"traj_corridor"},
         )

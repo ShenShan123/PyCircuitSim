@@ -155,11 +155,10 @@ class _Candidate:
             from pycircuitsim.models.mosfet_directnet import NMOS_DNF as N, PMOS_DNF as P
         else:
             from pycircuitsim.models.mosfet_bsimar import NMOS_TFF as N, PMOS_TFF as P
-        scope = "universal"
-        for s in LOCAL_VARIANT_CODES:
-            if model_path.name.startswith((f"{s}_dnf_", f"{s}_tff_")):
-                scope = s
-                break
+        scope = next((s for s in LOCAL_VARIANT_CODES
+                      if model_path.name.startswith((f"{s}_dnf_", f"{s}_tff_"))), None)
+        if scope is None:
+            raise ValueError(f"{model_path.name} does not name its technology")
         cls = N if device == "nmos" else P
         self._dev = cls(name="Mdut", nodes=["d", "g", "s", "b"], model_path=str(model_path),
                         L=L, NFIN=nfin, temperature=temperature_k,
