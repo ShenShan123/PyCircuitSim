@@ -27,8 +27,9 @@ runtime `c617d9c`).
 
 - **Bundles tracked in Git (user, 2026-12-16)** in
   [`released_checkpoints/`](../released_checkpoints/README.md): the 80 V7.7.2
-  `r2` bundles and the encoder–decoder bundles completed so far (29 of 36),
-  each checked against its marker's SHA-256. Every other dataset and
+  `r2` bundles and all 36 encoder–decoder bundles (29 at first, the rest
+  as each completed; the last on 2026-12-18), each checked against its
+  marker's SHA-256. Every other dataset and
   checkpoint stays ignored.
 - **Second purge (2026-12-16, user).**
   - Docs: 12 closed plans and 9 accuracy screens deleted after their unique
