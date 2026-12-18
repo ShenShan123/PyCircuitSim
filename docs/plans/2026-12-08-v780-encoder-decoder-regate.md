@@ -1,10 +1,11 @@
 # V7.8.0 — encoder–decoder merge, full re-run and speed re-gate
 
-Status: **merged to `main` at `c617d9c`; campaign running.** Training is at
-29/36 bundles and evaluation at 21/27 units (2026-12-16 03:10Z); see
-[Restart 2026-12-16](#restart-2026-12-16). `tsmc16` XL nmos scores whichever
-seed, 42 or 43, ends with the lower validation loss (user), and the completed
-bundles are tracked in Git under `released_checkpoints/` (user). Replace a
+Status: **merged to `main` at `c617d9c`; campaign running.** Training is
+complete, 36/36 bundles, all in `released_checkpoints/v780_ed` (user).
+Evaluation is at 22/27 units, and the last five `ed` large and XL units run
+from 2026-12-18 07:51Z; see
+[Training complete 2026-12-18](#training-complete-2026-12-18). `tsmc16` XL
+nmos is scored at seed 43, whose best validation loss beat seed 42's. Replace a
 status cell when it changes; do not append "Earlier status" chains. History
 sections were compressed on 2026-12-16; the full text is at `47b8240`.
 
@@ -88,6 +89,32 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 - Training: about 400 GPU-hours of encoder–decoder medium to XL.
 - Evaluation: about 3,000 cell-hours for the off arm, plus the fast arm
   and the small cross-check. XL cells take up to 46 h.
+
+## Training complete (2026-12-18)
+
+The last seven encoder–decoder bundles finished without a reboot or CUDA
+fault. Each was copied to `released_checkpoints/v780_ed`, checked against
+its marker's SHA-256 and pushed as it finished (user, 2026-12-16 and
+2026-12-17). All run at `8bf8d88`, seed 42 except `tsmc16` XL nmos.
+
+| Bundle | Completed (UTC) | Epochs run | Selected epoch | Best val | Release commit |
+|---|---|---:|---:|---:|---|
+| XL `tsmc12` nmos | 12-16 15:35Z | 300 | 275 | 0.00274 | `e7417af` |
+| XL `tsmc6` nmos | 12-17 04:08Z | 300 | 274 | 0.00211 | `3fd87e4` |
+| large `tsmc16` pmos | 12-17 08:08Z | 202 (early stop) | 122 | 0.00389 | `1a5445d` |
+| large `tsmc12` pmos | 12-17 18:34Z | 300 | 271 | 0.00387 | `161ee34` |
+| XL `tsmc6` pmos | 12-17 20:39Z | 296 (early stop) | 216 | 0.00372 | `4b8bacf` |
+| large `tsmc6` pmos | 12-18 07:36Z | 295 (early stop) | 215 | 0.00489 | `133407b` |
+| XL `tsmc16` nmos (seed 43) | 12-18 07:50Z | 300 | 238 | 0.00243 | `ed2eea9` |
+
+- **Seed rule resolved.** Seed 43 ended at 0.00243, below seed 42's
+  0.002902, so seed 43 is scored and the parked seed-42 bundle stays in
+  `train_state/superseded/`.
+- **Evaluation.** The `ed` large units dispatched at 07:37Z and the XL units
+  at 07:51Z. The large canary completed at 07:45Z (4/4 cells pass in both
+  arms), and the interim report was regenerated at 22/27 (`778dc2e`).
+- Shared GPUs slowed the tail: XL `tsmc16` nmos averaged 840 s per epoch and
+  XL `tsmc6` pmos 515 s.
 
 ## Restart (2026-12-16)
 
