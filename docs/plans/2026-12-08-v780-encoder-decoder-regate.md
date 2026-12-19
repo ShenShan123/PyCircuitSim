@@ -2,8 +2,8 @@
 
 Status: **merged to `main` at `c617d9c`; campaign running.** Training is
 complete, 36/36 bundles, all in `released_checkpoints/v780_ed` (user).
-Evaluation is at 25/27 units; the `ed` large and XL clean units remain, and
-C4 flip attribution batch 1 is done;
+Evaluation is at 26/27 units; only the `ed` XL clean unit remains, and C4
+flip attribution batch 1 is done;
 see [Restart 2026-12-18 and C4 attribution](#restart-2026-12-18-and-c4-attribution). `tsmc16` XL
 nmos is scored at seed 43, whose best validation loss beat seed 42's. Replace a
 status cell when it changes; do not append "Earlier status" chains. History
@@ -73,7 +73,7 @@ Why the V7.7.2 bundles (verified 2026-12-09; probe evidence deleted on
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
 | C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/3/4 by A100 UUID (GPU 2 excluded, user 2026-12-11 and 2026-12-14; CUDA's default index 0 is the Blackwell). TSMC7 large and XL are skipped (user, 2026-12-14), so 36 bundles | **2026-12-16 03:10Z: 29/36 done; six trainers run and one is queued.** Four XL bundles finished before the reboot, each after 300 epochs: `tsmc12` pmos, `tsmc5` nmos and pmos, and `tsmc16` pmos. After the 01:53Z reboot every interrupted job resumed: XL nmos `tsmc6` after epoch 140, `tsmc12` after 247 and `tsmc16` (seed 43) after 96. XL `tsmc6` pmos and large pmos `tsmc12` and `tsmc16` started fresh, and large `tsmc6` pmos waits for a slot. Training should end about 12-17 15:00–19:00Z; see [Restart 2026-12-16](#restart-2026-12-16). Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check |
 | C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780, now 702 without TSMC7 large and XL) and the `main` small cross-check (390) | **2026-12-18 12:20Z: 23/27 units done; every `r2` unit and both `ed` large and XL canaries are complete.** The four `ed` large and XL clean and simple-v2 units resumed at 10:13Z after a clean reboot. `r2` XL simple-v2's fast arm newly fails 12 rows (ok→ERROR) and newly solves 5 (ERROR→ok); one-knob attribution runs under C4. DN-XL and AR-XL reproduce V7.7.6 at L0, L1, L4 and hierarchy. A relaunched unit skips exactly its finished cells (verified). Evaluation runs on CPU. Report: [`v780-evaluation.md`](../accuracy/v780-evaluation.md) |
-| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z; still 96% at 17:17Z, under 1% at 19:17Z, so treat 19:17Z as the end). The `r2` small simple-v2 cell-hour ratio is not a speed measurement: 217 of its 230 off-arm cells ran after the reboot, mostly during the saturation, while its fast arm ran before the shutdown. The same holds for `ed` medium clean and simple-v2 and `r2` medium clean and simple-v2: their fast arms ran before the 12-12 crash and their off arms after it, at load about 95. `ed` large and XL cover four technologies against `r2`'s five, so compare families on the common technologies and rescale any total. Do not rerun `analysis/interim.py` as it stands ([Restart and decisions](#restart-2026-12-13-and-decisions-2026-12-14)) | **2026-12-19 03:50Z: evaluation 25/27; attribution batch 1 done** (78 rows, all controls bit-identical, 71 single-knob verdicts, 7 rows in 4 cells `interaction`; knob-pair reruns of those 4 cells run next); batch 2 covers the two `ed` large and XL simple-v2 units now complete and the two clean units after 27/27; see [Restart 2026-12-18](#restart-2026-12-18-and-c4-attribution) |
+| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z; still 96% at 17:17Z, under 1% at 19:17Z, so treat 19:17Z as the end). The `r2` small simple-v2 cell-hour ratio is not a speed measurement: 217 of its 230 off-arm cells ran after the reboot, mostly during the saturation, while its fast arm ran before the shutdown. The same holds for `ed` medium clean and simple-v2 and `r2` medium clean and simple-v2: their fast arms ran before the 12-12 crash and their off arms after it, at load about 95. `ed` large and XL cover four technologies against `r2`'s five, so compare families on the common technologies and rescale any total. Do not rerun `analysis/interim.py` as it stands ([Restart and decisions](#restart-2026-12-13-and-decisions-2026-12-14)) | **2026-12-19 05:14Z: evaluation 26/27; attribution batch 1 done** (78 rows, all controls bit-identical, 71 single-knob verdicts, 7 rows in 4 cells `interaction`; knob-pair reruns of those 4 cells run next); batch 2 (`ed` large and XL simple-v2: 6 rows, 3 cells) and the knob pairs started 03:52Z, batch 3 (`ed` large clean: 3 rows) at 05:14Z; batch 4 covers `ed` XL clean after 27/27; see [Restart 2026-12-18](#restart-2026-12-18-and-c4-attribution) |
 
 Arms, same commit, same bundles, run concurrently:
 
@@ -125,9 +125,11 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
     the `ed` cells are estimated from decoder-only times. **The C4 speed
     section must flag every `ed` large and XL cell that ran from 12:21Z
     until batch 1 ends** as running beside the reruns.
-  - `watchdog.sh` there resumes batch 1 after a reboot. It starts batch 2
-    (the four `ed` large and XL units) once all 27 units are complete and
-    batch 1 is done. It runs from the user crontab at minutes 7, 27 and 47
+  - `watchdog.sh` there resumes any driver after a reboot and chains them:
+    batch 2 (`ed` large and XL simple-v2) once both units are complete,
+    batch 3 (`ed` large clean) once it is complete, batch 4 (`ed` XL
+    clean) at 27/27, and after each batch `pairs.py` on its `interaction`
+    cells. It runs from the user crontab at minutes 7, 27 and 47
     (user, 2026-12-18).
 - **Batch 1 result (12:21:35Z–18:29:25Z; 293/293 collected).** Every rerun
   control equals its unit row in status, error kind and metrics on all 78
@@ -144,7 +146,8 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 - **Evaluation 25/27 at 03:50Z (12-19).** `ed` large simple-v2 finished at
   12-18 19:32Z and XL simple-v2 at 12-19 02:55Z. Only the two clean units
   remain, and their `off` arms set the pace: large at 59/60 cells, XL at
-  6/60 (ring-oscillator cells).
+  6/60 (ring-oscillator cells). `ed` large clean finished at 05:12Z
+  (26/27); XL clean's `off` arm is at 8/60.
 
 ## Training complete (2026-12-18)
 
