@@ -197,6 +197,17 @@ owns the status and evidence.
 - **Moved to `/data3`** (2026-12-11). Eval manifests record resolved paths, so
   `results/v771_r2_checkpoints` and the OSDI `build/` stay real at their old
   `/data2` paths until the campaign ends.
+- **Re-run complete (C4, 2026-12-19):** 27/27 units in both arms,
+  [`v780-evaluation.md`](accuracy/v780-evaluation.md). The `r2` arm reproduces
+  every V7.7.6 gate count; its only differing rows are `circuit_sram_snm`
+  `read_snm`/`nfin_sweep`, most likely through V7.7.7's per-NFIN reference
+  modelcards (`b385118`; inferred from one cell, not rerun). ED-XL TSMC5,
+  TSMC6 and TSMC12 rows equal the 2026-10-10 campaign exactly. The
+  encoder–decoder trails decoder-only at every size (median NRMSE, XL
+  0.32% against 0.18%). The `fast` arm flips 87 rows' convergence (51
+  rescued, 36 lost); single-knob and knob-pair reruns attribute them, with P4
+  (batched devices) involved in 68 and the P5 knobs in none. Which
+  runtime's scores are published is not changed here.
 - **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
   fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
 - **Purge (2026-12-09).** The approved "everything stale" list: eighteen

@@ -24,7 +24,7 @@ records the last revision that holds them.
 | [`BSIM-AR-L76-clean.md`](BSIM-AR-L76-clean.md) | LEVEL=76 clean qualification: simple-v1 gates, device and AC suites |
 | [`v776-evaluation.md`](v776-evaluation.md) | the full V7.7.6 campaign behind both clean reports, with the NN limiter off (scored) and on: L0–L4 levels, per-technology error, limiter re-gate, KCL audit |
 | [`v776-case-matrix-off.md`](v776-case-matrix-off.md), [`v776-case-matrix-on.md`](v776-case-matrix-on.md) | technology × test case × model tables for each V7.7.6 arm |
-| [`v780-evaluation.md`](v780-evaluation.md) | **interim**: the V7.8.0 campaign's completed units, regenerated as evaluation progresses (user, 2026-12-14). An exception to the one-complete-pass rule below until the scored report replaces it |
+| [`v780-evaluation.md`](v780-evaluation.md) | the full V7.8.0 campaign (C4, one complete pass, 2026-12-19): the V7.7.2 DirectNet and decoder-only bundles on runtime `c617d9c` and the opt-in encoder–decoder, `off` (scored) and `fast` arms: gates, levels, encoder–decoder against decoder-only, per-technology error, knob attribution of every convergence flip, runtime |
 
 ## Experimental screens
 
