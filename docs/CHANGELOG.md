@@ -17,6 +17,39 @@ reports removed on 2026-12-16 are at `47b8240`
 - V7.7.8 cut simple-v2 from 30 to 23 cases (1,200 → 920 cells for 40
   checkpoint groups). The clean pool and the simple-v1 `/20` are unchanged.
 
+## V7.8.2 — opt-in DirectNet ensemble
+
+2026-12-20. The [ensemble comparison](accuracy/v782-ensemble.md) records
+the four candidates, their convergence, and the circuit-specific tradeoffs.
+The runtime keeps the 1:2:1 medium, large and XL model. The equal-weight
+pairs and trio introduced failures on the cascode, diode-load or inverter
+sweeps. The V7.8.0 qualification scores and single-model defaults stand.
+[Build and use the ensemble](../README.md#directnet-ensemble) from the
+existing released weights.
+
+### Audit of V7.7.9 through V7.8.1
+
+The audit covered 58 commits from the first V7.7.9 change `7231291`
+through `7e08565` (base `2fdc5e1`), including the V7.8.0 merge, training
+resume, V7.8.1 cleanup, technology restrictions and later report promotion.
+
+- **V7.7.9.** All 80 focused checks passed across AR caching, batched VJP,
+  batched devices, lagged Jacobians and device bypass. The archived
+  convergence comparison reproduced 51 recoveries and 36 losses with the
+  fast options enabled. All perturbing options remain off by default.
+- **V7.8.0.** Verified collection and data hashes for all 54 archived
+  collections, 2,652 jobs per arm. Both arms have 11,828 matching row
+  identities. All reference solves converged. The four scored collections
+  reproduced both family tables. The builder had accepted a fast collection
+  alongside three standard ones at the same commit. It now requires flags
+  off and consistent training, runtime, NGSPICE, OSDI and PDK identities.
+  Removed obsolete V7.7.6 attribution from the generated family reports and
+  corrected the campaign test that still expected the previous score.
+- **V7.8.1.** Verified 424 files across the two released checkpoint roots.
+  Explicit model paths now reject the opposite polarity. Training and
+  inference reserve the last embedding row for UNKNOWN. The README now
+  documents the actual automatic size search order.
+
 ## V7.8 — encoder–decoder BSIM-AR option
 
 ### 2026-12-19 — V7.8.0 report promotion
