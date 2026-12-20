@@ -13,11 +13,13 @@ per-technology. It drops "-Full" from their names and tracks the released
 bundles in [`released_checkpoints/`](released_checkpoints/README.md).
 
 V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR (LEVEL=76),
-parameter-matched to the default decoder-only model. A full re-run of data,
-training and evaluation is in progress; the
-[plan](docs/plans/2026-12-08-v780-encoder-decoder-regate.md) tracks it. Until it
-finishes, published NN scores belong to the V7.7.6 campaign. This release
-promotes no checkpoint.
+parameter-matched to the default decoder-only model. The full re-run of data,
+training and evaluation finished on 2026-12-19
+([report](docs/accuracy/v780-evaluation.md),
+[plan](docs/plans/2026-12-08-v780-encoder-decoder-regate.md)). Published NN
+scores now come from that V7.8.0 campaign, which scores the same V7.7.2-trained
+bundles on runtime `c617d9c`; it replaced V7.7.6. This release promotes no
+checkpoint.
 
 V7.7.9 made NN evaluation faster by default (bit-identical) and added four
 opt-in speed knobs: `PYCIRCUITSIM_NN_BATCHED_VJP`,
@@ -387,8 +389,8 @@ V7.7.2-trained bundles behind the published scores were not: they come
 from source `6be8334`. `evaluate_models.py` accepts an older dataset source
 only when every tracked model, runtime and template file is unchanged, and
 that stopped being true before V7.7.8. Score those bundles as an explicitly
-distinct runtime arm through the low-level dispatcher, as the V7.7.6
-campaign did. This also needs a clean worktree.
+distinct runtime arm through the low-level dispatcher, as the V7.7.6 and
+V7.8.0 campaigns did. This also needs a clean worktree.
 
 ```bash
 RUN=results/eval_v772_bundles
@@ -721,7 +723,8 @@ python scripts/campaign_case_matrix.py \
 and PyTorch; it never falls back to another environment. `--campaign`
 requires the selected campaign's complete metrics and matching collection
 provenance before any report is written. Omitting it checks or rebuilds the
-preserved report selection, currently V7.7.6. The report builder produces
+preserved report selection, currently V7.8.0 (`--campaign v780_r2_clean`,
+four per-size units, each checked against its own manifest). The report builder produces
 clean LEVEL=75/76 reports only.
 
 ### Closed release campaigns

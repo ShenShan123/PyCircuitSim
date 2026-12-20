@@ -19,6 +19,24 @@ reports removed on 2026-12-16 are at `47b8240`
 
 ## V7.8 — encoder–decoder BSIM-AR option
 
+### 2026-12-19 — V7.8.0 report promotion
+
+The V7.8.0 campaign replaces V7.7.6 as the score of record (user). It scores
+the same 80 V7.7.2-trained bundles on runtime `c617d9c`; no checkpoint is
+promoted and the encoder–decoder stays opt-in.
+
+- Clean reports render from the V7.8.0 `r2` clean pool. It was collected as
+  four per-size units, so `v730_docs_build.py` gained a multi-unit pass
+  (`--campaign v780_r2_clean`): each unit is checked against its own manifest,
+  all must share one gate commit, and a size measured twice is refused.
+- Every verdict is unchanged. Strict simple-v1 by size stays DirectNet 18, 20,
+  20, 20/20 and BSIM-AR 19, 17, 20, 20/20. Only the 6T SRAM read SNM metrics
+  move, because the reference bakes each NFIN point's own bin (V7.7.7); for
+  example DirectNet small TSMC5 goes from 6.10% to 1.93%.
+- The accuracy index, its scoreboard and the root README name V7.8.0;
+  [`v776-evaluation.md`](accuracy/v776-evaluation.md) stays as the previous
+  score of record.
+
 ### V7.8.1 — three-model cleanup and released bundles
 
 2026-12-16. A package release with no new accuracy result: published scores
@@ -206,8 +224,8 @@ owns the status and evidence.
   encoder–decoder trails decoder-only at every size (median NRMSE, XL
   0.32% against 0.18%). The `fast` arm flips 87 rows' convergence (51
   rescued, 36 lost); single-knob and knob-pair reruns attribute them, with P4
-  (batched devices) involved in 68 and the P5 knobs in none. Which
-  runtime's scores are published is not changed here.
+  (batched devices) involved in 68 and the P5 knobs in none. It became the
+  score of record on 2026-12-19 (below).
 - **Surfaced, not fixed.** `test_geometry_audit_checks_the_full_terminal_training_grid`
   fails whenever `BSIMAR_DATA_DIR` is set, before and after the merge.
 - **Purge (2026-12-09).** The approved "everything stale" list: eighteen

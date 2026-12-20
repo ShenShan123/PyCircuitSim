@@ -90,6 +90,17 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 - Evaluation: about 3,000 cell-hours for the off arm, plus the fast arm
   and the small cross-check. XL cells take up to 46 h.
 
+## Closeout (2026-12-19, user)
+
+- **Score of record:** V7.8.0 replaces V7.7.6. Both clean reports render from
+  the `r2` clean pool (four per-size units, `--campaign v780_r2_clean`). Only
+  the SRAM read SNM metrics change; see the
+  [changelog](../CHANGELOG.md#2026-12-19--v780-report-promotion).
+- **No three-knob reruns.** AR-M TSMC5 `opamp_rejection` stays
+  `interaction (3+ knobs)`.
+- **Both campaign cron entries are removed** (`tools/watchdog.sh` and
+  `analysis/knob_attr_c4/watchdog.sh`); nothing in the campaign runs anymore.
+
 ## Restart 2026-12-18 and C4 attribution
 
 - **Clean reboot.** The host shut down at 10:01Z and booted at 10:09Z. The

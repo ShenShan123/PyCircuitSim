@@ -20,11 +20,16 @@ Available sources (each rendered report is pinned to one complete pass):
 
     results/v776_full_clean/data.json V7.7.6, clean pool of the V7.7.6
                                       evaluation (limiter off, scored arm)
+    results/v780_campaign/eval/off/r2/<size>/clean/data.json
+                                      V7.8.0, clean pool of the V7.8.0 `r2`
+                                      arm (flags off, scored), collected as
+                                      four per-size units (CAMPAIGN_UNITS)
 
 Run after any re-gate:
 
     python scripts/v710_regate_collect.py --root results/v776_full_clean
     python scripts/v730_docs_build.py --campaign v776_full_clean
+    python scripts/v730_docs_build.py --campaign v780_r2_clean
 """
 from __future__ import annotations
 
@@ -133,6 +138,33 @@ PASSES = [("V7.6.1", load_json("v761_directnet_full_clean")),
           ("V7.7.2 models / audited runtime 2026-09-12",
            load_json("v772_eval_20260912_full_clean")),
           ("V7.7.6", load_json("v776_full_clean"))]
+# A pass collected as several units, each verified against its own campaign
+# manifest (never a merged one). The V7.8.0 `r2` clean pool ran per size, so
+# it is four units of 150 jobs; their data merge by size, which must not
+# overlap. The CLI name selects the pass with ``--campaign``.
+CAMPAIGN_UNITS: Dict[str, Tuple[Tuple[str, int, int], ...]] = {
+    "V7.8.0": tuple((f"v780_campaign/eval/off/r2/{size}/clean", 150, 70)
+                    for size in ("small", "medium", "large", "xl")),
+}
+UNIT_CAMPAIGN_NAMES: Dict[str, str] = {"v780_r2_clean": "V7.8.0"}
+
+
+def load_units(version: str) -> Dict:
+    """Merge the per-unit data of one multi-unit pass; {} if any unit is missing."""
+    merged: Dict = {}
+    for directory, _jobs, _artifacts in CAMPAIGN_UNITS[version]:
+        data = load_json(directory)
+        if not data:
+            return {}
+        for tag, sizes in data.items():
+            for size, payload in sizes.items():
+                if size in merged.setdefault(tag, {}):
+                    raise SystemExit(f"[docs] {version}: {tag}/{size} measured by two units")
+                merged[tag][size] = payload
+    return merged
+
+
+PASSES.append(("V7.8.0", load_units("V7.8.0")))
 PASS_DATA = dict(PASSES)
 ACTIVE_PASS: Optional[str] = None
 CAMPAIGN_EVIDENCE: Dict[str, Tuple[str, int, int]] = {
@@ -152,8 +184,8 @@ CAMPAIGN_EVIDENCE: Dict[str, Tuple[str, int, int]] = {
 # never allowed to backfill itself from older cells and overwrite a complete
 # published report.
 REPORT_PASS: Dict[str, str] = {
-    "dnf": "V7.7.6",
-    "tff": "V7.7.6",
+    "dnf": "V7.8.0",
+    "tff": "V7.8.0",
 }
 
 CURRENT_CLEAN_TAGS = ("dnf", "tff")
@@ -161,11 +193,11 @@ README_REQUIRED_CLEAN_TAGS = ("dnf", "tff")
 
 # A preserved report digest is allowed only when its raw campaign is absent.
 PRESERVED_REPORT_SHA256: Dict[str, str] = {
-    "dnf": "ba232d8b3904d03316d15b61ff5b97933ecef6ff41c4b032ed80aed3ef5e5f36",
-    "tff": "672c1cb2cfecc59ed82dd86ddd54cf72b1489e36170277b07e5bbf9f6de927ec",
+    "dnf": "9f08ee8dd13e94f97ca543f955688749d0a142d78a1feb7f80d0164d568e4bd3",
+    "tff": "b918473366284d16592fae1ac19c3e7925f6746906a79340fad0968c1d2e2705",
 }
 PRESERVED_README_SHA256 = (
-    "857701cb3dc58f2afbb6794cd4bdab6b0ab8f35a4a4b5816d88b08f9dd6e0cb9"
+    "246d86dc859c2af74dedd6b3274369fd7b45b6549ad84916b85ee557575c6cf7"
 )
 
 
@@ -461,12 +493,12 @@ FAMILY_META = {
 # These values are the durable published fallback for the README only; the
 # rendered labels still identify the code state that produced each result.
 HISTORICAL_CLEAN: Dict[str, Tuple[str, str, int, int]] = {
-    "dnf": ("V7.7.6", "medium", 20, 20),
-    "tff": ("V7.7.6", "large", 20, 20),
+    "dnf": ("V7.8.0", "medium", 20, 20),
+    "tff": ("V7.8.0", "large", 20, 20),
 }
 HISTORICAL_CLEAN_TEXT = {
-    "dnf": "V7.7.6 `medium` **20/20** simple-circuit matrix",
-    "tff": "V7.7.6 `large` **20/20** simple-circuit matrix",
+    "dnf": "V7.8.0 `medium` **20/20** simple-circuit matrix",
+    "tff": "V7.8.0 `large` **20/20** simple-circuit matrix",
 }
 
 
@@ -515,8 +547,24 @@ def _report_result_complete(suite: str, result: object) -> bool:
 
 
 def _campaign_provenance_complete(version: str) -> bool:
-    """Whether one campaign has a complete immutable evidence set."""
-    directory, expected_jobs, expected_artifacts = CAMPAIGN_EVIDENCE[version]
+    """Whether one campaign has a complete immutable evidence set.
+
+    A multi-unit pass is complete when every unit is, and all units pin the
+    same gate commit.
+    """
+    if version in CAMPAIGN_UNITS:
+        units = CAMPAIGN_UNITS[version]
+        if not all(_root_provenance_complete(*unit) for unit in units):
+            return False
+        commits = {json.loads((ROOT / "results" / d / "campaign_manifest.json").read_text())
+                   .get("source_commit") for d, _j, _a in units}
+        return len(commits) == 1
+    return _root_provenance_complete(*CAMPAIGN_EVIDENCE[version])
+
+
+def _root_provenance_complete(directory: str, expected_jobs: int,
+                              expected_artifacts: int) -> bool:
+    """Whether one collected root matches its own manifest and job count."""
     root = ROOT / "results" / directory
     manifest_path = root / "campaign_manifest.json"
     provenance_path = root / "collection_provenance.json"
@@ -544,7 +592,7 @@ def _campaign_provenance_complete(version: str) -> bool:
 
 def _matrix_complete_in_pass(tag: str, version: str) -> bool:
     """Whether one pass fully measured every table cell in this report."""
-    if (version in CAMPAIGN_EVIDENCE
+    if ((version in CAMPAIGN_EVIDENCE or version in CAMPAIGN_UNITS)
             and not _campaign_provenance_complete(version)):
         return False
     data = PASS_DATA.get(version, {})
@@ -643,6 +691,8 @@ BUILDERS = {
 def campaign_provenance(tag: str) -> str:
     """Render immutable provenance for a generated clean report."""
     version = REPORT_PASS[tag]
+    if version in CAMPAIGN_UNITS:
+        return _units_provenance(version)
     evidence = CAMPAIGN_EVIDENCE.get(version)
     if evidence is None:
         return f"Evidence pass: {version}."
@@ -671,6 +721,29 @@ def campaign_provenance(tag: str) -> str:
         f"{len(manifest['checkpoint_sha256'])} checkpoint artifacts. "
         f"Raw evidence: `results/{directory}/`.{training}"
     )
+
+
+def _units_provenance(version: str) -> str:
+    """Provenance of a multi-unit pass: every unit's own manifest digest."""
+    parts, manifests = [], []
+    for directory, _jobs, _artifacts in CAMPAIGN_UNITS[version]:
+        path = ROOT / "results" / directory / "campaign_manifest.json"
+        manifest = json.loads(path.read_text())
+        manifests.append(manifest)
+        parts.append(f"`{directory}/` `{hashlib.sha256(path.read_bytes()).hexdigest()}` "
+                     f"({manifest['job_count']} jobs, "
+                     f"{len(manifest['checkpoint_sha256'])} checkpoint artifacts)")
+    first = manifests[0]
+    text = (f"Evidence pass: **{version}**, collected as {len(parts)} units, each pinned "
+            "by its own campaign manifest SHA-256: " + "; ".join(parts) + ". All pin "
+            f"gate commit `{first['source_commit']}`. Raw evidence: under `results/`.")
+    if all(m.get("source_relationship") == "distinct-evaluation-arm" for m in manifests):
+        text += (f" Dataset/training source: `{first['dataset_source_commit']}`; original "
+                 f"source inventory SHA-256 `{first['training_source_sha256']}`. Evaluation "
+                 f"runtime: `{first['evaluation_runtime_commit']}`. This is a separate "
+                 "evaluation of the saved weights; it does not claim source equivalence or "
+                 "retraining.")
+    return text
 
 
 def build(tag: str, check: bool) -> bool:
@@ -751,7 +824,7 @@ def main() -> int:
         for version, (directory, _jobs, _artifacts) in CAMPAIGN_EVIDENCE.items()
     }
     ap.add_argument(
-        "--campaign", choices=sorted(campaigns),
+        "--campaign", choices=sorted(campaigns) + sorted(UNIT_CAMPAIGN_NAMES),
         help="Campaign directory under results/. Explicit selection requires "
              "complete metrics and provenance; it never uses preserved reports.",
     )
@@ -763,8 +836,12 @@ def main() -> int:
     if unknown:
         ap.error(f"unknown family {unknown}; choose from {sorted(FAM)}")
     if args.campaign:
-        version = campaigns[args.campaign]
-        PASS_DATA[version] = load_json(args.campaign)
+        if args.campaign in UNIT_CAMPAIGN_NAMES:
+            version = UNIT_CAMPAIGN_NAMES[args.campaign]
+            PASS_DATA[version] = load_units(version)
+        else:
+            version = campaigns[args.campaign]
+            PASS_DATA[version] = load_json(args.campaign)
         incomplete = [
             tag for tag in tags
             if not _matrix_complete_in_pass(tag, version)

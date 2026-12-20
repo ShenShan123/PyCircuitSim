@@ -930,3 +930,122 @@ def test_all_error_parametric_denominator_renders_without_numeric_aggregate(
     assert entry["n_pass"] == 0
     assert "max_error" not in entry
     assert f"| TSMC12 | 0/{len(configs)} | — | — | — | — | — |" in render(data)
+
+
+UNIT_SIZES = ("small", "medium", "large", "xl")
+
+
+def _write_unit(root: Path, sizes: tuple, commit: str) -> str:
+    """One collected per-size unit bound to its own manifest; returns its digest."""
+    from scripts import v730_docs_build as docs
+    from tests.simple_circuits.verify_accuracy_campaign_tools import (
+        _report_payload,
+    )
+
+    root.mkdir(parents=True, exist_ok=True)
+    data = {
+        tag: {
+            size: {
+                suite: {
+                    tech: {omp: _report_payload(suite) for omp in required}
+                    for tech in docs.TECHS
+                }
+                for suite, required in docs.REPORT_SUITES.items()
+            }
+            for size in sizes
+        }
+        for tag in ("dnf", "tff")
+    }
+    data_path = root / "data.json"
+    data_path.write_text(json.dumps(data))
+    manifest_path = root / "campaign_manifest.json"
+    manifest_path.write_text(json.dumps({
+        "job_count": 150, "source_commit": commit, "source_dirty": False,
+        "checkpoint_sha256": {str(i): "b" * 64 for i in range(70)},
+        "pdk_sha256": {"model.l": "c" * 64},
+        "source_relationship": "distinct-evaluation-arm",
+        "dataset_source_commit": "d" * 40, "training_source_sha256": "e" * 64,
+        "evaluation_runtime_commit": commit,
+    }))
+    digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    (root / "collection_provenance.json").write_text(json.dumps({
+        "campaign_manifest_sha256": digest,
+        "data_sha256": hashlib.sha256(data_path.read_bytes()).hexdigest(),
+        "source_commit": commit,
+    }))
+    return digest
+
+
+@pytest.fixture
+def unit_campaign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Dict[str, str]:
+    """The four per-size V7.8.0 `r2` clean units, each with its own manifest."""
+    from scripts import v730_docs_build as docs
+
+    digests = {
+        size: _write_unit(tmp_path / f"results/v780_campaign/eval/off/r2/{size}/clean",
+                          (size,), "a" * 40)
+        for size in UNIT_SIZES
+    }
+    rendered = tmp_path / "docs"
+    rendered.mkdir()
+    monkeypatch.setattr(docs, "ROOT", tmp_path)
+    monkeypatch.setattr(docs, "DOCS", rendered)
+    monkeypatch.setattr(docs, "PASS_DATA", dict(docs.PASS_DATA))
+    monkeypatch.setattr(docs, "REPORT_PASS", dict(docs.REPORT_PASS))
+    return digests
+
+
+def test_multi_unit_campaign_cites_every_unit_manifest(
+    unit_campaign: Dict[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pass collected per size publishes only with each unit's own provenance."""
+    from scripts import v730_docs_build as docs
+
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
+    assert docs.main() == 0
+    for stem in ("DirectNet-L75", "BSIM-AR-L76"):
+        report = (docs.DOCS / f"{stem}-clean.md").read_text()
+        assert "Evidence pass: **V7.8.0**, collected as 4 units" in report
+        for size, digest in unit_campaign.items():
+            assert f"`v780_campaign/eval/off/r2/{size}/clean/` `{digest}`" in report
+    assert "V7.8.0" in (docs.DOCS / "README.md").read_text()
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean", "--check"])
+    assert docs.main() == 0
+
+
+@pytest.mark.parametrize("size", UNIT_SIZES)
+def test_multi_unit_campaign_blocks_on_one_drifted_unit(
+    unit_campaign: Dict[str, str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    size: str,
+) -> None:
+    """Data that no longer matches its own unit's manifest must stop publication."""
+    from scripts import v730_docs_build as docs
+
+    data = tmp_path / f"results/v780_campaign/eval/off/r2/{size}/clean/data.json"
+    data.write_text(data.read_text() + "\n")
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
+    assert docs.main() == 1
+    assert not (docs.DOCS / "DirectNet-L75-clean.md").exists()
+
+
+def test_multi_unit_campaign_refuses_mixed_gate_commits(
+    unit_campaign: Dict[str, str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Units from different commits are not one campaign pass."""
+    from scripts import v730_docs_build as docs
+
+    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean", ("xl",), "f" * 40)
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
+    assert docs.main() == 1
+
+
+def test_multi_unit_campaign_rejects_a_size_measured_twice(
+    unit_campaign: Dict[str, str], tmp_path: Path,
+) -> None:
+    """Merging must never let one unit silently overwrite another's cells."""
+    from scripts import v730_docs_build as docs
+
+    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean",
+                ("large", "xl"), "a" * 40)
+    with pytest.raises(SystemExit, match="measured by two units"):
+        docs.load_units("V7.8.0")

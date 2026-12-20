@@ -10,7 +10,7 @@ Clean means one uniform run per technology, polarity, and tier with
 `--model transformer --swa-mode ema --seed 42` through the full-terminal-only
 trainer.
 
-Evidence pass: **V7.7.6**. Campaign manifest SHA-256 `297868d022a20f839516c417f8bf19e7c55eee51dd7844eea1860c1fad3f9b28` pins gate commit `ff4234b56ac2ea0f7f86603753b45bca6edcd9b8`, 600 jobs, and 280 checkpoint artifacts. Raw evidence: `results/v776_full_clean/`. Dataset/training source: `6be83348c1f5db6720d7504ed6dcea874a3a7418`; original source inventory SHA-256 `41f82c77a3ef2aa185f053d1a41d65ff7c4dcbe2ec446510fddf7870de107a64`. Evaluation runtime: `ff4234b56ac2ea0f7f86603753b45bca6edcd9b8`; evaluation inventory SHA-256 `d0d4ed4d52f08b08c2bcf143b940501fbacedf6b9269759f62f3db9f8907c243`. This is a separate evaluation of the saved weights; it does not claim source equivalence or retraining.
+Evidence pass: **V7.8.0**, collected as 4 units, each pinned by its own campaign manifest SHA-256: `v780_campaign/eval/off/r2/small/clean/` `f49130806a241ee25f5b2ebb822ce71d420b2b88becef744de544b3330cebdb9` (150 jobs, 70 checkpoint artifacts); `v780_campaign/eval/off/r2/medium/clean/` `b007ab34a2ba2a5ad27e7846a2e6866806b2b9a64887c620fdaa195afdd05e04` (150 jobs, 70 checkpoint artifacts); `v780_campaign/eval/off/r2/large/clean/` `9d3d65dc145855b32b897981d5f27c4752e81284bdb91c6efd71eb366b6f9f76` (150 jobs, 70 checkpoint artifacts); `v780_campaign/eval/off/r2/xl/clean/` `90ef77554c5e84c5bfd207a9309cb093083cd7923d9646888bba8c67e01cb3e4` (150 jobs, 70 checkpoint artifacts). All pin gate commit `c617d9c15c9648162db9b435da50f26816d4014e`. Raw evidence: under `results/`. Dataset/training source: `6be83348c1f5db6720d7504ed6dcea874a3a7418`; original source inventory SHA-256 `41f82c77a3ef2aa185f053d1a41d65ff7c4dcbe2ec446510fddf7870de107a64`. Evaluation runtime: `c617d9c15c9648162db9b435da50f26816d4014e`. This is a separate evaluation of the saved weights; it does not claim source equivalence or retraining.
 
 Gate definitions, strict OMP scoring, denominator rules, and comparability are
 owned by [`methodology.md`](methodology.md).
@@ -63,10 +63,10 @@ canary, the NN limiter and per-technology error.
 
 | group | TSMC5 | TSMC6 | TSMC7 | TSMC12 | TSMC16 |
 |---|---|---|---|---|---|
-| small | **PASS** 6.53% | **PASS** 1.65% | **PASS** 1.76% | **PASS** 2.42% | **PASS** 1.10% |
-| medium | **PASS** 6.28% | **PASS** 1.61% | **PASS** 1.57% | **PASS** 0.84% | ERROR 1.18% |
-| large | **PASS** 6.55% | **PASS** 1.64% | **PASS** 1.64% | **PASS** 0.70% | **PASS** 1.84% |
-| xl | **PASS** 6.74% | **PASS** 1.56% | **PASS** 1.56% | **PASS** 0.70% | **PASS** 1.10% |
+| small | **PASS** 0.78% | **PASS** 1.57% | **PASS** 1.09% | **PASS** 1.51% | **PASS** 1.10% |
+| medium | **PASS** 1.01% | **PASS** 0.33% | **PASS** 0.20% | **PASS** 2.15% | ERROR 0.63% |
+| large | **PASS** 0.32% | **PASS** 0.19% | **PASS** 0.19% | **PASS** 1.37% | **PASS** 1.32% |
+| xl | **PASS** 0.40% | **PASS** 0.15% | **PASS** 0.15% | **PASS** 1.18% | **PASS** 0.41% |
 
 #### Switched-capacitor cell
 
