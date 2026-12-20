@@ -193,8 +193,8 @@ README_REQUIRED_CLEAN_TAGS = ("dnf", "tff")
 
 # A preserved report digest is allowed only when its raw campaign is absent.
 PRESERVED_REPORT_SHA256: Dict[str, str] = {
-    "dnf": "9f08ee8dd13e94f97ca543f955688749d0a142d78a1feb7f80d0164d568e4bd3",
-    "tff": "b918473366284d16592fae1ac19c3e7925f6746906a79340fad0968c1d2e2705",
+    "dnf": "cf02244653f66a11c2bd3e1a1fdcfd19e12ee55fba7afe81d24c3c95ce5afadf",
+    "tff": "3821542c109885e44cbb453997aa8abd33933ff98e0eed3d0bfd21a4c2914fa0",
 }
 PRESERVED_README_SHA256 = (
     "246d86dc859c2af74dedd6b3274369fd7b45b6549ad84916b85ee557575c6cf7"
@@ -549,16 +549,30 @@ def _report_result_complete(suite: str, result: object) -> bool:
 def _campaign_provenance_complete(version: str) -> bool:
     """Whether one campaign has a complete immutable evidence set.
 
-    A multi-unit pass is complete when every unit is, and all units pin the
-    same gate commit.
+    The scored units must share the training, runtime and reference
+    identities. A fast arm can share the exact same Git commit.
     """
     if version in CAMPAIGN_UNITS:
         units = CAMPAIGN_UNITS[version]
         if not all(_root_provenance_complete(*unit) for unit in units):
             return False
-        commits = {json.loads((ROOT / "results" / d / "campaign_manifest.json").read_text())
-                   .get("source_commit") for d, _j, _a in units}
-        return len(commits) == 1
+        manifests = [
+            json.loads((ROOT / "results" / directory / "campaign_manifest.json").read_text())
+            for directory, _, _ in units
+        ]
+        identity = (
+            "source_commit", "source_relationship", "dataset_source_commit",
+            "training_source_sha256", "evaluation_source_sha256",
+            "ngspice_sha256", "osdi_sha256", "pdk_sha256",
+        )
+        first = manifests[0]
+        return all(
+            m.get("runtime_knobs") == {}
+            and m.get("evaluation_runtime_commit") == m.get("source_commit")
+            and m.get("training_source_commit") == first.get("training_source_commit")
+            and all(m.get(key) and m[key] == first.get(key) for key in identity)
+            for m in manifests
+        )
     return _root_provenance_complete(*CAMPAIGN_EVIDENCE[version])
 
 

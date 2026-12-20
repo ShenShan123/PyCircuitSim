@@ -935,7 +935,7 @@ def test_all_error_parametric_denominator_renders_without_numeric_aggregate(
 UNIT_SIZES = ("small", "medium", "large", "xl")
 
 
-def _write_unit(root: Path, sizes: tuple, commit: str) -> str:
+def _write_unit(root: Path, sizes: tuple, commit: str, **overrides: object) -> str:
     """One collected per-size unit bound to its own manifest; returns its digest."""
     from scripts import v730_docs_build as docs
     from tests.simple_circuits.verify_accuracy_campaign_tools import (
@@ -965,7 +965,9 @@ def _write_unit(root: Path, sizes: tuple, commit: str) -> str:
         "pdk_sha256": {"model.l": "c" * 64},
         "source_relationship": "distinct-evaluation-arm",
         "dataset_source_commit": "d" * 40, "training_source_sha256": "e" * 64,
-        "evaluation_runtime_commit": commit,
+        "evaluation_runtime_commit": commit, "evaluation_source_sha256": "f" * 64,
+        "ngspice_sha256": "1" * 64, "osdi_sha256": "2" * 64,
+        "runtime_knobs": {}, **overrides,
     }))
     digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     (root / "collection_provenance.json").write_text(json.dumps({
@@ -1037,6 +1039,24 @@ def test_multi_unit_campaign_refuses_mixed_gate_commits(
     _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean", ("xl",), "f" * 40)
     monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
     assert docs.main() == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"runtime_knobs": {"PYCIRCUITSIM_NN_BATCHED_DEVICES": "1"}},
+    {"dataset_source_commit": "1" * 40},
+    {"training_source_sha256": "2" * 64},
+    {"osdi_sha256": "3" * 64},
+    {"pdk_sha256": {"model.l": "4" * 64}},
+])
+def test_scored_units_share_training_runtime_and_reference(
+    unit_campaign: Dict[str, str], tmp_path: Path, change: dict[str, object],
+) -> None:
+    """Each unit is internally valid, but one came from another experiment."""
+    from scripts import v730_docs_build as docs
+
+    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean",
+                ("xl",), "a" * 40, **change)
+    assert not docs._campaign_provenance_complete("V7.8.0")
 
 
 def test_multi_unit_campaign_rejects_a_size_measured_twice(
