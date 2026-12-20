@@ -281,6 +281,10 @@ def _resolve_nn_checkpoint_uncached(
 
     # The stem names the technology, which selects the local vocabulary.
     chk_name = Path(path).name
+    opposite = "pmos" if device_key == "nmos" else "nmos"
+    if chk_name.endswith(f"_{opposite}_best.pt"):
+        raise ValueError(
+            f"NN checkpoint {chk_name} names the opposite polarity for {device_key}")
     scope = next((s for s in LOCAL_VARIANT_CODES
                   if chk_name.startswith((f"{s}_dnf_", f"{s}_tff_"))), None)
     if scope is None:

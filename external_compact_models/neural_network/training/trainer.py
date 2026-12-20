@@ -288,14 +288,17 @@ def _assert_codes_in_vocab(
     every row to the scope's local codes, so this fires only for an explicit
     ``num_tech_codes`` smaller than that local vocabulary.
     """
-    maxima = [int(ds.vt_codes.max()) for ds in datasets if len(ds) > 0]
-    if not maxima or max(maxima) < num_tech_codes:
+    # Dropout maps to the last embedding row. A physical VT there would
+    # silently train the variant and UNKNOWN as the same device.
+    unknown = num_tech_codes - 1
+    if all(0 <= int(ds.vt_codes.min()) and int(ds.vt_codes.max()) < unknown
+           for ds in datasets if len(ds) > 0):
         return
     offenders = sorted({
         int(c)
         for ds in datasets if len(ds) > 0
         for c in torch.unique(ds.vt_codes).tolist()
-        if int(c) >= num_tech_codes
+        if not 0 <= int(c) < unknown
     })
     local_names = {
         code: pair for pair, code in LOCAL_VARIANT_CODES[tech_scope].items()}
@@ -304,7 +307,7 @@ def _assert_codes_in_vocab(
     raise ValueError(
         f"tech_scope={tech_scope!r}: dataset carries VT code(s) outside "
         f"the embedding vocabulary (num_tech_codes={num_tech_codes}, valid "
-        f"0..{num_tech_codes - 1}): {named}. Leave --num-tech-codes unset "
+        f"0..{unknown - 1}, UNKNOWN={unknown}): {named}. Leave --num-tech-codes unset "
         f"to use the scope's local vocabulary size.")
 
 

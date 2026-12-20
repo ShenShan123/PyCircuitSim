@@ -70,6 +70,19 @@ def test_full_terminal_cli_defaults_match_level75_artifacts() -> None:
     assert train_cli._make_save_prefix(per_tech) == "tsmc5_dnf_large_nmos"
 
 
+def test_training_cannot_alias_the_last_variant_with_unknown() -> None:
+    class Split:
+        vt_codes = torch.arange(len(LOCAL_VARIANT_CODES["tsmc5"]))
+
+        def __len__(self) -> int:
+            return len(self.vt_codes)
+
+    split = Split()
+    trainer._assert_codes_in_vocab([split], len(split) + 1, "tsmc5")
+    with pytest.raises(ValueError, match="UNKNOWN=3"):
+        trainer._assert_codes_in_vocab([split], len(split), "tsmc5")
+
+
 def test_training_requires_a_technology_scope() -> None:
     """Every model is per-technology; a missing scope must not default.
 

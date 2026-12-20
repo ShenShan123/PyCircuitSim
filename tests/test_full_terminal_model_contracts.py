@@ -97,10 +97,10 @@ def _write_checkpoint(
             hidden_dim=8,
             n_layers=1,
             output_dim=len(FULL_COLUMNS),
-            num_tech_codes=2,
+            num_tech_codes=3,
             tech_embed_dim=2,
             tech_embed_dropout=0.0,
-            unknown_code_id=1,
+            unknown_code_id=2,
         )
     else:
         model = TransformerEncoderModel(
@@ -111,9 +111,9 @@ def _write_checkpoint(
             num_layers=1,
             dim_feedforward=16,
             dropout=0.0,
-            num_tech_codes=2,
+            num_tech_codes=3,
             tech_embed_dropout=0.0,
-            unknown_code_id=1,
+            unknown_code_id=2,
         )
 
     checkpoint = root / f"{stem}_best.pt"
@@ -154,7 +154,7 @@ def _write_checkpoint(
             num_layers=1,
             dim_feedforward=16,
             dropout=0.0,
-            num_tech_codes=2,
+            num_tech_codes=3,
             ar_target_dim=len(TFF_COLUMNS),
             output_contract="full-terminal",
             target_columns=np.asarray(TFF_COLUMNS),
@@ -176,7 +176,10 @@ def family(request: pytest.FixtureRequest) -> FullTerminalFamily:
 
 @pytest.fixture()
 def checkpoint(tmp_path: Path, family: FullTerminalFamily) -> Path:
-    return _write_checkpoint(tmp_path, family)
+    # Batch-versus-single rounding depends on the sampled network.
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(779)
+        return _write_checkpoint(tmp_path, family)
 
 
 def _surface_values(x: torch.Tensor) -> dict[str, torch.Tensor]:
@@ -886,6 +889,14 @@ def test_lagged_prediction_read_reaches_the_network_under_bypass(
     assert device._bypass_tolerances == BYPASS_TOLERANCES
 
 
+def test_unknown_embedding_is_reserved_for_training_dropout(
+    family: FullTerminalFamily, checkpoint: Path,
+) -> None:
+    with pytest.raises(ValueError, match="reserved for UNKNOWN"):
+        family.nmos_type("M1", list("dgsb"), str(checkpoint),
+                         L=16e-9, NFIN=2.0, vt_code=2)
+
+
 def test_full_terminal_families_reject_outside_certified_support(
     family: FullTerminalFamily,
     checkpoint: Path,
@@ -1093,6 +1104,9 @@ def test_resolved_stem_decides_the_variant_vocabulary(
         resolve(vt="bogus")
     with pytest.raises(ValueError, match=r"Unknown device type 'nfet'; supported device types: nmos, pmos"):
         resolve(device="nfet")
+    opposite = complete_bundle(f"tsmc7_{tag}_large_pmos")
+    with pytest.raises(ValueError, match="opposite polarity"):
+        resolve(explicit=str(opposite))
     other_tech = complete_bundle(f"tsmc5_{tag}_large_nmos")
     with pytest.raises(ValueError, match="TECH=tsmc7 cannot use a tsmc5 model"):
         resolve(explicit=str(other_tech))

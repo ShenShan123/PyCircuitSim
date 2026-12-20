@@ -242,9 +242,10 @@ class _FullTerminalNNBase(Component):
         # The caller names the (tech, VT) row; the parser maps it through
         # local_variant_code. There is no technology-agnostic default.
         self._vt_code = int(vt_code)
-        if not 0 <= self._vt_code < num_tech_codes:
+        if not 0 <= self._vt_code < num_tech_codes - 1:
             raise ValueError(
-                f"vt_code {self._vt_code} is outside checkpoint vocab")
+                f"vt_code {self._vt_code} is outside checkpoint vocabulary "
+                f"for inference (row {num_tech_codes - 1} is reserved for UNKNOWN)")
         self._vt_code_tensor = torch.tensor(
             [self._vt_code], dtype=torch.long)
 

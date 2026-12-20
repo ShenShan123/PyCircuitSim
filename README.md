@@ -306,8 +306,8 @@ export PYCIRCUITSIM_NN_CHECKPOINT_DNF_PMOS=tsmc5_dnf_small_pmos
 ```
 
 Use `TFF` in the variable names for LEVEL=76. A pin that names a missing bundle
-fails loudly. Without pins the parser picks the largest bundle available for
-the technology. An NN model raises an error, rather than extrapolating, at
+fails loudly. Without pins the parser searches complete bundles in this order
+for the selected technology and polarity — `large`, `medium`, `small`, then `xl`. An NN model raises an error, rather than extrapolating, at
 any bias outside its certified box or at an untrained temperature.
 
 ## 4. Evaluate the models on the same test circuits
