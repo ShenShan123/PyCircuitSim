@@ -33,6 +33,7 @@ from neural_network.data.contracts import (  # noqa: E402
     TRAINED_TEMPERATURES_K,
 )
 from neural_network.data.normalize import NormStats  # noqa: E402
+from neural_network.models.direct_net import DirectNet, DirectNetEnsemble  # noqa: E402
 
 
 _OUTPUT_COLUMNS = tuple(FULL_TERMINAL_OUTPUT_COLUMN_ORDER)
@@ -163,8 +164,28 @@ def _load_artifacts(
             f"Unsupported normalization mode {norm_stats.mode!r}")
 
     state = torch.load(str(checkpoint), weights_only=True, map_location="cpu")
-    from neural_network.models.direct_net import DirectNet
+    if "ensemble" in marker_data or isinstance(state, list):
+        expected = {
+            checkpoint.name.replace("_dnf_ensemble_", f"_dnf_{size}_")
+            for size in DirectNetEnsemble.SIZES
+        }
+        members = marker_data.get("members")
+        if (marker_data.get("ensemble") != DirectNetEnsemble.METHOD
+                or not isinstance(state, list) or not isinstance(members, dict)
+                or len(expected) != len(DirectNetEnsemble.SIZES)
+                or set(members) != expected):
+            raise ValueError(f"Invalid DirectNet ensemble: {checkpoint}")
+        model = DirectNetEnsemble([_direct_net(member, checkpoint) for member in state])
+    else:
+        model = _direct_net(state, checkpoint)
+    model.eval()
+    loaded = (model, norm_stats, model.num_tech_codes, _OUTPUT_COLUMNS)
+    _ARTIFACT_CACHE[cache_key] = loaded
+    return loaded
 
+
+def _direct_net(state: Dict[str, torch.Tensor], checkpoint: Path) -> DirectNet:
+    """Reconstruct one MLP from its saved layer dimensions."""
     net_keys = sorted(
         (key for key in state
          if key.startswith("net.") and key.endswith(".weight")),
@@ -193,10 +214,7 @@ def _load_artifacts(
         unknown_code_id=num_tech_codes - 1,
     )
     model.load_state_dict(state)
-    model.eval()
-    loaded = (model, norm_stats, num_tech_codes, _OUTPUT_COLUMNS)
-    _ARTIFACT_CACHE[cache_key] = loaded
-    return loaded
+    return model
 
 
 class _FullTerminalNNBase(Component):

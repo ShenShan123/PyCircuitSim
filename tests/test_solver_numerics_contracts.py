@@ -40,6 +40,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models"))
 
 from neural_network.data.contracts import FULL_TERMINAL_OUTPUT_COLUMN_ORDER
 from neural_network.data.normalize import NormStats
+from neural_network.models.direct_net import DirectNetEnsemble
 from tests.common.base import MODELCARDS_DIR, OSDI_PATH
 
 Law = Callable[[float], Tuple[float, float]]
@@ -745,6 +746,20 @@ def _tanh_transconductor(v_gate: float) -> Tuple[float, float]:
 _LATCH_SUPPORT = (0.0, 0.755)
 
 
+class _LatchMember(torch.nn.Module):
+    """Perturb the latch gain in opposite directions around the central member."""
+
+    num_tech_codes = 2
+
+    def __init__(self, scale: float) -> None:
+        super().__init__()
+        self.scale = scale
+
+    def forward(self, x: torch.Tensor, vt_codes: torch.Tensor) -> torch.Tensor:
+        current = self.scale * _LATCH_I0 * torch.tanh((x[:, 1] - _LATCH_MID) / _LATCH_W)
+        return torch.stack([current] + [0.0 * x[:, 0]] * 5, dim=1)
+
+
 class TanhSurfaceDevice(NMOS_DNF):
     """The latch transconductor evaluated through the shipped NN ``_eval``.
 
@@ -784,6 +799,8 @@ class TanhSurfaceDevice(NMOS_DNF):
         rows = int(x.shape[0])
         TanhSurfaceDevice.batch_rows[rows] = (
             TanhSurfaceDevice.batch_rows.get(rows, 0) + 1)
+        if isinstance(self._nn_model, DirectNetEnsemble):
+            return super()._forward_model(x, vt_codes)
         i_d = _LATCH_I0 * torch.tanh((x[:, 1] - _LATCH_MID) / _LATCH_W)
         zero = 0.0 * x[:, 0]
         surfaces = {"i_d": i_d, "i_g": zero, "i_b": zero,
@@ -802,7 +819,7 @@ def _latch(
     Stable states are ``V_mid +/- R*I0*tanh(3.5)``; the symmetric point is
     the unstable saddle.  ``support`` certifies the devices only inside that
     box; ``nn_nr_limit`` turns the V7.7.6 NN limiter on.  ``nn_surface``
-    ("sequential", "batched", "lagged", "devices", "lagged_devices",
+    ("sequential", "ensemble", "batched", "lagged", "devices", "lagged_devices",
     "bypass", "lagged_bypass", "bypass_devices" or "lagged_bypass_devices")
     evaluates the transconductors through the NN ``_eval`` with that
     Jacobian path, with both devices batched into one forward pass, with
@@ -830,6 +847,10 @@ def _latch(
                 device_bypass=nn_surface in (
                     "bypass", "lagged_bypass", "bypass_devices",
                     "lagged_bypass_devices"))
+        if nn_surface == "ensemble":
+            device._nn_model = DirectNetEnsemble([
+                _LatchMember(0.9), _LatchMember(1.0), _LatchMember(1.1),
+            ])
         device._nr_limit_enabled = nn_nr_limit
         circuit.add_component(device)
     circuit.add_component(Capacitor("Cq", ["q", "0"], 2e-15))
@@ -883,7 +904,7 @@ def test_nn_limiter_keeps_both_latch_states_when_trial_states_leave_support(
 @pytest.mark.parametrize(("state", "q0", "qb0"), _STORED_STATES)
 @pytest.mark.parametrize(
     "perturbation",
-    ("reference", "refine_output", "nn_nr_limit", "nn_surface",
+    ("reference", "refine_output", "nn_nr_limit", "nn_surface", "nn_ensemble",
      "nn_batched_vjp", "nn_lagged_jacobian", "nn_batched_devices",
      "nn_lagged_batched_devices", "nn_device_bypass", "nn_lagged_bypass",
      "nn_bypass_batched_devices", "nn_lagged_bypass_batched_devices"))
@@ -907,7 +928,8 @@ def test_latch_retains_both_stored_states_under_every_opt_in_march(
     parametrization before it is used.
     """
     limited = perturbation == "nn_nr_limit"
-    surface = {"nn_surface": "sequential", "nn_batched_vjp": "batched",
+    surface = {"nn_surface": "sequential", "nn_ensemble": "ensemble",
+               "nn_batched_vjp": "batched",
                "nn_lagged_jacobian": "lagged",
                "nn_batched_devices": "devices",
                "nn_lagged_batched_devices": "lagged_devices",

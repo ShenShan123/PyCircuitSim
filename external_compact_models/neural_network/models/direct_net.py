@@ -78,4 +78,24 @@ class DirectNet(nn.Module):
         )
 
 
-__all__ = ["DirectNet"]
+class DirectNetEnsemble(nn.Module):
+    """Blend medium, large and XL in shared asinh coordinates before closure."""
+
+    SIZES = ("medium", "large", "xl")
+    METHOD = "asinh-1-2-1-v1"
+
+    def __init__(self, members: list[DirectNet]) -> None:
+        super().__init__()
+        if len(members) != len(self.SIZES):
+            raise ValueError("Expected three DirectNet ensemble members")
+        self.num_tech_codes = members[0].num_tech_codes
+        if any(net.num_tech_codes != self.num_tech_codes for net in members):
+            raise ValueError("DirectNet ensemble vocabulary mismatch")
+        self.members = nn.ModuleList(members)
+
+    def forward(self, x: torch.Tensor, vt_codes: torch.Tensor) -> torch.Tensor:
+        medium, large, xl = (net(x, vt_codes=vt_codes) for net in self.members)
+        return (medium + 2 * large + xl) * 0.25
+
+
+__all__ = ["DirectNet", "DirectNetEnsemble"]

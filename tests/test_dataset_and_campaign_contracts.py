@@ -1054,8 +1054,8 @@ def test_scored_units_share_training_runtime_and_reference(
     """Each unit is internally valid, but one came from another experiment."""
     from scripts import v730_docs_build as docs
 
-    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean",
-                ("xl",), "a" * 40, **change)
+    directory, _, _ = docs.CAMPAIGN_UNITS["V7.8.0"][-1]
+    _write_unit(tmp_path / "results" / directory, ("xl",), "a" * 40, **change)
     assert not docs._campaign_provenance_complete("V7.8.0")
 
 
