@@ -26,7 +26,7 @@ the package default, so an isolated campaign root was never the grid checked.
 Usage:
     conda run -n pycircuitsim python tests/single_devices/verify_data_geometry_coverage.py
     python tests/single_devices/verify_data_geometry_coverage.py --max-l-ratio 1.35
-    python tests/single_devices/verify_data_geometry_coverage.py --data-dir results/v772_full_data
+    python tests/single_devices/verify_data_geometry_coverage.py --data-dir results/v771_r2_data
 """
 from __future__ import annotations
 

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Map full-terminal accuracy coverage and emit missing campaign jobs.
 
-The tool merges retained LEVEL=75/76 campaign passes with newest-wins
-precedence, compares them with the selected denominator, and emits missing
-cells in the format consumed by ``scripts/v710_regate.sh``.
+The tool compares the scored V7.8.0 pass with the selected LEVEL=75/76
+denominator and emits missing cells in the format consumed by ``scripts/v710_regate.sh``.
 
     python scripts/v730_coverage.py                      # coverage report
     python scripts/v730_coverage.py --emit-jobs jobs.txt # what is still missing
-    python scripts/v730_coverage.py --emit-jobs j.txt --tag tff --set clean
+    python scripts/v730_coverage.py --emit-jobs j.txt --tag tff
 
 A cell with no checkpoint on disk is reported as NO-CKPT, never as a gap: it is
 work that cannot be run, not work that was forgotten.
@@ -30,7 +29,7 @@ if __package__:
         rc_of,
         structured_contract_error,
     )
-    from .v710_regate_jobs import DEVICE_SUITES, RESULT_TIERS
+    from .v710_regate_jobs import DEVICE_SUITES, RESULT_TIERS, SIZES
 else:
     from v710_regate_collect import (  # type: ignore[no-redef]
         STRUCTURED_SUITES,
@@ -40,7 +39,7 @@ else:
         rc_of,
         structured_contract_error,
     )
-    from v710_regate_jobs import DEVICE_SUITES, RESULT_TIERS  # type: ignore[no-redef]
+    from v710_regate_jobs import DEVICE_SUITES, RESULT_TIERS, SIZES  # type: ignore[no-redef]
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -55,7 +54,7 @@ from tests.common.gate_result import parse_result_markers  # noqa: E402
 
 CKPT = pathlib.Path(os.environ.get(
     "BSIMAR_CHECKPOINT_DIR",
-    ROOT / "external_compact_models" / "neural_network" / "checkpoints",
+    ROOT / "released_checkpoints" / "v772_r2",
 ))
 
 TECHS = ["TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16"]
@@ -97,25 +96,12 @@ def suites_for(simple_version: str) -> Dict[str, Tuple[str, ...]]:
     selected.update(NON_SIMPLE_SUITES)
     return selected
 
-CLEAN: Dict[str, Dict[str, str]] = {
-    "dnf": {"small": "small", "medium": "medium", "large": "large", "xl": "xl"},
-    "tff": {"small": "small", "medium": "medium", "large": "large", "xl": "xl"},
-}
-CLEAN_TECH_OVERRIDE: Dict[Tuple[str, str, str], str] = {}
-
-RECIPES: Dict[str, List[str]] = {
-    "dnf": [],
-    "tff": [],
-}
-
-PASSES = [("v761-full-clean", ROOT / "results" / "v761_full_clean"),
-          ("v762-directnet-full", ROOT / "results" /
-           "v762_directnet_full_clean"),
-          ("v766-full-clean", ROOT / "results" / "v766_full_clean"),
-          ("v770-full-clean", ROOT / "results" / "v770_full_clean"),
-          ("v771-full-clean", ROOT / "results" / "v771_full_clean"),
-          ("v772-full-clean", ROOT / "results" / "v772_full_clean"),
-          ("v776-evaluation", ROOT / "results" / "v776_evaluation")]
+# The prior qualification pass is available explicitly. It must never fill a
+# missing cell in the current pass. Each size has its own manifest per collection.
+PASSES = [("v776-evaluation", ROOT / "results" / "v776_evaluation")] + [
+    ("v780-r2", ROOT / "results/v780_campaign/eval/off/r2" / size / "evidence" / collection)
+    for size in SIZES for collection in ("gates", "diagnostics")
+]
 
 CellKey = Tuple[str, str, str, str, str]
 
@@ -182,14 +168,13 @@ def build_index(
 ) -> Dict[CellKey, str]:
     """(tag, variant, TECH, suite, omp) -> which pass measured it.
 
-    ``only`` restricts which passes count as coverage. A rebuild campaign
-    needs that: its cells were all measured by an EARLIER pass, so merging
-    every pass would report full coverage and emit zero jobs. Default
-    (``None``) merges everything, newest last, as before.
+    Defaults to the scored arm. Historical passes require explicit selection.
     """
+    if only is None:
+        only = ["v780-r2"]
     idx: Dict[CellKey, str] = {}
     for name, root in PASSES:
-        if only is not None and name not in only:
+        if name not in only:
             continue
         pass_idx: Dict[CellKey, str] = {}
         data = load_json_pass(root)
@@ -263,36 +248,19 @@ def ckpt_exists(tag: str, variant: str, tech: str,
     return True
 
 
-def variant_for(tag: str, group: str, tech: str, is_clean: bool) -> str:
-    if not is_clean:
-        return group
-    return CLEAN_TECH_OVERRIDE.get((tag, group, tech), CLEAN[tag][group])
-
-
-def groups(tag: str, which: str) -> List[Tuple[str, bool]]:
-    out: List[Tuple[str, bool]] = []
-    if which in ("clean", "all"):
-        out += [(g, True) for g in CLEAN[tag]]
-    if which in ("recipes", "all"):
-        out += [(g, False) for g in RECIPES[tag]]
-    return out
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description="Full-terminal accuracy coverage map")
     ap.add_argument("--emit-jobs", type=pathlib.Path, default=None,
                     help="Write missing cells as a v710_regate.sh job file")
     ap.add_argument("--tag", default=None, choices=sorted(FAM),
                     help="Restrict to one family")
-    ap.add_argument("--set", default="all", choices=["clean", "recipes", "all"])
+    ap.add_argument("--set", choices=["clean", "all"],
+                    help="Both names select the released clean models.")
     ap.add_argument("--techs", default=None,
                     help="Comma list, e.g. TSMC5,TSMC7 (default: all five)")
     ap.add_argument("--passes", default=None,
-                    help="Comma list of pass names that count as coverage "
-                         "(default: all of "
-                         + ",".join(n for n, _ in PASSES) + "). A rebuild "
-                         "campaign passes its OWN name so cells measured by "
-                         "an earlier pass are re-gated rather than inherited.")
+                    help="Comma-separated passes (default: v780-r2). "
+                         "Use v776-evaluation for the previous qualification pass.")
     ap.add_argument("--require-complete", action="store_true",
                     help="Only count checkpoints with model, normalization, "
                          "completion marker, and required architecture sidecar")
@@ -335,10 +303,9 @@ def main() -> int:
     print("-" * 72)
     tot_have = tot_miss = tot_nockpt = 0
     for tag in tags:
-        for group, is_clean in groups(tag, args.set):
-            label = f"{tag}/{group}"
+        for variant in SIZES:
+            label = f"{tag}/{variant}"
             for tech in techs:
-                variant = variant_for(tag, group, tech, is_clean)
                 if not ckpt_exists(tag, variant, tech, args.require_complete):
                     tot_nockpt += 1
                     print(f"{label:30s} {tech:7s} {'':>9s} {'':>8s}  NO-CKPT")

@@ -145,6 +145,7 @@ def _runtime_bundle(root: Path) -> Path:
     config.update(
         architecture="encoder-decoder", num_layers=2,
         num_encoder_layers=1, num_decoder_layers=1,
+        num_tech_codes=model.num_tech_codes,
     )
     np.savez(config_path, **config)
     marker_path = Path(str(checkpoint) + ".complete")

@@ -96,8 +96,8 @@ def test_distinct_arm_report_does_not_claim_source_equivalence(
     import json
     from scripts import v730_docs_build as docs
 
-    label = "V7.7.2 models / audited runtime 2026-09-12"
-    campaign = tmp_path / "results/v772_eval_20260912_full_clean"
+    label = "V7.7.6"
+    campaign = tmp_path / "results" / docs.CAMPAIGN_EVIDENCE[label][0]
     campaign.mkdir(parents=True)
     (campaign / "campaign_manifest.json").write_text(json.dumps({
         "source_relationship": "distinct-evaluation-arm",

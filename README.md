@@ -6,26 +6,13 @@ ground truth for every accuracy claim.
 
 Current release: **V7.8.1**.
 
-V7.8.1 is a cleanup release with no new accuracy result. It removes retired
-code, so exactly three NN compact models remain: DirectNet (LEVEL=75) and
-decoder-only and encoder–decoder BSIM-AR (LEVEL=76), all full-terminal and
-per-technology. It drops "-Full" from their names and tracks the released
-bundles in [`released_checkpoints/`](released_checkpoints/README.md).
+V7.8.1 supports DirectNet (LEVEL=75) and the decoder-only and encoder–decoder
+variants of BSIM-AR (LEVEL=76). All three use full-terminal, per-technology
+models. See the [released bundles](released_checkpoints/README.md).
 
-V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR (LEVEL=76),
-parameter-matched to the default decoder-only model. The full re-run of data,
-training and evaluation finished on 2026-12-19
-([report](docs/accuracy/v780-evaluation.md),
-[plan](docs/plans/2026-12-08-v780-encoder-decoder-regate.md)). Published NN
-scores now come from that V7.8.0 campaign, which scores the same V7.7.2-trained
-bundles on runtime `c617d9c`; it replaced V7.7.6. This release promotes no
-checkpoint.
-
-V7.7.9 made NN evaluation faster by default (bit-identical) and added four
-opt-in speed knobs: `PYCIRCUITSIM_NN_BATCHED_VJP`,
-`PYCIRCUITSIM_NN_LAGGED_JACOBIAN`, `PYCIRCUITSIM_NN_BATCHED_DEVICES` and
-`PYCIRCUITSIM_NN_DEVICE_BYPASS`. Each needs a full accuracy re-gate before it
-can be enabled. The [changelog](docs/CHANGELOG.md) records the evidence.
+The [V7.8.0 evaluation](docs/accuracy/v780-evaluation.md) supplies the
+published scores. The [campaign record](docs/plans/2026-12-08-v780-encoder-decoder-regate.md)
+identifies the frozen sources used for training and evaluation.
 
 ## Documentation map
 
@@ -637,25 +624,22 @@ python external_compact_models/bsim_cmg/scripts/generate_nn_data.py \
   --allow-safety-rejections --n-workers 8
 ```
 
-Isolated recipe matrices can also run through the shell drivers:
+For an isolated recipe matrix, select a fresh run directory and generate
+the data before training.
 
 ```bash
-BSIMAR_DATA_DIR="$PWD/results/v770_full_data" \
-BSIMAR_CHECKPOINT_DIR="$PWD/results/v770_full_checkpoints" \
-RECIPE_TRAIN_LOG_DIR="$PWD/results/v770_full_training/direct" \
+RUN="$PWD/results/recipe_matrix"
+BSIMAR_DATA_DIR="$RUN/data" \
+BENCHMARK_GEN_LOG_DIR="$RUN/generation" \
+bash scripts/benchmark_gen_data.sh 20
+
+BSIMAR_DATA_DIR="$RUN/data" \
+BSIMAR_CHECKPOINT_DIR="$RUN/checkpoints" \
+RECIPE_TRAIN_LOG_DIR="$RUN/training/direct" \
 MODEL=direct RECIPES=clean SIZES="small medium large xl" \
 TECHS="tsmc5 tsmc6 tsmc7 tsmc12 tsmc16" GPUS="0 1 2" NSTREAMS=6 \
 bash scripts/recipe_train.sh
-
-BSIMAR_DATA_DIR="$PWD/results/v770_full_data" \
-BENCHMARK_GEN_LOG_DIR="$PWD/results/v770_full_generation" \
-bash scripts/benchmark_gen_data.sh 20
 ```
-
-Rejected accuracy arms (J, unbounded W, B, SB, K, K2, R/S, N, warp, PDK-bin,
-secants and the E1–E7 re-tries) were removed after screening; the
-[V7.7.7 accuracy cycle](docs/CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion) records their outcomes, the band gds loss G
-and the commits that hold their code.
 
 ### Accuracy screens and diagnostics
 
@@ -757,23 +741,20 @@ python scripts/v730_docs_build.py --campaign v780_r2
 python scripts/v730_docs_build.py --campaign v780_r2 --check
 ```
 
-### Closed release campaigns
+The coverage check reads the scored V7.8.0 `r2` gate and diagnostic
+collections and defaults to `released_checkpoints/v772_r2/`. It covers
+1,520 jobs. The 40 lifted-source checks have a separate `source_frame`
+collection. Select `--passes v776-evaluation` to inspect the previous
+600-job qualification pass.
 
-The V7.7.2 regeneration and retraining campaign is closed and recorded in
-[the CHANGELOG](docs/CHANGELOG.md#v772--complete-four-terminal-model-refresh-training-complete-2026-09-11). Its supervisor ran
-from the clean V7.7.2 worktree; its supervisor script was removed on
-2026-12-16. Its regenerated data in `results/v771_r2_data/` remains the shipped
-V7.7.2 data, and its bundles are tracked in `released_checkpoints/v772_r2/`.
+```bash
+python scripts/v730_coverage.py --simple-version both --require-complete --fail-on-gaps
+```
 
-### V7.7.2 saved-model evaluation
-
-The [2026-09-12 evaluation schedule](docs/CHANGELOG.md#2026-09-12--v772-model-evaluation-scheduled)
-is closed, and its supervisor scripts were removed on 2026-12-16. Run a
-saved-model arm through `scripts/v710_regate.sh` as shown above. The low-level
-manifest option `--evaluation-runtime-commit FULL_HEAD_SHA` (or the dispatcher
-environment `V710_EVALUATION_RUNTIME_COMMIT`) creates an explicitly distinct
-runtime arm, and only together with `--dataset-source-commit`. It does not
-relax the identical-source rule or accept mixed training sources.
+The V7.7.2 bundles use the datasets in `results/v771_r2_data/`. To evaluate
+saved weights under a different runtime, follow the
+[stage 4 example](#4-evaluate-the-models-on-the-same-test-circuits).
+The dispatcher requires both dataset and runtime commit pins for this case.
 
 ## PyCMG reference tools
 
@@ -843,9 +824,9 @@ and campaign manifests record each one:
 | `PYCIRCUITSIM_NN_NR_LIMIT=1` (V7.7.6) | changes the Newton path whenever an NN trial state leaves the certified box |
 
 Each perturbing knob has a focused gate under `tests/perf/`. Training may use
-CUDA; scored inference stays CPU-only. The
-[inference-speed plan](docs/plans/2026-12-05-nn-inference-speed.md) records
-the V7.7.9 measured speedups; the V7.8.0 `fast` arm is the re-gate.
+CUDA. Scored inference stays CPU-only. The
+[V7.8.0 comparison](docs/accuracy/v780-evaluation.md#fast-against-off)
+records the convergence changes with all five speed options enabled.
 
 Datasets and checkpoints are ignored by Git, except the released bundles in
 [`released_checkpoints/`](released_checkpoints/README.md). Keep comparison jobs in isolated

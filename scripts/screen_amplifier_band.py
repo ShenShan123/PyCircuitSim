@@ -2,7 +2,7 @@
 """Amplifier-band output-conductance screen (diagnostic, not a gate).
 
 Open-loop amplifier AC misses come from NN saturation gds error at sub-µA to
-µA bias (docs/accuracy/2026-12-04-amplifier-ac-attribution.md). Matched input
+µA bias (docs/CHANGELOG.md, 2026-12-04). Matched input
 pairs cancel common current error; what survives is the drain-current error
 *difference* across the pair's Vds mismatch, divided by gm — an input-referred
 offset. This screen measures that directly, on a dense grid at the circuit

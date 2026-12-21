@@ -56,7 +56,7 @@ def report_campaign(
         _report_payload,
     )
 
-    root = tmp_path / "results" / "v770_full_clean"
+    root = tmp_path / "results" / "v776_evaluation"
     root.mkdir(parents=True)
     data = {
         tag: {
@@ -105,45 +105,36 @@ def test_report_cli_publishes_the_selected_campaign(
     from scripts import v730_docs_build as docs
 
     monkeypatch.setattr(
-        sys, "argv", ["docs", "--campaign", "v770_full_clean"],
+        sys, "argv", ["docs", "--campaign", "v776_evaluation"],
     )
     assert docs.main() == 0
     for stem in ("DirectNet-L75", "BSIM-AR-L76"):
         report = (docs.DOCS / f"{stem}.md").read_text()
-        assert "V7.7.0" in report
+        assert "V7.7.6" in report
         assert "600 jobs" in report
         assert "a" * 40 in report
-        assert "results/v770_full_clean/" in report
-        assert "v766_full_clean" not in report
-    assert "V7.7.0" in (docs.DOCS / "README.md").read_text()
+        assert "results/v776_evaluation/" in report
+        assert "v780_campaign/" not in report
+    assert "V7.7.6" in (docs.DOCS / "README.md").read_text()
     monkeypatch.setattr(
-        sys, "argv", ["docs", "--campaign", "v770_full_clean", "--check"],
+        sys, "argv", ["docs", "--campaign", "v776_evaluation", "--check"],
     )
     assert docs.main() == 0
 
 
-@pytest.mark.parametrize("check_only", (False, True))
-@pytest.mark.parametrize(("campaign", "release"), (
-    ("v771_full_clean", "V7.7.1"), ("v772_full_clean", "V7.7.2"),
-))
-def test_release_report_uses_only_its_registered_complete_campaign(
-    report_campaign: Path, monkeypatch: pytest.MonkeyPatch, check_only: bool,
-    campaign: str, release: str,
+@pytest.mark.parametrize("campaign", ("v770_full_clean", "v771_full_clean", "v772_full_clean"))
+def test_retired_campaign_cannot_replace_current_reports(
+    report_campaign: Path, monkeypatch: pytest.MonkeyPatch, campaign: str,
 ) -> None:
+    """Even a complete directory for a retired pass cannot publish a score."""
     from scripts import v730_docs_build as docs
 
     report_campaign.rename(report_campaign.with_name(campaign))
-    arguments = ["docs", "--campaign", campaign]
-    monkeypatch.setattr(sys, "argv", arguments)
-    assert docs.main() == 0
-    report = (docs.DOCS / "DirectNet-L75.md").read_text()
-    assert release in report
-    assert f"results/{campaign}/" in report
-    assert "600 jobs" in report
-    assert "v770_full_clean" not in report
-    if check_only:
-        monkeypatch.setattr(sys, "argv", arguments + ["--check"])
-        assert docs.main() == 0
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", campaign])
+    with pytest.raises(SystemExit) as error:
+        docs.main()
+    assert error.value.code == 2
+    assert not list(docs.DOCS.iterdir())
 
 
 @pytest.mark.parametrize("check_only", (False, True))
@@ -204,7 +195,7 @@ def test_explicit_report_campaign_never_falls_back_to_preserved_reports(
 
     monkeypatch.setattr(
         sys, "argv",
-        ["docs", "--campaign", "v770_full_clean"]
+        ["docs", "--campaign", "v776_evaluation"]
         + (["--check"] if check_only else []),
     )
     assert docs.main() == 1
@@ -833,6 +824,23 @@ def test_unstructured_nn_logs_are_display_only_not_coverage(tmp_path: Path) -> N
 
     scanned = v730_coverage.scan_logs(tmp_path)
     assert list(scanned.values()) == [None]
+
+
+def test_current_coverage_never_backfills_missing_cells_from_the_previous_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts import v730_coverage as coverage
+
+    current = tmp_path / "current"
+    previous = tmp_path / "previous"
+    cell = ("dnf", "large", "TSMC5", "verify_nn_ac", "1")
+    monkeypatch.setattr(coverage, "PASSES", [
+        ("v776-evaluation", previous), ("v780-r2", current),
+    ])
+    monkeypatch.setattr(coverage, "scan_logs", lambda root: {cell: "0"} if root == previous else {})
+
+    assert coverage.build_index(["v776-evaluation"]) == {cell: "v776-evaluation"}
+    assert coverage.build_index() == {}
 
 
 def test_legacy_json_cannot_satisfy_a_structured_coverage_cell(

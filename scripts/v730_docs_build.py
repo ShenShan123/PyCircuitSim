@@ -127,16 +127,6 @@ def load_json(name: str) -> Dict:
         return {}
 
 
-PASSES = [("V7.6.1", load_json("v761_directnet_full_clean")),
-          ("V7.6.1 combined", load_json("v761_full_clean")),
-          ("V7.6.2", load_json("v762_directnet_full_clean")),
-          ("V7.6.6", load_json("v766_full_clean")),
-          ("V7.7.0", load_json("v770_full_clean")),
-          ("V7.7.1", load_json("v771_full_clean")),
-          ("V7.7.2", load_json("v772_full_clean")),
-          ("V7.7.2 models / audited runtime 2026-09-12",
-           load_json("v772_eval_20260912_full_clean")),
-          ("V7.7.6", load_json("v776_evaluation"))]
 # A pass collected as several units, each verified against its own campaign
 # manifest (never a merged one). The V7.8.0 `r2` gate collection ran per size, so
 # it is four units of 150 jobs; their data merge by size, which must not
@@ -163,19 +153,9 @@ def load_units(version: str) -> Dict:
     return merged
 
 
-PASSES.append(("V7.8.0", load_units("V7.8.0")))
-PASS_DATA = dict(PASSES)
+PASS_DATA = {"V7.8.0": load_units("V7.8.0")}
 ACTIVE_PASS: Optional[str] = None
 CAMPAIGN_EVIDENCE: Dict[str, Tuple[str, int, int]] = {
-    "V7.6.1": ("v761_directnet_full_clean", 240, 120),
-    "V7.6.1 combined": ("v761_full_clean", 480, 280),
-    "V7.6.2": ("v762_directnet_full_clean", 240, 120),
-    "V7.6.6": ("v766_full_clean", 480, 280),
-    "V7.7.0": ("v770_full_clean", 600, 280),
-    "V7.7.1": ("v771_full_clean", 600, 280),
-    "V7.7.2": ("v772_full_clean", 600, 280),
-    "V7.7.2 models / audited runtime 2026-09-12":
-        ("v772_eval_20260912_full_clean", 600, 280),
     "V7.7.6": ("v776_evaluation", 600, 280),
 }
 
@@ -196,7 +176,7 @@ PRESERVED_REPORT_SHA256: Dict[str, str] = {
     "tff": "1f4eda7fb93cb613d9030208477b736943564c112000b2d2822eda522af8b659",
 }
 PRESERVED_README_SHA256 = (
-    "c3987bb12e266200de833e31feee8b3e9c50f43c5ceff37a1dc46c78bf34f6be"
+    "76691b882b851ad9df367dad8420d660b34d49934361dcc1b64221c021ba59f0"
 )
 
 
@@ -213,16 +193,10 @@ def evidence_pass(version: str) -> Generator[None, None, None]:
 
 
 def raw(tag: str, variant: str, suite: str, tech: str) -> Optional[Dict]:
-    """Measured cell from the active report pass, or newest legacy fallback."""
-    if ACTIVE_PASS is not None:
-        entry = (PASS_DATA.get(ACTIVE_PASS, {}).get(tag, {}).get(variant, {})
-                 .get(suite, {}).get(tech))
-        return entry if entry else None
-    for _, data in reversed(PASSES):
-        e = data.get(tag, {}).get(variant, {}).get(suite, {}).get(tech)
-        if e:
-            return e
-    return None
+    """Read one campaign only, even when the selected cell is missing."""
+    version = ACTIVE_PASS or REPORT_PASS[tag]
+    return (PASS_DATA.get(version, {}).get(tag, {}).get(variant, {})
+            .get(suite, {}).get(tech))
 
 
 def at(

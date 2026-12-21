@@ -13,10 +13,6 @@ reports until the [V7.8.0 evaluation](v780-evaluation.md) superseded it.
 Gate rules are owned by
 [`methodology.md`](methodology.md).
 
-The model × test circuit × technology tables are in
-[`v776-case-matrix-off.md`](v776-case-matrix-off.md) (scored) and
-[`v776-case-matrix-on.md`](v776-case-matrix-on.md) (limiter).
-
 - 1,840/1,840 cells per arm, none `infra`. `off`: 1,602 PASS, 238 FAIL.
   `on`: 1,638 PASS, 202 FAIL.
 - NGSPICE converged in all 7,232 rows per arm; every `ERROR` row is attributed
@@ -73,7 +69,7 @@ moves from `ERROR` to FAIL: BSIM-AR medium TSMC5 Miller AC converges with a
 ## Models × test circuits × technology
 
 Median NRMSE (%) over converged rows · converged share, pooled over the five
-technologies. The matrix files split each level by technology and test case.
+technologies. The per-case matrices are archived in Git at `84fa242`.
 
 | level | DN-S | DN-M | DN-L | DN-XL | AR-S | AR-M | AR-L | AR-XL |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -229,7 +225,9 @@ a shared 76-core host with 76 parallel workers (84 after the reboot). Cells over
 
 ## Artifacts
 
-Under `PyCircuitSim-v776-eval/results/v776_eval/` (not in Git):
+The local archive is under `results/v776_campaign/eval/`. Its frozen source
+worktree is `results/v776_campaign/source/`. The timing calculations use
+`verdict_log_birth_seconds.json` to recover original log creation times.
 
 - The two historical arms contain verdict logs, manifests and per-cell
   artifacts, including every compared candidate/reference trace pair.

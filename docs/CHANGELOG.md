@@ -19,6 +19,24 @@ reports removed on 2026-12-16 are at `47b8240`
 
 ## V7.8 — encoder–decoder BSIM-AR option
 
+### 2026-12-20 — Restore V7.8.1 and consolidate campaign evidence
+
+Restored the three V7.8.1 models from `53d9751`. Removed the experimental
+DirectNet ensemble, its builder, report, test fixtures and local runs.
+The [V7.8.0 evaluation](accuracy/v780-evaluation.md) remains the score of record.
+
+- Moved the V7.7.6 worktree and verdicts under `results/v776_campaign/`.
+  Saved the creation times of all 3,680 verdict logs before removing the
+  originals. Both arms reproduced their published aggregates.
+- Retired the old checkpoint and OSDI copies after verifying their hashes.
+  Removed the V6.4.7 backup, closed campaign services and abandoned runs.
+- Removed report registrations for campaigns predating V7.7.6. Coverage
+  defaults to the scored V7.8.0 arm. The V7.7.6 comparison remains explicit.
+- The two V7.7.6 case matrices, October architecture screen, December
+  amplifier attribution report and superseded speed plan are at `84fa242`.
+  The [campaign record](plans/2026-12-08-v780-encoder-decoder-regate.md)
+  identifies the retained sources.
+
 ### Audit of V7.7.9 through V7.8.1
 
 The audit covered 58 commits from the first V7.7.9 change `7231291`
@@ -87,10 +105,9 @@ runtime `c617d9c`).
   - Disk: `results/v778_work`, `v779_work` (its four worktrees' uncommitted
     states are on local branches `archive/v779_work-{bypass_src,p4snap,p5fix_src}`)
     and `v780_work`; the `/data3` copy of `results/v771_r2_checkpoints`
-    (tracked copy `released_checkpoints/v772_r2`; the pinned `/data2` copy
-    stays); partial weights of interrupted and aborted campaign jobs (logs and
-    records kept); CPU smoke and probe outputs; the `/data2` campaign stub; two
-    stale tarballs. `paper/` moved to `/data3/home/shenshan/PyCircuitSim-paper`.
+    (the pinned copy remained until C4), partial weights of interrupted and
+    aborted campaign jobs, CPU smoke and probe outputs, the `/data2` campaign
+    stub and two stale tarballs. `paper/` moved to `/data3/home/shenshan/PyCircuitSim-paper`.
   - Kept: `results/v771_r2_data`, the only data whose hashes match the V7.7.2
     markers, and the V7.7.6 evaluation worktree.
   - Code (`e53afd0`; everything removed is at `47b8240`):
@@ -217,16 +234,14 @@ runtime `c617d9c`).
 
 ### V7.8.0 — encoder–decoder merge and full re-run
 
-2026-12-08. No checkpoint promoted; published scores remain V7.7.6 until the
-re-run completes. The [plan](plans/2026-12-08-v780-encoder-decoder-regate.md)
-owns the status and evidence.
+2026-12-08. The [campaign](plans/2026-12-08-v780-encoder-decoder-regate.md)
+ran through 2026-12-19 and promoted no checkpoint.
 
 - **Merged** `experiment/encoder-decoder-transformer` (`18e44d1`): an opt-in
   LEVEL=76 encoder–decoder (`--transformer-architecture encoder-decoder`),
   parameter-matched to the decoder-only model within 1% and selected by the
-  configuration sidecar. The
-  [2026-10-10 comparison](accuracy/2026-10-10-encoder-decoder-transformer.md)
-  rejected it; the default stays decoder-only.
+  configuration sidecar. The October comparison favored the decoder-only
+  model, which remains the default.
 - **Neutral.** Raw `_eval` arrays are bit-identical to `18e44d1` for both
   architectures and to `b23d892` for the V7.7.2 bundles. The P2, P4, P5 and
   bypass device gates pass on encoder–decoder bundles; P3 never runs on one.
@@ -243,8 +258,8 @@ owns the status and evidence.
   snapshots, the worst-group loss and DataLoader runs. CUDA gates 1–3 passed
   on 2026-12-12; two shutdowns had cost about 160 trainer-hours.
 - **Moved to `/data3`** (2026-12-11). Eval manifests record resolved paths, so
-  `results/v771_r2_checkpoints` and the OSDI `build/` stay real at their old
-  `/data2` paths until the campaign ends.
+  `results/v771_r2_checkpoints` and the OSDI `build/` remained at their original
+  paths until the campaign ended.
 - **Re-run complete (C4, 2026-12-19):** 27/27 units in both arms,
   [`v780-evaluation.md`](accuracy/v780-evaluation.md). The `r2` arm reproduces
   every V7.7.6 gate count; its only differing rows are `circuit_sram_snm`
@@ -273,9 +288,8 @@ owns the status and evidence.
 
 2026-12-06. No checkpoint promoted; published scores remain V7.7.6. P1 is the
 only default change. The V7.8.0 `fast` arm is the deferred re-gate.
-AGENTS.md owns the knob contracts, and the
-[speed plan](plans/2026-12-05-nn-inference-speed.md#outcome-v779) owns the
-per-cell tables.
+AGENTS.md owns the knob contracts. See the
+[runtime analysis](accuracy/v780-evaluation.md#runtime) for timing caveats.
 
 | knob | default | speed (TSMC5 small) | numerics | gate |
 |---|---|---|---|---|
@@ -332,8 +346,6 @@ per-cell tables.
   identical-source check at HEAD, so they are scored through the
   distinct-runtime-arm dispatcher. Resume a closed campaign only from its
   frozen worktree.
-- **[Inference-speed proposal](plans/2026-12-05-nn-inference-speed.md):**
-  measured per-eval costs and ranked levers; implemented in V7.7.9.
 
 ### V7.7.7 accuracy cycle (2026-10-01 to 2026-12-05) — no promotion
 
@@ -354,8 +366,7 @@ V7.7.2 bundles.
   `prepare_current_jacobian_data.py --modelcard-binding parent-currents`,
   `scripts/replay_amplifier_ac.py`. The G loss and its options were purged;
   `a4ba509` is the last commit with them.
-- **Amplifier AC attribution (2026-12-04)**
-  ([report](accuracy/2026-12-04-amplifier-ac-attribution.md)). No simulator
+- **Amplifier AC attribution (2026-12-04).** No simulator
   or interface defect: LEVEL=72 matches NGSPICE to ≤ 0.017% on 94/95 AC rows.
   Open-loop misses come from saturation-gds error at 0.2–4 µA. One recipe's
   4-seed envelope spans 0.08–11.86 dB; the NGSPICE operating point cuts TSMC5
@@ -375,9 +386,7 @@ V7.7.2 bundles.
   parameter-matched candidates against 40 decoder-only controls on `18e44d1`:
   the control wins 71% of paired rows (median NRMSE 0.48% vs 0.90%) and every
   scale × technology cell except large TSMC16. The code was merged as an
-  opt-in in V7.8.0; the
-  [report](accuracy/2026-10-10-encoder-decoder-transformer.md) owns the
-  measurements.
+  opt-in in V7.8.0.
 - **Both-family retry (2026-10-05 to 10-13), closed.** Seed 42 unless noted.
   "Lost" counts converged pilot rows of 358; "neg." means new negative origin
   gds.
@@ -465,8 +474,7 @@ V7.7.2 bundles.
 ### 2026-09-30 — V7.7.6 evaluation
 
 80 V7.7.2-trained bundles, all 1,840 nominal cells at `ff4234b`, limiter off
-(scored) and on ([report](accuracy/v776-evaluation.md); matrices
-[off](accuracy/v776-case-matrix-off.md), [on](accuracy/v776-case-matrix-on.md)).
+(scored) and on ([report](accuracy/v776-evaluation.md)).
 
 - Off: 1,602 PASS, 238 FAIL; on: 1,638 PASS, 202 FAIL; no `infra`. NGSPICE
   converged in all 7,232 rows per arm.
