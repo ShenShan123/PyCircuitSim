@@ -17,15 +17,7 @@ reports removed on 2026-12-16 are at `47b8240`
 - V7.7.8 cut topology diagnostics from 30 to 23 cases (1,200 → 920 cells for 40
   checkpoint groups). The gate inventory and the circuit qualification `/20` are unchanged.
 
-## V7.8.2 — opt-in DirectNet ensemble
-
-2026-12-20. The [ensemble comparison](accuracy/v782-ensemble.md) records
-the four candidates, their convergence, and the circuit-specific tradeoffs.
-The runtime keeps the 1:2:1 medium, large and XL model. The equal-weight
-pairs and trio introduced failures on the cascode, diode-load or inverter
-sweeps. The V7.8.0 qualification scores and single-model defaults stand.
-[Build and use the ensemble](../README.md#directnet-ensemble) from the
-existing released weights.
+## V7.8 — encoder–decoder BSIM-AR option
 
 ### Audit of V7.7.9 through V7.8.1
 
@@ -49,8 +41,6 @@ resume, V7.8.1 cleanup, technology restrictions and later report promotion.
   Explicit model paths now reject the opposite polarity. Training and
   inference reserve the last embedding row for UNKNOWN. The README now
   documents the actual automatic size search order.
-
-## V7.8 — encoder–decoder BSIM-AR option
 
 ### 2026-12-20 — Results grouped by testcase tier
 

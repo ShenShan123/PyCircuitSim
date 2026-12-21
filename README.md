@@ -4,12 +4,13 @@ PyCircuitSim is a pure-Python, SPICE-like circuit simulator for BSIM-CMG and
 neural compact models. NGSPICE running the identical BSIM-CMG OSDI model is
 ground truth for every accuracy claim.
 
-Current release: **V7.8.2**.
+Current release: **V7.8.1**.
 
-V7.8.2 adds an [opt-in DirectNet ensemble](#directnet-ensemble) for LEVEL=75.
-It combines the released medium, large and XL models for each technology and polarity.
-The [comparison](docs/accuracy/v782-ensemble.md) covers improvements, regressions
-and convergence. Single-model defaults and the V7.8.0 scores remain in place.
+V7.8.1 is a cleanup release with no new accuracy result. It removes retired
+code, so exactly three NN compact models remain: DirectNet (LEVEL=75) and
+decoder-only and encoder–decoder BSIM-AR (LEVEL=76), all full-terminal and
+per-technology. It drops "-Full" from their names and tracks the released
+bundles in [`released_checkpoints/`](released_checkpoints/README.md).
 
 V7.8.0 adds an opt-in encoder–decoder variant of BSIM-AR (LEVEL=76),
 parameter-matched to the default decoder-only model. The full re-run of data,
@@ -45,7 +46,7 @@ can be enabled. The [changelog](docs/CHANGELOG.md) records the evidence.
 | LEVEL | Model | Role |
 |---:|---|---|
 | 72 | BSIM-CMG through PyCMG/OSDI | Ground-truth reference adapter |
-| 75 | DirectNet | Single MLP by default, weighted ensemble opt-in |
+| 75 | DirectNet | Default six-surface NN (an MLP) |
 | 76 | BSIM-AR | Six-surface autoregressive NN (a Transformer; decoder-only by default, encoder–decoder opt-in) |
 
 Supported analyses are `.op`, `.dc`, `.ac`, and `.tran`. Components include
@@ -325,63 +326,6 @@ Use `TFF` in the variable names for LEVEL=76. A missing pin target raises an
 error. Without pins, the parser searches complete bundles for the selected
 technology and polarity in order of `large`, `medium`, `small`, then `xl`.
 The runtime rejects biases outside the certified box and untrained temperatures.
-
-### DirectNet ensemble
-
-Build self-contained LEVEL=75 bundles from the [released weights](released_checkpoints/README.md).
-No training dataset or GPU is needed. Choose a fresh output directory under
-`results/`. The command accepts multiple technologies.
-
-```bash
-python scripts/build_directnet_ensemble.py --tech tsmc5 \
-  --output-dir results/v782/checkpoints
-export BSIMAR_CHECKPOINT_DIR="$PWD/results/v782/checkpoints"
-export PYCIRCUITSIM_NN_CHECKPOINT_DNF_NMOS=tsmc5_dnf_ensemble_nmos
-export PYCIRCUITSIM_NN_CHECKPOINT_DNF_PMOS=tsmc5_dnf_ensemble_pmos
-export CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-export PYCIRCUITSIM_TORCH_THREADS=1
-python tests/simple_circuits/verify_nn_ac.py --tech TSMC5
-```
-
-The last command requires the stage 0 reference setup. Use the same pins with
-`python main.py simulate circuit.sp -o results/my-circuit` and ordinary
-`LEVEL=75 TECH=tsmc5 VT=...` declarations. Change both pins when switching
-technologies. The training and evaluation front ends clear inherited pins.
-To return to automatic selection, unset both pins and point
-`BSIMAR_CHECKPOINT_DIR` at a single-model root.
-
-The packer checks each source bundle and requires identical dataset identity,
-normalization and support bounds within each polarity. The runtime combines
-each of the six normalized outputs with weights ¼ medium, ½ large and ¼ XL
-before the inverse asinh transform. All three networks contribute to the
-current and charge Jacobians. Each evaluation runs three networks.
-
-To reproduce the [V7.8.2 screen](docs/accuracy/v782-ensemble.md) from a
-clean checkout with the commercial cards installed, run the following in
-a fresh shell with all experimental flags off. The job list includes each
-single model as a control. The two commit pins identify the original
-dataset and the current evaluation runtime.
-
-```bash
-run="$PWD/results/v782-screen"
-python scripts/build_directnet_ensemble.py --tech tsmc5 tsmc6 tsmc7 tsmc12 tsmc16 \
-  --output-dir "$run/checkpoints"
-ln -s "$PWD"/released_checkpoints/v772_r2/*_dnf_{medium,large,xl}_* "$run/checkpoints/"
-for test in diode_load current_mirror cascode_stack common_gate common_source_nn \
-            source_follower transmission_gate_dc; do
-  for tech in TSMC12 TSMC7 TSMC5 TSMC6 TSMC16; do
-    for variant in medium large xl ensemble; do
-      echo "dnf $variant $tech verify_circuit_topologies__${test} 1"
-    done
-  done
-done > "$run/jobs.txt"
-V710_DATASET_SOURCE_COMMIT="$(git rev-parse 6be8334)" \
-V710_EVALUATION_RUNTIME_COMMIT="$(git rev-parse HEAD)" \
-BSIMAR_CHECKPOINT_DIR="$run/checkpoints" V710_OUT="$run" \
-V710_SCRATCH="$run/artifacts" JOBS="$run/jobs.txt" PAR=18 \
-NN_PY="$(which python)" bash scripts/v710_regate.sh
-python scripts/v710_regate_collect.py --root "$run" --require-manifest
-```
 
 ## 4. Evaluate the models on the same test circuits
 

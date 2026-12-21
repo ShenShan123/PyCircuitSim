@@ -18,12 +18,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models"))
 
 from neural_network.data.normalize import NormStats
-from neural_network.models.direct_net import DirectNet, DirectNetEnsemble
+from neural_network.models.direct_net import DirectNet
 from neural_network.models.transformer import (
     TransformerEncoderModel,
 )
 
-from scripts.build_directnet_ensemble import pack
 from pycircuitsim.circuit import Circuit
 from pycircuitsim.models.mosfet_bsimar import (
     NMOS_TFF,
@@ -91,7 +90,6 @@ def _write_checkpoint(
     root: Path,
     family: FullTerminalFamily,
     stem: str = "full",
-    vocab: int = 2,
 ) -> Path:
     if family is DIRECTNET:
         model: torch.nn.Module = DirectNet(
@@ -99,10 +97,10 @@ def _write_checkpoint(
             hidden_dim=8,
             n_layers=1,
             output_dim=len(FULL_COLUMNS),
-            num_tech_codes=vocab,
+            num_tech_codes=3,
             tech_embed_dim=2,
             tech_embed_dropout=0.0,
-            unknown_code_id=vocab - 1,
+            unknown_code_id=2,
         )
     else:
         model = TransformerEncoderModel(
@@ -113,9 +111,9 @@ def _write_checkpoint(
             num_layers=1,
             dim_feedforward=16,
             dropout=0.0,
-            num_tech_codes=vocab,
+            num_tech_codes=3,
             tech_embed_dropout=0.0,
-            unknown_code_id=vocab - 1,
+            unknown_code_id=2,
         )
 
     checkpoint = root / f"{stem}_best.pt"
@@ -156,7 +154,7 @@ def _write_checkpoint(
             num_layers=1,
             dim_feedforward=16,
             dropout=0.0,
-            num_tech_codes=vocab,
+            num_tech_codes=3,
             ar_target_dim=len(TFF_COLUMNS),
             output_contract="full-terminal",
             target_columns=np.asarray(TFF_COLUMNS),
@@ -181,7 +179,7 @@ def checkpoint(tmp_path: Path, family: FullTerminalFamily) -> Path:
     # Batch-versus-single rounding depends on the sampled network.
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(779)
-        return _write_checkpoint(tmp_path, family, vocab=3)
+        return _write_checkpoint(tmp_path, family)
 
 
 def _surface_values(x: torch.Tensor) -> dict[str, torch.Tensor]:
@@ -1232,108 +1230,3 @@ def test_ar_cache_gate_detects_current_gradient_only_corruption(
 
     monkeypatch.setattr(model, "forward", corrupt_current_gradient)
     assert not gate.level1()[0][1], f"missed the {current} Jacobian mutation"
-
-
-@pytest.fixture()
-def ensemble_source(tmp_path: Path) -> Path:
-    """Two polarities with distinct weights and a common transform per device."""
-    source = tmp_path / "source"
-    source.mkdir()
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(782)
-        for polarity in ("nmos", "pmos"):
-            for size in DirectNetEnsemble.SIZES:
-                stem = f"tsmc5_dnf_{size}_{polarity}"
-                checkpoint = _write_checkpoint(source, DIRECTNET, stem, vocab=5)
-                marker = Path(f"{checkpoint}.complete")
-                # Center Kelvin inputs and use a nonlinear output range to
-                # distinguish the asinh mean from a physical-space mean.
-                norm = source / f"{stem}_norm.npz"
-                stats = NormStats.load(str(norm))
-                stats.input_mean[6] = 300.15
-                stats.output_std[:] = 1.
-                stats.asinh_scale[:] = 1.
-                stats.save(str(norm))
-                data = f"tsmc5_dnf_{polarity}.npz"
-                marker.write_text(json.dumps({
-                    **json.loads(marker.read_text()), "normalization_sha256": _sha256(norm),
-                    "dataset": data, "dataset_sha256": "a" * 64,
-                    "dataset_completion_marker": data + ".complete",
-                    "dataset_completion_marker_sha256": "b" * 64,
-                    "dataset_source_commit": "c" * 40,
-                }))
-    return source
-
-
-@pytest.mark.parametrize(("polarity", "kind"), [("nmos", NMOS_DNF), ("pmos", PMOS_DNF)])
-def test_ensemble_differentiates_the_combined_six_surfaces(
-    ensemble_source: Path, tmp_path: Path, polarity: str, kind: type,
-) -> None:
-    """Compare both stamps to independent differentiation of the member mean."""
-    pack(ensemble_source, tmp_path, "tsmc5")
-    bundle = tmp_path / f"tsmc5_dnf_ensemble_{polarity}_best.pt"
-    device = kind("M1", list("dgsb"), str(bundle), L=16e-9, NFIN=2, vt_code=1)
-    nets = [
-        kind._artifact_loader(ensemble_source / f"tsmc5_dnf_{size}_{polarity}_best.pt")[0]
-        for size in ("medium", "large", "xl")
-    ]
-
-    def physical(v: torch.Tensor) -> torch.Tensor:
-        relative = v - v[2]
-        x = torch.cat([relative, v.new_tensor([1., 16e-9, 0.])]).float()[None, :]
-        y = sum(weight * net(x, torch.tensor([1]))
-                for weight, net in zip((0.25, 0.5, 0.25), nets))
-        independent = torch.sinh(y.double().reshape(2, 3))
-        return torch.stack([independent[:, 0], independent[:, 1],
-                            -independent.sum(dim=1), independent[:, 2]], dim=1)
-
-    bias = torch.tensor([VOLTAGES[n] for n in "dgsb"], dtype=torch.float64)
-    values = physical(bias).detach().numpy()
-    jacobians = torch.autograd.functional.jacobian(physical, bias).numpy()
-    current = device.get_terminal_stamp(VOLTAGES)
-    assert device._eval_cache[3] is None
-    charge = device.get_charge_stamp(VOLTAGES)
-    for i, (value, matrix) in enumerate((current, charge)):
-        np.testing.assert_allclose(value, values[i], atol=1e-7)
-        np.testing.assert_allclose(matrix, jacobians[i], atol=1e-6)
-        np.testing.assert_allclose(matrix.sum(axis=0), 0, atol=1e-12)
-        np.testing.assert_allclose(matrix.sum(axis=1), 0, atol=1e-12)
-    with pytest.raises(ValueError, match="certified support"):
-        device.get_terminal_stamp({**VOLTAGES, "d": 2.0})
-
-
-@pytest.mark.parametrize("mismatch", ["dataset", "transform", "weights"])
-def test_ensemble_cannot_average_incompatible_bundles(
-    ensemble_source: Path, tmp_path: Path, mismatch: str,
-) -> None:
-    path = ensemble_source / "tsmc5_dnf_xl_nmos_best.pt"
-    marker = Path(f"{path}.complete")
-    metadata = json.loads(marker.read_text())
-    if mismatch == "dataset":
-        metadata["dataset_sha256"] = "e" * 64
-    elif mismatch == "transform":
-        norm = ensemble_source / metadata["normalization"]
-        stats = NormStats.load(str(norm))
-        stats.input_mean[0] += 0.2
-        stats.save(str(norm))
-        metadata["normalization_sha256"] = _sha256(norm)
-    else:
-        path.write_bytes(b"corrupted member")
-    marker.write_text(json.dumps(metadata))
-    with pytest.raises(ValueError, match="mismatch"):
-        pack(ensemble_source, tmp_path, "tsmc5")
-    assert not list(tmp_path.glob("*.complete"))
-
-
-def test_ensemble_refuses_wrong_member_identity(
-    ensemble_source: Path, tmp_path: Path,
-) -> None:
-    pack(ensemble_source, tmp_path, "tsmc5")
-    checkpoint = tmp_path / "tsmc5_dnf_ensemble_nmos_best.pt"
-    marker = Path(f"{checkpoint}.complete")
-    metadata = json.loads(marker.read_text())
-    members = metadata["members"]
-    members["tsmc5_dnf_xl_pmos_best.pt"] = members.pop("tsmc5_dnf_xl_nmos_best.pt")
-    marker.write_text(json.dumps(metadata))
-    with pytest.raises(ValueError, match="Invalid DirectNet ensemble"):
-        NMOS_DNF._artifact_loader(checkpoint)
