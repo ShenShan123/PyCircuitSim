@@ -30,7 +30,7 @@ if __package__:
         rc_of,
         structured_contract_error,
     )
-    from .v710_regate_jobs import DEVICE_SUITES
+    from .v710_regate_jobs import DEVICE_SUITES, RESULT_TIERS
 else:
     from v710_regate_collect import (  # type: ignore[no-redef]
         STRUCTURED_SUITES,
@@ -40,7 +40,7 @@ else:
         rc_of,
         structured_contract_error,
     )
-    from v710_regate_jobs import DEVICE_SUITES  # type: ignore[no-redef]
+    from v710_regate_jobs import DEVICE_SUITES, RESULT_TIERS  # type: ignore[no-redef]
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -115,7 +115,7 @@ PASSES = [("v761-full-clean", ROOT / "results" / "v761_full_clean"),
           ("v770-full-clean", ROOT / "results" / "v770_full_clean"),
           ("v771-full-clean", ROOT / "results" / "v771_full_clean"),
           ("v772-full-clean", ROOT / "results" / "v772_full_clean"),
-          ("v776-full-clean", ROOT / "results" / "v776_full_clean")]
+          ("v776-evaluation", ROOT / "results" / "v776_evaluation")]
 
 CellKey = Tuple[str, str, str, str, str]
 
@@ -139,7 +139,11 @@ def scan_logs(root: pathlib.Path) -> Dict[CellKey, Optional[str]]:
     """
     out: Dict[CellKey, Optional[str]] = {}
     expected_provenance = campaign_manifest_digest(root)
-    for log in root.glob("*/*/*/*.omp*.log"):
+    # The retained V7.7.6 pass has one manifest over all its tier directories.
+    logs = list(root.glob("*/*/*/*.omp*.log"))
+    for tier in RESULT_TIERS:
+        logs.extend((root / tier).glob("*/*/*/*.omp*.log"))
+    for log in logs:
         suite, _, omp = log.name[:-4].partition(".omp")
         key = (log.parent.parent.parent.name, log.parent.parent.name,
                log.parent.name.upper(), suite, omp)
@@ -332,7 +336,7 @@ def main() -> int:
     tot_have = tot_miss = tot_nockpt = 0
     for tag in tags:
         for group, is_clean in groups(tag, args.set):
-            label = f"{tag}/{'clean' if is_clean else 'recipe'}/{group}"
+            label = f"{tag}/{group}"
             for tech in techs:
                 variant = variant_for(tag, group, tech, is_clean)
                 if not ckpt_exists(tag, variant, tech, args.require_complete):

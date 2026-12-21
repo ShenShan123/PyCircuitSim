@@ -33,7 +33,7 @@ from tests.common.bsimcmg_tran import (
 from tests.common.base import parse_csv_choices  # noqa: E402
 
 RESULTS_DIR = (
-    PROJECT_ROOT / "results" / "tests" / "bsimcmg_tran" / "comprehensive"
+    PROJECT_ROOT / "results" / "tests" / "L2_stages" / "bsimcmg_tran" / "comprehensive"
 )
 
 NFIN_SWEEP_VALUES = [2, 5, 10]

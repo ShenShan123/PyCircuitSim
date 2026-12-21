@@ -19,15 +19,22 @@ earlier versions, including retired LEVEL=73/74,
 are available in Git history; [the changelog](../CHANGELOG.md#2026-10-01--v776-report-promotion-and-evidence-purge)
 records the last revision that holds them.
 
+## Finding a testcase
+
+[Results by testcase tier](../../README.md#results-by-testcase-tier) maps
+the template directories to the logs, traces and summaries. The family
+reports cover qualification. The [V7.8.0 tables](v780-evaluation.md#results-by-testcase-tier)
+include diagnostics through L4 and report convergence separately.
+
 ## Current reports
 
 | file | scope |
 |---|---|
-| [`DirectNet-L75-clean.md`](DirectNet-L75-clean.md) | LEVEL=75 clean qualification: simple-v1 gates, device and AC suites |
-| [`BSIM-AR-L76-clean.md`](BSIM-AR-L76-clean.md) | LEVEL=76 clean qualification: simple-v1 gates, device and AC suites |
+| [`DirectNet-L75.md`](DirectNet-L75.md) | LEVEL=75 qualification across L0–L3, including the four circuit gates |
+| [`BSIM-AR-L76.md`](BSIM-AR-L76.md) | LEVEL=76 qualification across L0–L3, including the four circuit gates |
 | [`v776-evaluation.md`](v776-evaluation.md) | the full V7.7.6 campaign, the score of record until 2026-12-19, with the NN limiter off (scored) and on: L0–L4 levels, per-technology error, limiter re-gate, KCL audit |
 | [`v776-case-matrix-off.md`](v776-case-matrix-off.md), [`v776-case-matrix-on.md`](v776-case-matrix-on.md) | technology × test case × model tables for each V7.7.6 arm |
-| [`v780-evaluation.md`](v780-evaluation.md) | the full V7.8.0 campaign behind both clean reports (C4, one complete pass, 2026-12-19): the V7.7.2 DirectNet and decoder-only bundles on runtime `c617d9c` and the opt-in encoder–decoder, `off` (scored) and `fast` arms: gates, levels, encoder–decoder against decoder-only, per-technology error, knob attribution of every convergence flip, runtime |
+| [`v780-evaluation.md`](v780-evaluation.md) | the full V7.8.0 campaign behind both qualification reports (C4, one complete pass, 2026-12-19): the V7.7.2 DirectNet and decoder-only bundles on runtime `c617d9c` and the opt-in encoder–decoder, `off` (scored) and `fast` arms: gates, levels, encoder–decoder against decoder-only, per-technology error, knob attribution of every convergence flip, runtime |
 
 ## Experimental screens
 
@@ -44,12 +51,12 @@ records the last revision that holds them.
   [changelog](../CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion)
   keeps their outcomes; the reports are in Git at `47b8240`.
 
-## Clean scoreboard
+## Qualification scoreboard
 
 <!--SCOREBOARD-->
 
 Default status does not rewrite measured limitations. Reports require one
 complete provenance-bound campaign; partial passes are never backfilled.
-The builder emits clean reports only; named recipe summaries remain in their
+The builder emits qualification reports only; named recipe summaries remain in their
 isolated run directories. Reproduction commands live in the repository
-[README](../../README.md#run-the-complete-clean-checkpoint-matrix).
+[README](../../README.md#run-the-complete-checkpoint-matrix).

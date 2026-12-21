@@ -24,7 +24,7 @@
 # out safely — the harness scratch dirs are keyed by (circuit, tech) only.
 #
 # Usage:
-#   PAR=24 JOBS=jobs.txt bash scripts/v710_regate.sh          # dispatch a pool
+#   PAR=24 JOBS=jobs.txt bash scripts/v710_regate.sh          # dispatch one tier
 #   bash scripts/v710_regate.sh _one dnf small TSMC16 verify_nn_ac 1
 #
 # Resumable: a job whose verdict log already carries ===V710_DONE is skipped.
@@ -55,7 +55,7 @@ fi
 NG="${NGSPICE_BIN:-/usr/local/ngspice-45.2/bin/ngspice}"
 CKPT="${BSIMAR_CHECKPOINT_DIR:-$ROOT/external_compact_models/neural_network/checkpoints}"
 OUT="${V710_OUT:-$ROOT/results/v710_regate}"
-SCRATCH="${V710_SCRATCH:-/tmp/v710_regate_scratch}"
+SCRATCH="${V710_SCRATCH:-$OUT/artifacts}"
 OSDI="${PYCIRCUITSIM_OSDI_PATH:-$ROOT/external_compact_models/bsim_cmg/build/osdi/bsimcmg.osdi}"
 MANIFEST="${V710_MANIFEST:-$OUT/campaign_manifest.json}"
 PY="${NN_PY:-}"
@@ -114,7 +114,7 @@ if [ "${1:-}" = "_one" ]; then
     1)
       echo "[v710] ACTIVE $tag/$variant/$tlc/$suite/omp$omp (owned by another dispatcher)"
       # The owner has not written a verdict yet, so this dispatcher must not
-      # advertise the cell (or an all-contended pool) as complete.
+      # advertise the cell (or an all-contended tier) as complete.
       exit 3
       ;;
     *)
@@ -197,7 +197,7 @@ if [ "${1:-}" = "_one" ]; then
   preflight_python
 
   iso="$SCRATCH/${tag}_${variant}_${tlc}_${suite}_omp${omp}"
-  export PYCIRCUITSIM_SIMPLE_RESULTS="$iso/simple" PYCIRCUITSIM_NN_RESULTS="$iso/nn"
+  export PYCIRCUITSIM_SIMPLE_RESULTS="$iso/circuits" PYCIRCUITSIM_NN_RESULTS="$iso/nn"
   # Every compared candidate/reference trace pair, for waveform plots.
   export PYCIRCUITSIM_TRACE_ARCHIVE="$iso/traces"
   mkdir -p "$PYCIRCUITSIM_SIMPLE_RESULTS" "$PYCIRCUITSIM_NN_RESULTS"
@@ -271,8 +271,8 @@ else
     "${source_args[@]}")" || exit $?
 fi
 export V710_CAMPAIGN_DIGEST
-echo "[v710] pool start: $n jobs, PAR=$PAR, out=$OUT  ($(date '+%F %T'))"
+echo "[v710] tier start: $n jobs, PAR=$PAR, out=$OUT  ($(date '+%F %T'))"
 grep -ve '^\s*$' -e '^#' "$JOBS" | xargs -P "$PAR" -L1 "$SELF" _one
 xrc=$?
-echo "[v710] pool done  (xargs rc=$xrc)  ($(date '+%F %T'))"
+echo "[v710] tier done  (xargs rc=$xrc)  ($(date '+%F %T'))"
 exit "$xrc"

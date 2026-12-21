@@ -38,11 +38,11 @@ def test_stage_one_and_stage_four_default_to_the_same_circuits(
     """Every circuit simulated in stage 1 is scored by default in stage 4."""
     assert evaluate_models.main(["--tech", "tsmc5"]) == 0
     argv = forwarded[0]
-    pools = argv[argv.index("--pools") + 1:]
-    _, selected = workflow.select_cases(pools, None, None)
+    tiers = argv[argv.index("--tiers") + 1:]
+    _, selected = workflow.select_cases(tiers, None, None)
     simulated = {case.case_id for case in cases()}
 
-    assert pools == ["clean", "simple_v2", "canary"]
+    assert tiers == ["L0_devices", "L1_primitives", "L2_stages", "L3_blocks", "L4_systems", "subcircuits"]
     assert simulated <= set(selected)
 
 
@@ -57,7 +57,7 @@ def test_evaluate_case_selection_is_split_by_group_without_dropping_names(
     suites = argv[argv.index("--device-suite") + 1:argv.index("--circuit")]
     assert circuits == ["ring_osc", "nand2"]
     assert suites == ["device_integrity"]
-    assert "--pools" not in argv
+    assert "--tiers" not in argv
 
 
 def test_stage_wrappers_forward_the_shared_run_selection(
@@ -126,5 +126,6 @@ def test_reference_failure_is_reported_and_not_green(
     summary = json.loads((root / "summary.json").read_text())
     assert code == 1
     assert [row["status"] for row in summary] == ["ok", "error"]
+    assert {row["tier"] for row in summary} == {"L1_primitives"}
     assert "ngspice failed" in summary[1]["error"]
-    assert (root / "TSMC5/source_follower/nmos/trace.csv").is_file()
+    assert (root / "L1_primitives/TSMC5/source_follower/nmos/trace.csv").is_file()

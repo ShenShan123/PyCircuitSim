@@ -109,7 +109,7 @@ def test_report_cli_publishes_the_selected_campaign(
     )
     assert docs.main() == 0
     for stem in ("DirectNet-L75", "BSIM-AR-L76"):
-        report = (docs.DOCS / f"{stem}-clean.md").read_text()
+        report = (docs.DOCS / f"{stem}.md").read_text()
         assert "V7.7.0" in report
         assert "600 jobs" in report
         assert "a" * 40 in report
@@ -136,7 +136,7 @@ def test_release_report_uses_only_its_registered_complete_campaign(
     arguments = ["docs", "--campaign", campaign]
     monkeypatch.setattr(sys, "argv", arguments)
     assert docs.main() == 0
-    report = (docs.DOCS / "DirectNet-L75-clean.md").read_text()
+    report = (docs.DOCS / "DirectNet-L75.md").read_text()
     assert release in report
     assert f"results/{campaign}/" in report
     assert "600 jobs" in report
@@ -161,7 +161,7 @@ def test_explicit_report_campaign_never_falls_back_to_preserved_reports(
     from scripts import v730_docs_build as docs
 
     preserved = "preserved historical report\n"
-    names = ("DirectNet-L75-clean.md", "BSIM-AR-L76-clean.md", "README.md")
+    names = ("DirectNet-L75.md", "BSIM-AR-L76.md", "README.md")
     for name in names:
         (docs.DOCS / name).write_text(preserved)
     digest = hashlib.sha256(preserved.encode()).hexdigest()
@@ -980,11 +980,11 @@ def _write_unit(root: Path, sizes: tuple, commit: str, **overrides: object) -> s
 
 @pytest.fixture
 def unit_campaign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Dict[str, str]:
-    """The four per-size V7.8.0 `r2` clean units, each with its own manifest."""
+    """The four per-size V7.8.0 `r2` gate units, each with its own manifest."""
     from scripts import v730_docs_build as docs
 
     digests = {
-        size: _write_unit(tmp_path / f"results/v780_campaign/eval/off/r2/{size}/clean",
+        size: _write_unit(tmp_path / f"results/v780_campaign/eval/off/r2/{size}/evidence/gates",
                           (size,), "a" * 40)
         for size in UNIT_SIZES
     }
@@ -1003,15 +1003,15 @@ def test_multi_unit_campaign_cites_every_unit_manifest(
     """A pass collected per size publishes only with each unit's own provenance."""
     from scripts import v730_docs_build as docs
 
-    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2"])
     assert docs.main() == 0
     for stem in ("DirectNet-L75", "BSIM-AR-L76"):
-        report = (docs.DOCS / f"{stem}-clean.md").read_text()
+        report = (docs.DOCS / f"{stem}.md").read_text()
         assert "Evidence pass: **V7.8.0**, collected as 4 units" in report
         for size, digest in unit_campaign.items():
-            assert f"`v780_campaign/eval/off/r2/{size}/clean/` `{digest}`" in report
+            assert f"`v780_campaign/eval/off/r2/{size}/evidence/gates/` `{digest}`" in report
     assert "V7.8.0" in (docs.DOCS / "README.md").read_text()
-    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean", "--check"])
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2", "--check"])
     assert docs.main() == 0
 
 
@@ -1023,11 +1023,11 @@ def test_multi_unit_campaign_blocks_on_one_drifted_unit(
     """Data that no longer matches its own unit's manifest must stop publication."""
     from scripts import v730_docs_build as docs
 
-    data = tmp_path / f"results/v780_campaign/eval/off/r2/{size}/clean/data.json"
+    data = tmp_path / f"results/v780_campaign/eval/off/r2/{size}/evidence/gates/data.json"
     data.write_text(data.read_text() + "\n")
-    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2"])
     assert docs.main() == 1
-    assert not (docs.DOCS / "DirectNet-L75-clean.md").exists()
+    assert not (docs.DOCS / "DirectNet-L75.md").exists()
 
 
 def test_multi_unit_campaign_refuses_mixed_gate_commits(
@@ -1036,8 +1036,8 @@ def test_multi_unit_campaign_refuses_mixed_gate_commits(
     """Units from different commits are not one campaign pass."""
     from scripts import v730_docs_build as docs
 
-    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean", ("xl",), "f" * 40)
-    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2_clean"])
+    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/evidence/gates", ("xl",), "f" * 40)
+    monkeypatch.setattr(sys, "argv", ["docs", "--campaign", "v780_r2"])
     assert docs.main() == 1
 
 
@@ -1065,7 +1065,7 @@ def test_multi_unit_campaign_rejects_a_size_measured_twice(
     """Merging must never let one unit silently overwrite another's cells."""
     from scripts import v730_docs_build as docs
 
-    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/clean",
+    _write_unit(tmp_path / "results/v780_campaign/eval/off/r2/xl/evidence/gates",
                 ("large", "xl"), "a" * 40)
     with pytest.raises(SystemExit, match="measured by two units"):
         docs.load_units("V7.8.0")

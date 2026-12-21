@@ -471,10 +471,21 @@ def _check_explicit_circuit_errors_are_complete_failures() -> None:
             docs.PASS_DATA.pop("error_render")
 
 
-def _check_clean_pool() -> None:
-    """The clean campaign must cover the exact requested Cartesian product."""
-    clean = jobs.build_pools()["clean"]
-    parsed = {tuple(line.split()) for line in clean}
+def _check_tier_jobs() -> None:
+    """Tier grouping must keep every gate, diagnostic and OMP repeat exactly once."""
+    tiers = jobs.build_tiers()
+    assert {key: len(lines) for key, lines in tiers.items()} == {
+        "L0_devices": 160, "L1_primitives": 200, "L2_stages": 400,
+        "L3_blocks": 600, "L4_systems": 160, "subcircuits": 40,
+    }
+    inventory = jobs.evaluation_cases()
+    for name, item in inventory.items():
+        tier = item["tier"]
+        if item["role"] != "suite":
+            assert tier == get_case(name).tier
+        assert any(line.split()[3] == item["suite"] for line in tiers[tier])
+    parsed = {tuple(line.split()) for lines in tiers.values() for line in lines}
+    assert len(parsed) == sum(map(len, tiers.values()))
     expected = {
         (tag, variant, tech, suite, str(omp))
         for tag in ("dnf", "tff")
@@ -482,42 +493,37 @@ def _check_clean_pool() -> None:
         for tech in ("TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16")
         for suite, omps in {
             **{suite: (1,) for suite in jobs.DEVICE_SUITES},
-            **{suite: (1,) for suite in jobs.DETERMINISTIC},
-            **{suite: (1, 2, 4) for suite in jobs.MULTISTABLE},
+            "verify_circuit_sram_snm": (1,),
+            "verify_circuit_switchcap": (1,),
+            "verify_circuit_ring_osc": (1, 2, 4),
+            "verify_circuit_opamp": (1, 2, 4),
         }.items()
         for omp in omps
     }
-    assert parsed == expected
-    assert len(clean) == len(parsed)
-
-    canary = jobs.build_pools()["canary"]
-    canary_parsed = {tuple(line.split()) for line in canary}
     canary_expected = {
         (tag, variant, tech, "verify_nn_lifted_source_dc", "1")
         for tag in ("dnf", "tff")
         for variant in ("small", "medium", "large", "xl")
         for tech in ("TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16")
     }
-    assert canary_parsed == canary_expected
-    assert len(canary) == len(canary_parsed)
     # The canary answers a runtime-frame question; it must not widen the
     # clean qualification denominator.
     assert "verify_nn_lifted_source_dc" not in jobs.DEVICE_SUITES
 
-    diagnostic = jobs.build_pools()["simple_v2"]
-    diagnostic_parsed = {tuple(line.split()) for line in diagnostic}
+    diagnostic_suites = {item["suite"] for item in inventory.values()
+                         if item["role"] == "diagnostic"}
     diagnostic_expected = {
         (tag, variant, tech, suite, "1")
         for tag in ("dnf", "tff")
         for variant in ("small", "medium", "large", "xl")
         for tech in ("TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16")
-        for suite in jobs.SIMPLE_V2_SUITES
+        for suite in diagnostic_suites
     }
-    assert diagnostic_parsed == diagnostic_expected
-    assert len(diagnostic) == len(diagnostic_parsed) == len(diagnostic_expected)
+    assert parsed == expected | canary_expected | diagnostic_expected
+    assert len(expected) == 600
     assert coverage.suites_for(SIMPLE_V1) == coverage.SUITES
     selected_v2 = coverage.suites_for(SIMPLE_V2)
-    assert set(jobs.SIMPLE_V2_SUITES) <= set(selected_v2)
+    assert diagnostic_suites <= set(selected_v2)
     assert not set(coverage.SIMPLE_V1_SUITES) & set(selected_v2)
 
 
@@ -756,7 +762,7 @@ def _check_regate_readiness_and_family_ownership() -> None:
             if line
         ]
         assert result_roots
-        assert all(Path(line).name == "simple" for line in result_roots)
+        assert all(Path(line).name == "circuits" for line in result_roots)
 
         _ready_checkpoint(checkpoint_dir, "tff", config=False)
         with patch.object(coverage, "CKPT", checkpoint_dir):
@@ -1160,11 +1166,11 @@ def _check_readme_uses_all_current_families() -> None:
 def _check_report_campaigns() -> None:
     """Keep the prior pass available while both family reports use V7.8.0."""
     pass_roots = dict(coverage.PASSES)
-    assert pass_roots["v776-full-clean"].name == "v776_full_clean"
+    assert pass_roots["v776-evaluation"].name == "v776_evaluation"
     assert docs.REPORT_PASS["dnf"] == "V7.8.0"
     assert docs.REPORT_PASS["tff"] == "V7.8.0"
     assert docs.CAMPAIGN_EVIDENCE["V7.7.6"] == (
-        "v776_full_clean", 600, 280,
+        "v776_evaluation", 600, 280,
     )
 
 
@@ -1176,9 +1182,9 @@ def _check_incomplete_reports_preserve_verified_output() -> None:
         rendered = root / "rendered"
         templates.mkdir()
         rendered.mkdir()
-        (templates / "DirectNet-L75-clean.md.in").write_text("<!--SCOREBOARD-->\n")
+        (templates / "DirectNet-L75.md.in").write_text("<!--SCOREBOARD-->\n")
         (templates / "README.md.in").write_text("<!--SCOREBOARD-->\n")
-        destination = rendered / "DirectNet-L75-clean.md"
+        destination = rendered / "DirectNet-L75.md"
         original = b"preserved rendered evidence\n"
         destination.write_bytes(original)
         readme_destination = rendered / "README.md"
@@ -1253,7 +1259,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     _check_device_metrics_survive_collection()
     _check_error_rows_count_in_device_denominators()
     _check_explicit_circuit_errors_are_complete_failures()
-    _check_clean_pool()
+    _check_tier_jobs()
     _check_structured_simple_results_survive_collection()
     _check_job_generator_help_is_read_only()
     _check_training_lifecycle_subprocesses()
@@ -1266,29 +1272,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     _check_readme_uses_all_current_families()
     _check_report_campaigns()
     _check_incomplete_reports_preserve_verified_output()
-    clean_pool = jobs.build_pools()["clean"]
-    clean_jobs = len(clean_pool)
-    current_jobs = sum(
-        line.split(maxsplit=1)[0] in docs.CURRENT_CLEAN_TAGS
-        for line in clean_pool
-    )
-    per_family = (
-        len(jobs.CLEAN_VARIANTS)
-        * len(jobs.TECHS)
-        * (
-            len(jobs.DEVICE_SUITES)
-            + len(jobs.DETERMINISTIC)
-            + 3 * len(jobs.MULTISTABLE)
-        )
-    )
-    clean_tags = {line.split(maxsplit=1)[0] for line in clean_pool}
-    assert current_jobs == len(
-        clean_tags.intersection(docs.CURRENT_CLEAN_TAGS)
-    ) * per_family
-    print(
-        f"Accuracy campaign tools: {clean_jobs} unique clean jobs; "
-        f"{current_jobs} full-terminal NN jobs; invalid outcomes excluded"
-    )
+    print("Accuracy campaign tools: 1560 unique jobs across all tiers, invalid outcomes excluded")
     return 0
 
 

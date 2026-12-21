@@ -49,7 +49,7 @@ def test_named_evaluation_selects_only_requested_cases() -> None:
         "evaluate", "--tech", "tsmc5", "--circuit", "ring_osc", "current_mirror", "--dry-run",
         "--device-suite", "nn_multi_tech_dc",
     ])
-    assert set(args.pools) == {"clean", "simple_v2"}
+    assert args.tiers == ["L0_devices", "L2_stages", "L3_blocks"]
     assert set(args.selected_cases) == {"ring_osc", "current_mirror", "nn_multi_tech_dc"}
 
 
@@ -228,14 +228,23 @@ def test_named_job_lists_keep_recipe_identity_and_selected_denominators(tmp_path
         str(tmp_path), "--tag", "tff", "--size", "small", "--tech", "TSMC5", "--omp", "1",
         "--recipe", "sub", "s7", "--case", "ring_osc", "current_mirror", "nn_multi_tech_dc",
     ]) == 0
-    clean = (tmp_path / "jobs_clean.txt").read_text().splitlines()
-    diagnostic = (tmp_path / "jobs_simple_v2.txt").read_text().splitlines()
-    assert set(clean) == {
-        f"tff {recipe}_small TSMC5 {suite} 1"
-        for recipe in ("sub", "s7") for suite in ("verify_circuit_ring_osc", "verify_nn_multi_tech_dc")}
-    assert set(diagnostic) == {
-        f"tff {recipe}_small TSMC5 verify_circuit_topologies__current_mirror 1" for recipe in ("sub", "s7")}
-    assert not (tmp_path / "jobs_canary.txt").exists()
+    suites = {
+        "L0_devices": "verify_nn_multi_tech_dc",
+        "L2_stages": "verify_circuit_topologies__current_mirror",
+        "L3_blocks": "verify_circuit_ring_osc",
+    }
+    assert {p.name for p in tmp_path.iterdir()} == {f"jobs_{tier}.txt" for tier in suites}
+    for tier, suite in suites.items():
+        assert (tmp_path / f"jobs_{tier}.txt").read_text().splitlines() == [
+            f"tff {recipe}_small TSMC5 {suite} 1" for recipe in ("sub", "s7")]
+
+
+def test_advanced_default_preserves_the_scored_inventory() -> None:
+    """Putting diagnostics beside gates must not silently expand a default run."""
+    args = cli.parse_args(["evaluate", "--tech", "tsmc5", "--dry-run"])
+    assert len(args.selected_cases) == 12
+    assert {"sram_snm", "nn_lifted_source_dc", "nn_subckt"} <= set(args.selected_cases)
+    assert "nand2" not in args.selected_cases
 
 
 def test_generation_supports_diagnostic_modes_without_training(
@@ -286,7 +295,7 @@ def test_custom_training_inputs_names_and_explicit_overrides(tmp_path: Path) -> 
 
 @pytest.mark.parametrize("options", (
     ["--circuit", "unknown"], ["--circuit", "opamp", "opamp"],
-    ["--circuit", "current_mirror", "--pools", "clean"],
+    ["--circuit", "current_mirror", "--tiers", "L1_primitives"],
     ["--evaluation-group", "single_devices", "--circuit", "ring_osc"],
 ))
 def test_invalid_evaluation_selection_fails_before_any_work(options: list[str]) -> None:
@@ -426,28 +435,28 @@ def test_selected_gate_inventory_is_exact_and_does_not_change_defaults(
 ) -> None:
     from scripts import v710_regate_jobs as jobs
 
-    original = jobs.build_pools()
+    original = jobs.build_tiers()
     assert jobs.main([
         str(tmp_path), "--tech", "TSMC5", "--tag", "tff",
         "--size", "small", "--omp", "1",
     ]) == 0
-    for pool, lines in original.items():
+    for tier, lines in original.items():
         expected = [line for line in lines if line.split()[:3] == [
             "tff", "small", "TSMC5"] and line.split()[-1] == "1"]
-        assert (tmp_path / f"jobs_{pool}.txt").read_text().splitlines() == expected
+        assert (tmp_path / f"jobs_{tier}.txt").read_text().splitlines() == expected
         assert expected
-    assert jobs.build_pools() == original
+    assert jobs.build_tiers() == original
 
 
 def test_changed_gate_selection_cannot_replace_resume_inventory(tmp_path: Path) -> None:
     from scripts import v710_regate_jobs as jobs
 
     jobs.main([str(tmp_path)])
-    original = (tmp_path / "jobs_clean.txt").read_bytes()
+    original = (tmp_path / "jobs_L2_stages.txt").read_bytes()
     with pytest.raises(SystemExit) as exc:
         jobs.main([str(tmp_path), "--tech", "TSMC5"])
     assert exc.value.code == 2
-    assert (tmp_path / "jobs_clean.txt").read_bytes() == original
+    assert (tmp_path / "jobs_L2_stages.txt").read_bytes() == original
 
 
 @pytest.mark.parametrize("selection", ("TSMC5,", "ASAP7", "TSMC5,TSMC5"))
@@ -515,9 +524,10 @@ def test_root_and_backends_accept_the_planned_commands(
 
 @pytest.mark.parametrize(("status", "rc", "expected"), (
     ("PASS", 0, 0), ("DIAGNOSTIC", 0, 0), ("FAIL", 1, 1), ("ERROR", 1, 1),
+    ("PASS", "0", 0), ("DIAGNOSTIC", "0", 0), ("FAIL", "1", 1),
 ))
 def test_scientific_verdicts_remain_distinct_from_execution_failures(
-    tmp_path: Path, status: str, rc: int, expected: int,
+    tmp_path: Path, status: str, rc: int | str, expected: int,
 ) -> None:
     jobs = tmp_path / "jobs.txt"
     jobs.write_text("dnf small TSMC5 verify_nn_ac 1\n")

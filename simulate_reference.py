@@ -4,7 +4,7 @@
 Each catalog circuit is rendered from its ``circuit_templates/`` file and run
 in NGSPICE on the BSIM-CMG OSDI model (LEVEL=72), the same reference deck the
 NN evaluation in stage 4 compares against. Every analysis writes its deck,
-trace CSV and plot under ``<run-dir>/reference/<TECH>/<circuit>/<analysis>/``.
+trace CSV and plot under ``<run-dir>/reference/<tier>/<TECH>/<circuit>/<analysis>/``.
 
 Examples:
   python simulate_reference.py --list
@@ -119,10 +119,11 @@ def main(argv: list[str] | None = None) -> int:
         bench = BENCH[tech.upper()]
         for case in selected:
             for analysis in applicable_analyses(case, bench, corner):
-                directory = root / bench.name / case.case_id / analysis.name
+                directory = root / case.tier / bench.name / case.case_id / analysis.name
                 directory.mkdir(parents=True, exist_ok=True)
                 label = f"{bench.name} {case.case_id}/{analysis.name}"
-                row: dict[str, Any] = {"tech": bench.name, "circuit": case.case_id,
+                row: dict[str, Any] = {"tier": case.tier, "tech": bench.name,
+                                       "circuit": case.case_id,
                                        "analysis": analysis.name, "kind": analysis.kind}
                 try:
                     resolved, deck, trace = run_reference_analysis(

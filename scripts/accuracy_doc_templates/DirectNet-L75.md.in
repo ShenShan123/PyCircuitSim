@@ -1,11 +1,11 @@
-# DirectNet (LEVEL=75) — clean full-terminal scan
+# DirectNet (LEVEL=75) — full-terminal qualification
 
 This default DirectNet family learns six independent OSDI terminal surfaces:
 `i_d`, `i_g`, `i_b`, `qd`, `qg`, and `qb`. Source current and charge are
 closed analytically, and the solver stamps the full current and charge
 Jacobians. LEVEL=72 on the identical BSIM-CMG OSDI model is the reference.
 
-Clean means one uniform run per technology, polarity, and tier with
+Training used one run per technology, polarity and model size with
 `--swa-mode ema --seed 42` through the full-terminal-only trainer.
 
 <!--PROVENANCE-->
@@ -18,11 +18,17 @@ owned by [`methodology.md`](methodology.md).
 LEVEL=75 is the maintained default. This report still gates scientific claims
 on the measured rows; default status does not turn failures into passes.
 
-## Headline — circuit gates by tier
+The four circuit gates span L2 (SRAM) and L3 (ring oscillator, Miller
+opamp and switched capacitor). The [full V7.8.0 evaluation](v780-evaluation.md)
+also reports the L1–L4 diagnostic circuits, L0 device checks, hierarchy
+fixtures and per-technology errors. See the [results layout](../../README.md#results-by-testcase-tier)
+for the location of each tier's data.
+
+## Circuit gates by model size
 
 <!--HEADLINE-->
 
-## By testcase
+## By testcase tier
 
 <!--TESTCASE-->
 
@@ -33,7 +39,7 @@ on the measured rows; default status does not turn failures into passes.
 TSMC6 and TSMC7 count as two campaign columns but remain one controlled
 ground-truth repeat.
 
-## By scale
+## By model size
 
 <!--BYSCALE-->
 
@@ -45,11 +51,11 @@ ground-truth repeat.
 
 The tables preserve every scientific failure and every declared parametric
 configuration. Numeric aggregates omit only rows that produced no numeric
-metric; those rows remain in the denominator as `ERROR`. Tier comparisons are
+metric; those rows remain in the denominator as `ERROR`. Model size comparisons are
 within this family, and the TSMC6 column is the controlled TSMC7 repeat rather
 than an independent ground truth.
 
-Promotion requires a complete tier to satisfy the declared circuit, device,
+Promotion requires a complete model size to satisfy the declared circuit, device,
 and AC gates. Read scientific failures and explicit `ERROR` rows directly from
 the tables rather than inferring them from model size.
 

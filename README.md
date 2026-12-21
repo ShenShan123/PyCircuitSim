@@ -132,14 +132,31 @@ python tests/single_devices/verify_bsimcmg_op.py
 python -m pytest -q tests
 ```
 
-The test circuits and NN datasets use the private TSMC cards under
-`PDKs/TSMC*/`; they are untracked. Only TSMC technologies are supported:
-ASAP7 cards stay in the repository solely as the fixture of a few BSIM-CMG
-unit and reference checks, and no option selects ASAP7. `NGSPICE_BIN` selects the reference executable (default
+### Commercial modelcard paths
+
+Place each licensed BSIM-CMG source file at the following **case-sensitive
+path relative to the repository root** before running stage 1 or 2. For a
+single technology, only its row is needed. The full matrix uses all five.
+
+| `--tech` | Commercial modelcard |
+|---|---|
+| `tsmc5` | `PDKs/TSMC5/cln5_1d2_sp_v1d2_2p2.l` |
+| `tsmc6` | `PDKs/TSMC6/cln6_1d8_sp_v1d0_2p2.l` |
+| `tsmc7` | `PDKs/TSMC7/cln7_1d8_sp_v1d2_2p2.l` |
+| `tsmc12` | `PDKs/TSMC12/cln12ffcll_1d8_sp_v1d0_2p4.l` |
+| `tsmc16` | `PDKs/TSMC16/crn16ffcll_1d8_sp_v1d0_2p1.l` |
+
+The [PyCMG registry](external_compact_models/bsim_cmg/pycmg/tech.py) loads
+the main `.l` file. A companion `*_usage.l` file cannot replace it. PyCMG
+generates geometry-specific cards in `external_compact_models/bsim_cmg/build/modelcards/`.
+Keep the private cards out of Git. The tracked ASAP7 files serve as fixtures
+for reference checks only.
+
+`NGSPICE_BIN` selects the reference executable (default
 `/usr/local/ngspice-45.2/bin/ngspice`). Standalone PyCMG tests accept
-`ASAP7_MODELCARD` as a file or directory override; record any override with
-the evidence. Access Tsinghua's `.cn` package mirrors directly; use the inline
-proxy for foreign services such as GitHub.
+`ASAP7_MODELCARD` as a file or directory override. Record any override with
+the evidence. Access Tsinghua's `.cn` package mirrors directly and use the
+inline proxy for foreign services such as GitHub.
 
 ## 1. Simulate the test circuits with the ground-truth model
 
@@ -175,7 +192,7 @@ python simulate_reference.py --case ring_osc opamp --tech tsmc5 tsmc12
 | `--run-dir DIR` | `results/tutorial` | Output root; must be under `results/` |
 
 Each analysis writes to
-`results/tutorial/reference/<TECH>/<circuit>/<analysis>/`:
+`results/tutorial/reference/<tier>/<TECH>/<circuit>/<analysis>/`:
 
 - `reference.sp`: the NGSPICE deck, with the analysis card as a comment
 - `trace.csv`: the accepted waveform; AC signals keep real and imaginary
@@ -380,7 +397,7 @@ the difference. Circuit jobs first check that both decks describe the same
 physical circuit.
 
 ```bash
-python evaluate_models.py --list                     # case names, groups, pools
+python evaluate_models.py --list                     # case names, groups, tiers
 python evaluate_models.py --tech tsmc5 --dry-run
 python evaluate_models.py --tech tsmc5               # DirectNet small, TSMC5
 python evaluate_models.py --tech tsmc5 --model transformer --case ring_osc opamp nand2
@@ -413,15 +430,33 @@ BSIM-AR. In V7.7.6, the 35 retained jobs per technology took:
 Wall time cannot drop below the longest single job. Select cases with `--case`
 when iterating on BSIM-AR.
 
-Results are written per pool:
+### Results by testcase tier
+
+Both stages use the [template tiers](circuit_templates/README.md). For example,
+a TSMC5 NAND2 reference is under `results/tutorial/reference/L2_stages/TSMC5/nand2/`.
+Its evaluation appears in `results/tutorial/evaluation/L2_stages/REPORT.md`.
 
 ```text
 results/tutorial/evaluation/
-├── job_lists/   the exact jobs, from the campaign catalog
-├── clean/       device suites + 4 scored circuits: REPORT.md, data.json, logs
-├── simple_v2/   the 23 diagnostic circuits
-└── canary/      the source-relative-frame canary
+├── job_lists/       jobs_<tier>.txt for each selected tier
+├── L0_devices/      device DC, integrity and lifted-source checks
+├── L1_primitives/   four primitive circuits and common-source AC
+├── L2_stages/       nine stages and inverter VTC/transient
+├── L3_blocks/       ten blocks and Miller opamp AC
+├── L4_systems/      four closed-loop systems
+└── subcircuits/     flat and hierarchical netlist equivalence
 ```
+
+Each selected directory contains `REPORT.md`, `data.json`, the campaign
+manifest and collection provenance, logs under `<tag>/<size>/<tech>/`, and
+isolated decks and traces under `artifacts/<cell>/`. Standalone gates use
+`results/tests/<tier>/`. A tier describes the circuit. The case's role
+determines whether it contributes to a qualification score.
+
+In the [V7.8.0 archive](docs/accuracy/v780-evaluation.md#artifacts), each
+`results/v780_campaign/eval/<arm>/<family>/<size>/` has the same tier folders.
+The original cross-tier collections remain under `evidence/` with their
+unchanged hashes. The tier summaries are views of those measurements.
 
 How to read a report:
 - **Gates.** The four `*` circuits and the device gates have frozen pass
@@ -451,15 +486,17 @@ V7.8.0 campaigns did. This also needs a clean worktree.
 ```bash
 RUN=results/eval_v772_bundles
 python scripts/v710_regate_jobs.py $RUN/job_lists --tech TSMC5 --tag dnf tff \
-  --size small --omp 1 --pools clean simple_v2 canary
-for pool in clean simple_v2 canary; do
+  --size small --omp 1
+for jobs in "$RUN"/job_lists/jobs_*.txt; do
+  tier=$(basename "$jobs" .txt)
+  tier=${tier#jobs_}
   BSIMAR_CHECKPOINT_DIR="$PWD/released_checkpoints/v772_r2" \
   V710_DATASET_SOURCE_COMMIT=6be83348c1f5db6720d7504ed6dcea874a3a7418 \
   V710_EVALUATION_RUNTIME_COMMIT="$(git rev-parse HEAD)" \
-  V710_OUT="$PWD/$RUN/$pool" V710_SCRATCH="$PWD/$RUN/$pool/artifacts" \
-  JOBS="$PWD/$RUN/job_lists/jobs_$pool.txt" PAR=8 NN_PY="$(which python)" \
-  bash scripts/v710_regate.sh
-  python scripts/v710_regate_collect.py --root $RUN/$pool --require-manifest
+  V710_OUT="$PWD/$RUN/$tier" V710_SCRATCH="$PWD/$RUN/$tier/artifacts" \
+  JOBS="$PWD/$jobs" PAR=8 NN_PY="$(which python)" \
+  bash scripts/v710_regate.sh || break
+  python scripts/v710_regate_collect.py --root "$RUN/$tier" --require-manifest || break
 done
 ```
 
@@ -505,8 +542,8 @@ python main.py flow --tech tsmc5 --run-dir results/my_first_nn --gpus 0
 ```
 
 `main.py` defaults differ from the tutorial: run directory
-`results/v773_nn`, and evaluation of only the `clean` and `canary` pools
-unless cases or `--pools` are named. Selections are space-separated; unknown
+`results/v773_nn`, and evaluation of the four qualification circuits and
+eight other suites unless cases, groups or `--tiers` are named. Selections are space-separated; unknown
 or duplicate entries fail.
 
 | Option | Applies to | Purpose |
@@ -522,11 +559,11 @@ or duplicate entries fail.
 | `--workers 8` | data, flow | Generator processes per dataset |
 | `--gpus 0 1 2` | train, flow | Physical GPU IDs, resolved to UUIDs; one job per selected GPU |
 | `--epochs 80 --batch-size 2048 --seed 42` | train, flow | Optional training overrides |
-| `--pools clean canary simple_v2` | evaluate, flow | Evaluation pools |
+| `--tiers L2_stages L3_blocks` | evaluate, flow | Select whole [testcase tiers](#results-by-testcase-tier), including their diagnostics |
 | `--device-suite nn_multi_tech_dc` | evaluate, flow | Named single-device suites |
-| `--circuit ring_osc current_mirror` | evaluate, flow | Named circuit cases; required pools are chosen automatically |
+| `--circuit ring_osc current_mirror` | evaluate, flow | Named circuit cases; required tiers are chosen automatically |
 | `--evaluation-group single_devices` | evaluate, flow | All cases in a group; also accepts `simple_circuits` |
-| `--list-cases` | evaluate, flow | List names, groups, pools and roles without running |
+| `--list-cases` | evaluate, flow | List names, groups, tiers and roles without running |
 | `--parallel 4` | evaluate, flow | Concurrent single-thread CPU gate jobs |
 | `--ngspice /path/to/ngspice` | evaluate, flow | OSDI-capable reference executable; also reads `NGSPICE_BIN` |
 | `--dataset-source-commit FULL_SHA` | evaluate | Older dataset source; the exact source-inventory comparison still applies |
@@ -539,7 +576,7 @@ python main.py flow --run-dir results/full_matrix \
   --tech tsmc5 tsmc6 tsmc7 tsmc12 tsmc16 \
   --model direct transformer --size small medium large xl \
   --gpus 0 1 2 --workers 8 --parallel 8 \
-  --pools clean canary simple_v2 --dry-run
+  --tiers L0_devices L1_primitives L2_stages L3_blocks L4_systems subcircuits --dry-run
 ```
 
 `main.py` resolves workflow paths relative to the repository, even when it is
@@ -739,64 +776,50 @@ python tests/simple_circuits/verify_circuit_sweep.py opamp \
   --tech TSMC5 --dimension all
 ```
 
-### Run the complete clean checkpoint matrix
+### Run the complete checkpoint matrix
 
-The release campaign adds the OMP=2/4 repeats for the ring oscillator and
-opamp:
+For a new campaign, generate one job list per tier. The full matrix contains
+1,560 jobs across both families, four model sizes and five technologies.
+It includes ring oscillator and opamp repeats at OMP=2 and 4. Use a new run
+directory and a complete checkpoint set from the selected source.
 
 ```bash
-python scripts/v710_regate_jobs.py results/v770_full_clean/job_lists
-
-BSIMAR_CHECKPOINT_DIR="$PWD/results/v770_full_checkpoints" \
-V710_OUT="$PWD/results/v770_full_clean" \
-V710_SCRATCH=/tmp/pycircuitsim-v770-full \
-NGSPICE_BIN="${NGSPICE_BIN:-/usr/local/ngspice-45.2/bin/ngspice}" \
-JOBS="$PWD/results/v770_full_clean/job_lists/jobs_clean.txt" PAR=32 \
-NN_PY="$(which python)" \
-bash scripts/v710_regate.sh
-
-python scripts/v710_regate_collect.py --root results/v770_full_clean --require-manifest
-
-for family in dnf tff; do
-  BSIMAR_CHECKPOINT_DIR="$PWD/results/v770_full_checkpoints" \
-  python scripts/v730_coverage.py --tag "$family" --set clean \
-    --passes v770-full-clean --require-complete --fail-on-gaps
+RUN=results/full_matrix/evaluation
+python scripts/v710_regate_jobs.py "$RUN/job_lists"
+for jobs in "$RUN"/job_lists/jobs_*.txt; do
+  tier=$(basename "$jobs" .txt)
+  tier=${tier#jobs_}
+  BSIMAR_CHECKPOINT_DIR="$PWD/results/full_matrix/checkpoints" \
+  V710_OUT="$PWD/$RUN/$tier" JOBS="$PWD/$jobs" PAR=32 \
+  NGSPICE_BIN="${NGSPICE_BIN:-/usr/local/ngspice-45.2/bin/ngspice}" \
+  NN_PY="$(which python)" bash scripts/v710_regate.sh || break
+  python scripts/v710_regate_collect.py --root "$RUN/$tier" --require-manifest || break
 done
 
-python scripts/v730_docs_build.py --campaign v770_full_clean
-python scripts/v730_docs_build.py --campaign v770_full_clean --check
-
-# Per-case figures and the technology x case x model matrix, organized by
-# L0-L4; each archives its compared traces under $V710_SCRATCH/<cell>/traces.
-python scripts/campaign_waveform_plots.py \
-  --scratch /tmp/pycircuitsim-v770-full --out results/v770_full_clean/waveforms
-python scripts/campaign_case_matrix.py \
-  --pool results/v770_full_clean --title V7.7.0 \
-  --out results/v770_full_clean/case_matrix.md
+python scripts/campaign_case_matrix.py --root "$RUN" --title "Full matrix" \
+  --out "$RUN/case_matrix.md"
+python scripts/campaign_waveform_plots.py --scratch "$RUN/L3_blocks/artifacts" \
+  --out "$RUN/waveforms"
 ```
 
 `v710_regate.sh` requires `NN_PY` to name an executable interpreter with NumPy
-and PyTorch; it never falls back to another environment. `--campaign`
-requires the selected campaign's complete metrics and matching collection
-provenance before any report is written. Omitting it checks or rebuilds the
-preserved report selection, currently V7.8.0 (`--campaign v780_r2_clean`,
-four per-size units, each checked against its own manifest). The report builder produces
-clean LEVEL=75/76 reports only.
+and PyTorch. Repeat `--scratch` to include additional tiers in the waveform
+index. For the published scores, rebuild from the four original V7.8.0
+gate collections. The builder verifies each unit's manifest and collection
+digest and checks that all four share a source commit.
+
+```bash
+python scripts/v730_docs_build.py --campaign v780_r2
+python scripts/v730_docs_build.py --campaign v780_r2 --check
+```
 
 ### Closed release campaigns
 
 The V7.7.2 regeneration and retraining campaign is closed and recorded in
 [the CHANGELOG](docs/CHANGELOG.md#v772--complete-four-terminal-model-refresh-training-complete-2026-09-11). Its supervisor ran
 from the clean V7.7.2 worktree; its supervisor script was removed on
-2026-12-16. Rebuild its documentation with:
-
-```bash
-python scripts/v730_docs_build.py --campaign v772_full_clean
-python scripts/v730_docs_build.py --campaign v772_full_clean --check
-```
-
-Its regenerated data in `results/v771_r2_data/` remains the shipped V7.7.2
-data, and its bundles are tracked in `released_checkpoints/v772_r2/`.
+2026-12-16. Its regenerated data in `results/v771_r2_data/` remains the shipped
+V7.7.2 data, and its bundles are tracked in `released_checkpoints/v772_r2/`.
 
 ### V7.7.2 saved-model evaluation
 

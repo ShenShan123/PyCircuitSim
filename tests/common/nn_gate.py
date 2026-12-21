@@ -24,8 +24,7 @@ Usage:
     conda run -n pycircuitsim python tests/simple_circuits/verify_nn_inverter.py --vtc-only
 
 This module is the shared body, not an entry point — run one of the two gate
-scripts above. `RESULTS_BASE` keeps its generated evidence below `results/`
-name so the accuracy reports' raw evidence stays where they pinned it.
+scripts above. Device results go to L0 and inverter results to L2.
 """
 from __future__ import annotations
 
@@ -75,7 +74,8 @@ NGSPICE_BIN = os.environ.get(
 MODELCARDS_DIR = (
     PROJECT_ROOT / "PDKs"
 )
-RESULTS_BASE = PROJECT_ROOT / "results" / "tests" / "nn_dc_tran"
+RESULTS_BASE = PROJECT_ROOT / "results" / "tests" / "L0_devices" / "nn_dc_tran"
+INVERTER_RESULTS = PROJECT_ROOT / "results" / "tests" / "L2_stages" / "inverter"
 
 # DC thresholds (loose for NN, tight for BSIM-CMG)
 DC_NRMSE_THRESHOLD_NN = 0.10   # 10% for NN models
@@ -2215,7 +2215,7 @@ def run_inverter_vtc_tests(
             continue
 
 
-        work_dir = RESULTS_BASE / "inverter_vtc" / tech.name
+        work_dir = INVERTER_RESULTS / "inverter_vtc" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
 
         print(f"\n{'='*70}")
@@ -2314,7 +2314,7 @@ def run_inverter_tran_tests(
             continue
 
 
-        work_dir = RESULTS_BASE / "inverter_tran" / tech.name
+        work_dir = INVERTER_RESULTS / "inverter_tran" / tech.name
         work_dir.mkdir(parents=True, exist_ok=True)
 
         print(f"\n{'='*70}")
@@ -3201,7 +3201,8 @@ def run_gate(tech_names: List[str], *,
                   f"Available: {list(ALL_TEST_TECHS.keys())}")
             return 1
 
-    RESULTS_BASE.mkdir(parents=True, exist_ok=True)
+    summary_root = INVERTER_RESULTS if inverter_vtc or inverter_tran else RESULTS_BASE
+    summary_root.mkdir(parents=True, exist_ok=True)
 
     # A pinned-but-absent stem is fatal (audit B5d) — report it as a clean
     # red instead of a traceback.
@@ -3258,7 +3259,7 @@ def run_gate(tech_names: List[str], *,
     all_tran_and_diag = tran_results + diag_results
     n_pass, n_fail, n_error = print_summary(dc_results, all_tran_and_diag)
 
-    save_summary_csv(dc_results, all_tran_and_diag, RESULTS_BASE / "summary.csv")
+    save_summary_csv(dc_results, all_tran_and_diag, summary_root / "summary.csv")
 
     # A run that scored no NN rows (checkpoints missing / polarity skipped)
     # must not exit green on the CMG/NGSPICE reference rows alone.

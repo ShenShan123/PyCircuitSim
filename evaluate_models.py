@@ -5,7 +5,7 @@ Every gate renders the NN deck and the NGSPICE LEVEL=72 reference deck from
 the same template, simulates both, and scores the difference. By default it
 runs every catalog circuit from stage 1, the single-device suites, and the
 source-frame canary for each selected model and size. Reports go to
-``<run-dir>/evaluation/<pool>/REPORT.md`` and ``data.json``. This is a thin
+``<run-dir>/evaluation/<tier>/REPORT.md`` and ``data.json``. This is a thin
 front end to ``python main.py evaluate``; run
 ``python main.py evaluate --help`` for every option.
 
@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint-dir", type=Path,
                         help="checkpoint directory (default: <run-dir>/checkpoints)")
     parser.add_argument("--list", action="store_true",
-                        help="list case names, groups and pools, then exit")
+                        help="list case names, groups and tiers, then exit")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the commands without running or writing anything")
     args = parser.parse_args(argv)
@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             if names:
                 command += [option, *names]
     else:
-        command += ["--pools", "clean", "simple_v2", "canary"]
+        command += ["--tiers", *workflow.RESULT_TIERS]
     if args.list:
         command.append("--list-cases")
     return workflow.main(command + (["--dry-run"] if args.dry_run else []))

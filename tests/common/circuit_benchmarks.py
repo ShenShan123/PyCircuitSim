@@ -108,7 +108,7 @@ def nn_model_parameters(level: int, tech: str, vt: str) -> str:
 import os as _os  # noqa: E402
 RESULTS_BASE = Path(_os.environ.get(
     "PYCIRCUITSIM_SIMPLE_RESULTS",
-    str(PROJECT_ROOT / "results" / "tests" / "simple_circuits"),
+    str(PROJECT_ROOT / "results" / "tests"),
 ))
 
 

@@ -19,7 +19,7 @@ import time
 from external_compact_models.cli_options import (
     TRAINING_RECIPES, generation_parser, training_parser,
 )
-from scripts.v710_regate_jobs import evaluation_cases, select_cases
+from scripts.v710_regate_jobs import RESULT_TIERS, evaluation_cases, select_cases
 
 ROOT = Path(__file__).resolve().parent
 TECHS = ("tsmc5", "tsmc6", "tsmc7", "tsmc12", "tsmc16")
@@ -149,7 +149,7 @@ Use <command> --help for stage-specific options.
             add_backend_options(sub, training_parser(), "train", aliases=stage == "train",
                                 skip={"model", "size", "device_type", "tech_scope", "epochs", "batch_size", "seed"})
         if stage in ("evaluate", "flow"):
-            sub.add_argument("--pools", nargs="+", choices=("clean", "canary", "simple_v2"),
+            sub.add_argument("--tiers", nargs="+", choices=RESULT_TIERS,
                              default=None)
             inventory = evaluation_cases()
             sub.add_argument("--evaluation-group", nargs="+", choices=("single_devices", "simple_circuits"))
@@ -179,7 +179,7 @@ Use <command> --help for stage-specific options.
         if not getattr(args, "list_cases", False):
             parser.error("--tech is required: every NN model is trained for one technology")
         args.tech = []
-    for name in ("tech", "model", "size", "pools", "gpus", "recipe", "evaluation_group", "device_suite", "circuit"):
+    for name in ("tech", "model", "size", "tiers", "gpus", "recipe", "evaluation_group", "device_suite", "circuit"):
         values = getattr(args, name, None)
         if values and len(values) != len(set(values)):
             parser.error(f"--{name} must not contain duplicates")
@@ -235,9 +235,12 @@ Use <command> --help for stage-specific options.
                 setattr(args, f"train_{name}", str((ROOT / str(train_options[name])).resolve()))
     if args.stage in ("evaluate", "flow"):
         requested = [*(args.device_suite or []), *(args.circuit or [])]
-        defaults = ["clean", "canary"] if not requested and not args.evaluation_group and not args.list_cases else None
+        if not (requested or args.tiers or args.evaluation_group or args.list_cases):
+            # Preserve the advanced CLI's default scope across the tier split.
+            requested = [name for name, item in evaluation_cases().items()
+                         if item["role"] != "diagnostic"]
         try:
-            args.pools, args.selected_cases = select_cases(args.pools or defaults, args.evaluation_group, requested)
+            args.tiers, args.selected_cases = select_cases(args.tiers, args.evaluation_group, requested)
         except ValueError as exc:
             parser.error(str(exc))
     source = getattr(args, "dataset_source_commit", None)
@@ -465,19 +468,19 @@ def execute(args: argparse.Namespace, env: dict[str, str]) -> int:
             "--tech", *[tech.upper() for tech in args.tech],
             "--tag", *[MODELS[model][0] for model in args.model],
             "--size", *args.size, "--omp", "1", "--recipe", *args.recipe,
-            "--pools", *args.pools, "--case", *args.selected_cases])
-        for pool in args.pools:
-            output = args.run_dir / "evaluation" / pool
-            run(f"evaluate-{pool}", ["bash", "scripts/v710_regate.sh"], {
+            "--tiers", *args.tiers, "--case", *args.selected_cases])
+        for tier in args.tiers:
+            output = args.run_dir / "evaluation" / tier
+            run(f"evaluate-{tier}", ["bash", "scripts/v710_regate.sh"], {
                 "NN_PY": sys.executable, "PAR": str(args.parallel),
-                "JOBS": str(job_lists / f"jobs_{pool}.txt"),
+                "JOBS": str(job_lists / f"jobs_{tier}.txt"),
                 "V710_OUT": str(output), "V710_SCRATCH": str(output / "artifacts"),
                 "V710_MANIFEST": str(output / "campaign_manifest.json"),
             })
-            run(f"collect-{pool}", [sys.executable, "scripts/v710_regate_collect.py",
+            run(f"collect-{tier}", [sys.executable, "scripts/v710_regate_collect.py",
                                     "--root", str(output), "--require-manifest"])
             if not args.dry_run:
-                verdict = max(verdict, evaluation_verdict(output, job_lists / f"jobs_{pool}.txt"))
+                verdict = max(verdict, evaluation_verdict(output, job_lists / f"jobs_{tier}.txt"))
                 print(f"Report: {output / 'REPORT.md'}", flush=True)
     return verdict
 
@@ -494,7 +497,7 @@ def evaluation_verdict(output: Path, jobs: Path) -> int:
         entry = data.get(tag, {}).get(size, {}).get(suite, {}).get(tech, {}).get(f"omp{omp}", {})
         if not entry.get("result_complete"):
             raise RuntimeError(f"incomplete evaluation evidence for {line}: {output / 'REPORT.md'}")
-        if entry.get("status") in ("FAIL", "ERROR") or entry.get("rc") != 0:
+        if entry.get("status") in ("FAIL", "ERROR") or entry.get("rc") not in (0, "0"):
             verdict = 1
     return verdict
 
@@ -539,7 +542,7 @@ def main(argv: list[str] | None = None) -> int:
         inventory = evaluation_cases()
         for name in args.selected_cases:
             case = inventory[name]
-            print(f"{case['group']:16s} {name:32s} {case['pool']:10s} {case['role']:14s} {case['description']}")
+            print(f"{case['group']:16s} {name:32s} {case['tier']:14s} {case['role']:14s} {case['description']}")
         return 0
     env = environment(args)
     print(f"NN workflow: {args.stage}; technologies: {', '.join(args.tech)}")

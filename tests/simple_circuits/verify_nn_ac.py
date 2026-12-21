@@ -65,7 +65,7 @@ from tests.common.simple_circuit_harness import (  # noqa: E402
 import os as _os  # noqa: E402
 RESULTS_BASE = Path(_os.environ.get(
     "PYCIRCUITSIM_NN_RESULTS",
-    str(PROJECT_ROOT / "results" / "tests" / "nn_ac")))
+    str(PROJECT_ROOT / "results" / "tests" / "L1_primitives" / "nn_ac")))
 CS_TEMPLATE = template_deck("common_source.spice.tmpl")
 
 # CS-amp passive load (matches verify_ac.py L2 scale).

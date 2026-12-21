@@ -56,7 +56,7 @@ from tests.common.simple_circuit_harness import RunSpec  # noqa: E402
 import os as _os  # noqa: E402
 RESULTS_DIR = Path(_os.environ.get(
     "PYCIRCUITSIM_NN_RESULTS",
-    str(PROJECT_ROOT / "results" / "tests" / "nn_multi_tech_tran")))
+    str(PROJECT_ROOT / "results" / "tests" / "L2_stages" / "nn_multi_tech_tran")))
 
 
 def main(argv: list[str] | None = None) -> int:

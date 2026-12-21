@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(exc))
 
     root = (
-        RESULTS_BASE / "terminal-integrity"
+        RESULTS_BASE / "L0_devices" / "terminal-integrity"
         / f"level-{run_spec.model_level}"
     )
     results = []

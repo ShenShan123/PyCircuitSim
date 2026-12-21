@@ -25,7 +25,8 @@ single-device example, CSV export, and the separate PyCMG test commands.
 | [`tests/`](tests/) | API contracts and comparisons against NGSPICE |
 | `build/osdi/` | Compiled reference binary; generated locally |
 
-Source modelcards are in the repository-root [`PDKs/`](../../PDKs/). ASAP7 is
+See [commercial modelcard paths](../../README.md#commercial-modelcard-paths) for
+the exact filenames under the repository-root `PDKs/`. ASAP7 is
 tracked and supports reference checks; private TSMC cards remain untracked.
 ASAP7 is a test fixture only: no command-line option offers it, and the PyCMG
 scripts accept `selectable_techs()` (the TSMC nodes). Technology names and legal

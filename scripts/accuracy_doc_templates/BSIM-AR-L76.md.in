@@ -1,4 +1,4 @@
-# BSIM-AR (LEVEL=76) — clean full-terminal scan
+# BSIM-AR (LEVEL=76) — full-terminal qualification
 
 This autoregressive Transformer learns the same six independent OSDI terminal
 surfaces as LEVEL=75. It emits `qg`, `qb`, `qd`, `i_d`, `i_g`, and `i_b`
@@ -6,7 +6,7 @@ autoregressively; normalization remains in the canonical full-terminal order.
 Source current and charge and both full Jacobians are reconstructed at the
 shared physical boundary. LEVEL=72 is the ground truth.
 
-Clean means one uniform run per technology, polarity, and tier with
+Training used one run per technology, polarity and model size with
 `--model transformer --swa-mode ema --seed 42` through the full-terminal-only
 trainer.
 
@@ -20,11 +20,17 @@ owned by [`methodology.md`](methodology.md).
 LEVEL=76 is the supported autoregressive alternative. This scan reports its
 evidence without changing the DirectNet default.
 
-## Headline — circuit gates by tier
+The four circuit gates span L2 (SRAM) and L3 (ring oscillator, Miller
+opamp and switched capacitor). The [full V7.8.0 evaluation](v780-evaluation.md)
+also reports the L1–L4 diagnostic circuits, L0 device checks, hierarchy
+fixtures and per-technology errors. See the [results layout](../../README.md#results-by-testcase-tier)
+for the location of each tier's data.
+
+## Circuit gates by model size
 
 <!--HEADLINE-->
 
-## By testcase
+## By testcase tier
 
 <!--TESTCASE-->
 
@@ -32,7 +38,7 @@ evidence without changing the DirectNet default.
 
 <!--BYTECH-->
 
-## By scale
+## By model size
 
 <!--BYSCALE-->
 
@@ -44,7 +50,7 @@ evidence without changing the DirectNet default.
 
 The tables preserve every scientific failure and every declared parametric
 configuration. Numeric aggregates omit only rows that produced no numeric
-metric; those rows remain in the denominator as `ERROR`. Compare tiers within
+metric; those rows remain in the denominator as `ERROR`. Compare sizes within
 this family; compare LEVEL=75 and LEVEL=76 only through their separately pinned
 artifacts and identical gate matrix.
 

@@ -5,9 +5,11 @@ At matched trainable parameters the decoder-only BSIM-AR (LEVEL=76)
 control beats the encoder–decoder candidate in 2,267 of 3,203 rows that converge
 in both arms (71%), at median NRMSE 0.48% against 0.90%. Its plan is in Git at `47b8240`; the
 [changelog](../CHANGELOG.md#v777-accuracy-cycle-2026-10-01-to-2026-12-05--no-promotion)
-keeps its outcome. `results/encoder_decoder_20261010/` (not in Git) keeps only
-`tools/`, `STATUS.md`, the four verdict JSONs and the twelve `data.json`
-reports; the worktree, bundles and logs were deleted on 2026-12-09.
+keeps its outcome. `results/encoder_decoder_20261010/` (not in Git) retains
+the tools, status and verdicts. Under
+`source/results/campaign/<architecture>/evaluation/{pilot,full}/`, the
+tier summaries sit alongside `evidence/`, which preserves the twelve
+original collections. The worktree, bundles and logs were deleted on 2026-12-09.
 
 ## Evidence pass
 
@@ -17,7 +19,7 @@ reports; the worktree, bundles and logs were deleted on 2026-12-09.
 | parameter match | total trainable parameters, max mismatch 0.038% |
 | training / evaluation source | `18e44d1` (`experiment/encoder-decoder-transformer`), one frozen worktree |
 | data | `results/v771_r2_data`, dataset source `6be8334`, OSDI `f089f17d…` |
-| inventory | 920 cells per arm: clean 300, canary 20, simple-v2 600; job lists identical across arms |
+| inventory | 920 cells per arm: gates 300, source frame 20, diagnostics 600; job lists identical across arms |
 | reference | NGSPICE 45.2 on the identical BSIM-CMG OSDI |
 | runtime | CPU, one OMP/MKL/Torch thread per cell, 24 cells in parallel |
 | completion | 920/920 cells per arm, 0 infrastructure errors; both arms `verdict 1` (complete, with scientific failures) |
@@ -53,15 +55,15 @@ These follow [`methodology.md`](methodology.md) and the V7.7.6
 | encoder–decoder | 3536 | 3369 | 167 (75 / 75 / 17) | 0.90 | 397 | 2.04 | 0.9989 | 21 | 878 (`ring_osc_supply`) |
 | decoder-only | 3536 | 3341 | 195 (74 / 103 / 18) | 0.48 | 275 | 1.16 | 0.9997 | 12 | 872 (`ring_osc_supply`) |
 
-| pool | paired rows | both converged | ED only | DO only | neither | NRMSE pairs: ED better / DO better / tie | median ratio ED/DO |
+| collection | paired rows | both converged | ED only | DO only | neither | NRMSE pairs: ED better / DO better / tie | median ratio ED/DO |
 |---|---:|---:|---:|---:|---:|---|---:|
-| clean | 1836 | 1803 | 11 | 10 | 12 | 512 / 1291 / 0 | 1.58 |
-| canary | 120 | 120 | 0 | 0 | 0 | 26 / 94 / 0 | 2.67 |
-| simple_v2 | 1580 | 1337 | 98 | 71 | 74 | 378 / 882 / 20 | 1.38 |
+| gates | 1836 | 1803 | 11 | 10 | 12 | 512 / 1291 / 0 | 1.58 |
+| source frame | 120 | 120 | 0 | 0 | 0 | 26 / 94 / 0 | 2.67 |
+| diagnostics | 1580 | 1337 | 98 | 71 | 74 | 378 / 882 / 20 | 1.38 |
 
 Convergence is the encoder–decoder's only advantage, and only at the small
 scale. It converges 109 rows the control loses and loses 81 the control
-converges; 98 and 71 of these are simple-v2 circuits. By scale it gains
+converges; 98 and 71 of these are diagnostic circuits. By scale it gains
 51 / 23 / 13 / 22 rows and loses 8 / 17 / 29 / 27 (small / medium / large /
 XL), so at large and XL the control converges more. The candidate has 28
 fewer nonconvergence ERROR rows; support rejections are equal (75 / 74).
@@ -148,14 +150,14 @@ not carry into circuits. GPU-hours (ED 425, DO 580) and evaluation
 cell-hours were measured on shared hardware and are not controlled
 comparisons:
 
-| arm | clean | canary | simple-v2 | total cell-h | wall |
+| arm | gates | source frame | diagnostics | total cell-h | wall |
 |---|---:|---:|---:|---:|---:|
 | encoder–decoder | 463.0 | 0.6 | 657.8 | 1121 | 74.4 h |
 | decoder-only | 436.1 | 1.2 | 1001.8 | 1439 | 87.5 h |
 
 The decoder-only arm ran under heavier host load from other users. Isolated
 outliers: the candidate's large TSMC6/7 ring oscillator ran about 3× its V7.7.6
-time in clean and about 4.4× in `ring_osc_supply`, and one control
+time in the gate collection and about 4.4× in `ring_osc_supply`, and one control
 medium TSMC7 `beta_multiplier` ran about 14×. Every outlier converged.
 
 ## Decision and limits

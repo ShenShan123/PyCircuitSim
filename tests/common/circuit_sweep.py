@@ -56,6 +56,7 @@ from tests.common.circuit_benchmarks import (  # noqa: E402
     ngspice_switchcap, directnet_switchcap,
     ngspice_sram_lobe, directnet_sram_lobe, directnet_sram_6t,
 )
+from tests.common.simple_circuit_catalog import get_case  # noqa: E402
 from tests.common.simple_circuit_harness import Trace  # noqa: E402
 
 CKPT_DIR = Path(os.environ.get("BSIMAR_CHECKPOINT_DIR", str(
@@ -916,7 +917,8 @@ def driver_main(circuit: str) -> int:
             f"{sorted(valid_dimensions)}"
         )
 
-    results_dir = RESULTS_BASE / circuit / "sweep"
+    case = get_case({"ringosc": "ring_osc", "sram": "sram_snm"}.get(circuit, circuit))
+    results_dir = RESULTS_BASE / case.tier / case.case_id / "sweep"
     print("=" * 96)
     print(f"{active_model_label()} circuit benchmark parametric sweep — {circuit}")
     print(f"  Techs: {', '.join(techs)}   Dimension: {args.dimension}")

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Collect the V7.1.0 re-gate (scripts/v710_regate.sh) into tables + JSON.
 
-Reads ``results/v710_regate/<tag>/<variant>/<tech>/<suite>.omp<n>.log``, whose
+Reads ``<evaluation>/<tier>/<tag>/<variant>/<tech>/<suite>.omp<n>.log``, whose
 verdict is the trailing ``===V710_DONE rc=N===`` marker, and extracts each
 suite's headline metric so the accuracy docs can be rebuilt from measurements
 rather than transcription.
 
 Emits:
   * ``REPORT.md`` — per (tag, variant): device AC, opamp open-loop AC, device
-    DC/transient, the simple-v1 4x5 matrix, strict OMP{1,2,4} verdicts, and
-    separate simple-v2 diagnostic rows.
+    DC/transient, the circuit qualification matrix, strict OMP{1,2,4} verdicts, and
+    separate topology diagnostics.
   * ``data.json`` — the same, machine-readable.
 
 Usage: python scripts/v710_regate_collect.py [--root results/v710_regate]
@@ -876,19 +876,32 @@ def _strict(cell: Dict) -> str:
     return "FLIP"
 
 
-def render(data: Dict) -> str:
-    L: List[str] = ["# Clean re-gate — device suites, AC and strict OMP",
-                    "",
-                    "Every number below is measured at the current HEAD (post gds sign +",
-                    "guard fix, post V7.0.x perf work, opt-in perf flags OFF), CPU-pinned,",
-                    "repo ngspice, per-job isolated results dir. Verdict = suite exit code.",
-                    ""]
+def render(data: Dict, tier: str = "") -> str:
+    title = f" — {tier}" if tier else ""
+    L: List[str] = [f"# Evaluation results{title}", "",
+                    "Each job compares against NGSPICE at LEVEL=72. "
+                    "Diagnostic rows are excluded from the qualification score.", ""]
     for tag in ("dnf", "tff"):
         if tag not in data:
             continue
         L += [f"## {FAMILY[tag]}", ""]
         for variant, g in sorted(data[tag].items()):
             L += [f"### `{tag}/{variant}`", ""]
+
+            for suite in ("verify_device_integrity", "verify_terminal_integrity",
+                          "verify_nn_subckt"):
+                if suite not in g:
+                    continue
+                L += [f"**{suite.removeprefix('verify_')}**", "",
+                      "| tech | verdict | characterized rows |", "|---|---|---|"]
+                for tech, cell in g[suite].items():
+                    entry = cell.get("omp1", {})
+                    results = entry.get("results", [])
+                    count = sum(row.get("status") in ("pass", "fail", "diagnostic")
+                                for row in results if isinstance(row, dict))
+                    verdict = entry.get("status", "INVALID") if is_verdict(entry) else "INVALID"
+                    L.append(f"| {tech} | {verdict} | {count}/{len(results)} |")
+                L.append("")
 
             if "verify_nn_ac" in g:
                 cells = g["verify_nn_ac"]
@@ -1002,39 +1015,38 @@ def render(data: Dict) -> str:
                 rows, npass, ntot = [], 0, 0
                 for t in TECHS:
                     cs = []
-                    for c in CIRCS:
+                    for c in have_circ:
                         cell = g.get(SUITE_BY_RESULT[c], {}).get(t, {})
                         if not cell:
                             cs.append("—"); continue
                         v = _verdict(cell)
                         m = cell.get("omp1", {}).get("metric")
-                        if v in ("PASS", "FAIL"):
+                        if v in ("PASS", "FAIL", "ERROR"):
                             ntot += 1
                             npass += v == "PASS"
                         cs.append(f"{v}" + (f" {m:.2f}%" if m is not None else ""))
                     rows.append(f"| {t} | " + " | ".join(cs) + " |")
-                L += [f"**Simple-v1 matrix (single-run OMP=1): {npass}/{ntot}**", "",
-                      "| tech | " + " | ".join(CIRCS) + " |",
-                      "|---|" + "---|" * len(CIRCS), *rows, ""]
+                L += [f"**Qualification gates (single-run OMP=1): {npass}/{ntot}**", "",
+                      "| tech | " + " | ".join(have_circ) + " |",
+                      "|---|" + "---|" * len(have_circ), *rows, ""]
 
                 srows, spass, stot, flips = [], 0, 0, 0
                 for t in TECHS:
                     cs = []
-                    for c in CIRCS:
+                    for c in have_circ:
                         cell = g.get(SUITE_BY_RESULT[c], {}).get(t, {})
                         if not cell:
                             cs.append("—"); continue
                         s = _strict(cell) if c in ("opamp", "ring_osc") else _verdict(cell)
-                        if s in ("PASS", "FAIL", "FLIP"):
+                        if s in ("PASS", "FAIL", "FLIP", "ERROR"):
                             stot += 1
                             spass += s == "PASS"
                             flips += s == "FLIP"
                         cs.append(s)
                     srows.append(f"| {t} | " + " | ".join(cs) + " |")
-                L += [f"**Strict OMP∈{{1,2,4}} (opamp+ring swept; sram/switchcap "
-                      f"deterministic): {spass}/{stot}, {flips} FLIP**", "",
-                      "| tech | " + " | ".join(CIRCS) + " |",
-                      "|---|" + "---|" * len(CIRCS), *srows, ""]
+                L += [f"**Strict thread-count check: {spass}/{stot}, {flips} FLIP**", "",
+                      "| tech | " + " | ".join(have_circ) + " |",
+                      "|---|" + "---|" * len(have_circ), *srows, ""]
 
             diagnostic_cases = [
                 case for case in SIMPLE_V2_CASES if case.campaign_suite in g
@@ -1064,8 +1076,7 @@ def render(data: Dict) -> str:
                             f"{metric_text} |"
                         )
                 L += [
-                    "**Simple-v2 nominal held-out topology diagnostics (not "
-                    "included in the simple-v1 score)**",
+                    "**Held-out topology diagnostics**",
                     "",
                     "| case | tech | outcome | headline metrics |",
                     "|---|---|---|---|",
@@ -1086,8 +1097,11 @@ def main() -> int:
     except ValueError as exc:
         print(f"[v710-collect] ERROR: {exc}")
         return 2
+    if not data:
+        print(f"[v710-collect] ERROR: no completed jobs directly under {a.root}")
+        return 2
     out = a.out or (a.root / "REPORT.md")
-    out.write_text(render(data))
+    out.write_text(render(data, a.root.name))
     data_path = a.root / "data.json"
     data_path.write_text(json.dumps(data, indent=1, sort_keys=True))
     manifest_digest = campaign_manifest_digest(a.root)

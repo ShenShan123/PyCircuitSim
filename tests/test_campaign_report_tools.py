@@ -55,3 +55,43 @@ def test_matrix_is_structured_as_l0_to_l4_level_evaluations() -> None:
     assert "| TSMC5 | — · 0% |" in level4
     with pytest.raises(SystemExit, match="without a level"):
         render({("dnf", "small", "TSMC5", "verify_unknown"): []}, "t")
+
+
+def test_archived_tier_may_contain_jobs_from_two_original_manifests(tmp_path: Path) -> None:
+    """SRAM and NAND share L2 but retain distinct evidence and verdicts."""
+    import hashlib
+    import json
+
+    import pytest
+    from campaign_case_matrix import collect
+
+    directory = tmp_path / "L2_stages/dnf/small/tsmc5"
+    directory.mkdir(parents=True)
+    for role, suite in (("gates", "verify_circuit_sram_snm"),
+                        ("diagnostics", "verify_circuit_topologies__nand2")):
+        manifest = tmp_path / "evidence" / role / "campaign_manifest.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"job_count": 1, "role": role}))
+        digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        log = directory / f"{suite}.omp1.log"
+        log.write_text(f"===V710_PROVENANCE sha256={digest}===\n"
+                       '===PYCIRCUITSIM_GATE_RESULT {"status":"pass"}===\n'
+                       "===V710_DONE rc=0===\n")
+
+    assert len(collect([tmp_path], partial=False)) == 2
+    log.unlink()
+    with pytest.raises(SystemExit, match="log count mismatch"):
+        collect([tmp_path], partial=False)
+
+
+def test_new_tier_report_keeps_errors_and_excludes_unrequested_gates() -> None:
+    from scripts.v710_regate_collect import render
+
+    sram = {"TSMC5": {"omp1": {"rc": "1", "status": "ERROR"}}}
+    data = {"dnf": {"small": {"verify_circuit_sram_snm": sram}}}
+    report = render(data, "L2_stages")
+    assert "L2_stages" in report
+    assert "| tech | sram_snm |" in report
+    assert "| TSMC5 | ERROR |" in report
+    assert "0/1" in report
+    assert "ring_osc" not in report

@@ -14,7 +14,7 @@ Usage:
       [--scratch ...] --out results/<campaign>/waveforms [--jobs 16]
 
 Writes ``<out>/<level>/<case>/<tech>/<corner>__<analysis>.png`` (levels
-L0-L4 as in ``circuit_templates/``, plus ``hier``) and ``<out>/index.csv``
+L0-L4 as in ``circuit_templates/``, plus ``subcircuits``) and ``<out>/index.csv``
 (figure, level, missing sizes per family).
 """
 from __future__ import annotations

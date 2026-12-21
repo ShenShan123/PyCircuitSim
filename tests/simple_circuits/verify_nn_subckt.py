@@ -434,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     except (FileNotFoundError, ValueError) as exc:
         parser.error(str(exc))
 
-    root = RESULTS_BASE / "nn-subckt" / f"level-{run_spec.model_level}"
+    root = RESULTS_BASE / "subcircuits" / "nn-subckt" / f"level-{run_spec.model_level}"
     results = [
         run_nn_subckt_analysis(
             BENCH[tech],

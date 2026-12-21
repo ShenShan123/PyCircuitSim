@@ -48,7 +48,7 @@ from tests.common.base import (  # noqa: E402
 )
 from tests.common.simple_circuit_harness import Trace  # noqa: E402
 
-RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "subckt"
+RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "subcircuits" / "subckt"
 
 # Flat-vs-subckt equivalence tolerances. Component order (hence stamp
 # summation order) differs between the two decks, so demand agreement far

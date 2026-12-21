@@ -55,7 +55,7 @@ from tests.common.bsimcmg_tran import (
     make_baseline,
 )
 
-RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "ac"
+RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "L1_primitives" / "ac"
 
 # Levels 1 and 2 own stimulus and tolerances, not topology: both circuits are
 # decks in circuit_templates/ (V7.5.9 — they had been f-strings here AND decks there,

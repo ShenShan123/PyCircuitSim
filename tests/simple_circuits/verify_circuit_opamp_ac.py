@@ -48,7 +48,7 @@ from tests.common.circuit_ac import (  # noqa: E402
 )
 from tests.common.gate_result import GateResult, result_exit_code  # noqa: E402
 from tests.common.trace_archive import archive_trace_pair  # noqa: E402
-from tests.common.simple_circuit_catalog import AnalysisSpec  # noqa: E402
+from tests.common.simple_circuit_catalog import AnalysisSpec, get_case  # noqa: E402
 from tests.common.simple_circuit_harness import (  # noqa: E402
     RunSpec,
     Trace,
@@ -146,7 +146,7 @@ def _eval_opamp_ac(
     p = OpAmpParams()
     vcm, _vbn, _vbp = opamp_bias(bt, p)
     vcm_tok = f"{vcm:g}"
-    work_dir = RESULTS_BASE / "opamp_ac" / tech
+    work_dir = RESULTS_BASE / get_case("opamp").tier / "opamp_ac" / tech
     work_dir.mkdir(parents=True, exist_ok=True)
     baked = get_baked_modelcard(bt, bt.nfin, work_dir, nfin_p=bt.effective_nfin_p)
     freqs, ac_card = ac_freq_grid("opamp")

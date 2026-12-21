@@ -141,7 +141,7 @@ def main(argv: List[str] | None = None) -> int:
             if skipped:
                 print("  NOT-APPLICABLE: " + ", ".join(skipped))
             work_dir = (
-                RESULTS_BASE / "device-integrity" / f"level-{level}"
+                RESULTS_BASE / "L0_devices" / "device-integrity" / f"level-{level}"
                 / tech / corner_name
             )
             results = run_device_suites(
@@ -165,7 +165,7 @@ def main(argv: List[str] | None = None) -> int:
                 print(result.marker())
 
     output = (
-        RESULTS_BASE / "device-integrity" / f"level-{level}"
+        RESULTS_BASE / "L0_devices" / "device-integrity" / f"level-{level}"
         / "latest_results.json"
     )
     _write_results(output, all_results)

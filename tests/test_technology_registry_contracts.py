@@ -26,6 +26,16 @@ from tests.common.simple_circuit_harness import CORNERS, render_case_decks
 CAMPAIGN_TECHS = ("TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16")
 
 
+def test_setup_lists_the_commercial_card_paths_used_by_pycmg() -> None:
+    """A fresh checkout must tell users exactly where to install private cards."""
+    from pycmg.tech import TECH_REGISTRY
+
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text()
+    for tech in CAMPAIGN_TECHS:
+        path = TECH_REGISTRY[tech].pdk_path
+        assert f"| `{tech.lower()}` | `{path}` |" in readme
+
+
 def test_campaign_technology_set_is_the_benchmark_set() -> None:
     assert tuple(BENCH_TECHS) == CAMPAIGN_TECHS
     assert set(CAMPAIGN_TECHS) <= set(ALL_TECHS)

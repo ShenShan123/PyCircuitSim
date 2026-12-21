@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the versioned simple-v2 topology diagnostics against LEVEL=72.
+"""Run the catalog topology diagnostics against LEVEL=72.
 
 The new cases remain diagnostics until their LEVEL=72 repeat stability and
 promotion thresholds are frozen.  A diagnostic process exits nonzero only
@@ -45,7 +45,7 @@ from tests.common.simple_circuit_harness import (  # noqa: E402
 def _select_cases(
     parser: argparse.ArgumentParser, raw: str,
 ) -> Tuple[CircuitCase, ...]:
-    """Resolve ``--case``; a simple-v1 id is unknown here, not silently run."""
+    """Resolve ``--case``; a qualification id is unknown here, not silently run."""
     available = cases(score_version=SIMPLE_V2)
     if raw == "all":
         return available
@@ -95,7 +95,7 @@ def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--case", default="all",
-        help="comma-separated simple-v2 case IDs, or all",
+        help="comma-separated diagnostic case IDs, or all",
     )
     parser.add_argument(
         "--tech", default=",".join(BENCH_TECHS),
@@ -122,10 +122,10 @@ def main(argv: List[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.list:
-        print("simple-v2 cases:")
+        print("Topology diagnostics by tier:")
         for case in cases(score_version=SIMPLE_V2):
             analyses = ",".join(spec.name for spec in case.analyses)
-            print(f"  {case.case_id:26s} {analyses:34s} {case.label}")
+            print(f"  {case.tier:14s} {case.case_id:26s} {analyses:34s} {case.label}")
         print("corners: " + ",".join(CORNERS))
         return 0
 
@@ -141,11 +141,11 @@ def main(argv: List[str] | None = None) -> int:
         parser.error("--reference-repeats must be >= 1")
 
     print("=" * 88)
-    print(f"Simple-v2 topology diagnostics — {active_model_label()} vs "
+    print(f"Topology diagnostics — {active_model_label()} vs "
           "NGSPICE BSIM-CMG LEVEL=72")
     print(f"Cases: {', '.join(case.case_id for case in selected_cases)}")
     print(f"Techs: {', '.join(techs)}; corners: {', '.join(corner_names)}")
-    print("Role: diagnostic (not part of the historical simple-v1 /20 score)")
+    print("Role: diagnostic (not part of the historical /20 score)")
     print("=" * 88)
 
     try:
@@ -161,6 +161,8 @@ def main(argv: List[str] | None = None) -> int:
         parser.error(str(exc))
     all_results: List[GateResult] = []
     for case in selected_cases:
+        case_root = RESULTS_BASE / case.tier / f"level-{run_spec.model_level}" / case.case_id
+        start = len(all_results)
         for tech in techs:
             for corner_name in corner_names:
                 if not applicable_analyses(
@@ -172,11 +174,7 @@ def main(argv: List[str] | None = None) -> int:
                     )
                     continue
                 print(f"\n--- {case.case_id} / {tech} / {corner_name} ---")
-                work_dir = (
-                    RESULTS_BASE / "simple-v2"
-                    / f"level-{run_spec.model_level}" / case.case_id
-                    / tech / corner_name
-                )
+                work_dir = case_root / tech / corner_name
                 results = run_case(
                     case, BENCH[tech], CORNERS[corner_name], work_dir,
                     reference_repeats=args.reference_repeats,
@@ -189,18 +187,16 @@ def main(argv: List[str] | None = None) -> int:
                     print(_result_line(result))
                     print(result.marker())
 
-    output = (
-        RESULTS_BASE / "simple-v2" / f"level-{run_spec.model_level}"
-        / "latest_results.json"
-    )
-    _write_results(output, all_results)
+        output = case_root / "latest_results.json"
+        _write_results(output, all_results[start:])
+        print(f"JSON={output}")
     errors = sum(result.status == "error" for result in all_results)
     failures = sum(result.status == "fail" for result in all_results)
     diagnostics = sum(result.status == "diagnostic" for result in all_results)
     unconverged = sum(not result.candidate_converged for result in all_results)
     print("\n" + "=" * 88)
     print(f"RESULT: {diagnostics} characterized, {failures} qualification "
-          f"failures, {errors} errors; JSON={output}")
+          f"failures, {errors} errors")
     print(f"CONVERGED: {len(all_results) - unconverged}/{len(all_results)} "
           "candidate solves reached a physical fixed point")
     return result_exit_code(all_results)

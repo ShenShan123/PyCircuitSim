@@ -12,16 +12,17 @@ ERROR rows (no physical fixed point; they keep their denominator slot) and
 ``kF`` for failed qualification rows.
 
 Reads only ``===PYCIRCUITSIM_GATE_RESULT`` markers from OMP=1 verdict logs,
-``<pool>/<tag>/<size>/<tech>/<suite>.omp1.log``. Fails closed on a missing or
+``<tier>/<tag>/<size>/<tech>/<suite>.omp1.log``. Fails closed on a missing or
 unfinished log unless ``--partial``.
 
 Usage:
-  python scripts/campaign_case_matrix.py --pool <arm>/clean --pool <arm>/simple_v2 \
-      --pool <arm>/canary --title "V7.7.6" --out docs/accuracy/<name>.md
+  python scripts/campaign_case_matrix.py --root <evaluation> --title "Campaign" \
+      --out results/<name>/case_matrix.md
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import statistics
 import sys
@@ -32,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tests.common.simple_circuit_catalog import cases  # noqa: E402
+from scripts.v710_regate_jobs import RESULT_TIERS, evaluation_cases  # noqa: E402
 
 MARK = "===PYCIRCUITSIM_GATE_RESULT "
 TECHS = ("TSMC5", "TSMC6", "TSMC7", "TSMC12", "TSMC16")
@@ -40,23 +41,15 @@ MODELS = tuple((tag, size) for tag in ("dnf", "tff")
                for size in ("small", "medium", "large", "xl"))
 HEADER = {"dnf": "DN", "tff": "AR"}
 SIZE = {"small": "S", "medium": "M", "large": "L", "xl": "XL"}
-# Non-catalog suites: the template tier each exercises (V7.7.5 round-3 report,
-# docs/accuracy/v775-round3.md at bde2c11).
-SUITE_TIER = {
-    "verify_nn_multi_tech_dc": "L0", "verify_nn_lifted_source_dc": "L0",
-    "verify_device_integrity": "L0", "verify_terminal_integrity": "L0",
-    "verify_nn_ac": "L1", "verify_nn_multi_tech_tran": "L2",
-    "verify_circuit_opamp_ac": "L3", "verify_nn_subckt": "hier",
-}
-# Catalog cases removed in V7.7.8, kept so V7.7.6 and older pools still render.
-SUITE_TIER.update({
+# V7.7.6 and older archives also contain these retired topologies.
+RETIRED_TIERS = {
     f"verify_circuit_topologies__{case_id}": tier for case_id, tier in (
-        ("inverter_chain", "L2"), ("transmission_gate_hold", "L3"),
-        ("bias_tree_fanout_3t", "L3"), ("bias_tree_fanout_5t", "L3"),
-        ("bias_tree_fanout_9t", "L3"), ("switchcap_multicycle", "L3"),
-        ("ring_osc_supply", "L3"),
+        ("inverter_chain", "L2_stages"), ("transmission_gate_hold", "L3_blocks"),
+        ("bias_tree_fanout_3t", "L3_blocks"), ("bias_tree_fanout_5t", "L3_blocks"),
+        ("bias_tree_fanout_9t", "L3_blocks"), ("switchcap_multicycle", "L3_blocks"),
+        ("ring_osc_supply", "L3_blocks"),
     )
-})
+}
 LEVELS = (
     ("L0", "devices: one device biased from ideal sources"),
     ("L1", "primitives: a device with a passive load"),
@@ -69,8 +62,8 @@ Cell = Tuple[str, str, str, str]  # tag, size, tech, suite
 
 
 def suite_tiers() -> Dict[str, str]:
-    tiers = {case.campaign_suite: case.tier.split("_")[0] for case in cases()}
-    tiers.update(SUITE_TIER)
+    tiers = {item["suite"]: item["tier"] for item in evaluation_cases().values()}
+    tiers.update(RETIRED_TIERS)
     return tiers
 
 
@@ -101,26 +94,49 @@ def parse(log: Path) -> Optional[List[dict]]:
             if line.startswith(MARK) and line.endswith("===")]
 
 
-def collect(pools: List[Path], partial: bool) -> Dict[Cell, List[dict]]:
+def collect(roots: List[Path], partial: bool) -> Dict[Cell, List[dict]]:
+    """Validate log counts per original manifest, even across archived tiers."""
     cells: Dict[Cell, List[dict]] = {}
     problems = []
-    for pool in pools:
-        manifest = json.loads((pool / "campaign_manifest.json").read_text())
-        jobs = manifest["job_count"]
-        seen = 0
-        for log in sorted(pool.glob("*/*/*/*.omp*.log")):
-            tag, size, tech = log.parts[-4], log.parts[-3], log.parts[-2]
-            suite, omp = log.name[:-4].rsplit(".omp", 1)
-            seen += 1
-            if omp != "1":
-                continue
-            rows = parse(log)
-            if rows is None:
-                problems.append(f"no verdict: {log}")
-                continue
-            cells[(tag, size, tech.upper(), suite)] = rows
-        if seen != jobs:
-            problems.append(f"{pool}: {seen} logs for {jobs} jobs")
+    tiers = suite_tiers()
+    for root in roots:
+        directories = [root / tier for tier in RESULT_TIERS if (root / tier).is_dir()]
+        manifests = list(root.glob("evidence/*/campaign_manifest.json"))
+        if (root / "campaign_manifest.json").is_file():
+            manifests.append(root / "campaign_manifest.json")
+        if not directories:
+            directories = [root]
+        elif not manifests:
+            manifests = [directory / "campaign_manifest.json" for directory in directories]
+        if not manifests:
+            raise SystemExit(f"no campaign manifests under {root}")
+        remaining = {hashlib.sha256(path.read_bytes()).hexdigest():
+                     json.loads(path.read_text())["job_count"] for path in manifests}
+        for directory in directories:
+            for log in sorted(directory.glob("*/*/*/*.omp*.log")):
+                tag, size, tech = log.parts[-4:-1]
+                suite, omp = log.name[:-4].rsplit(".omp", 1)
+                if directory.name in RESULT_TIERS and tiers.get(suite) != directory.name:
+                    raise SystemExit(f"suite in wrong tier: {log}")
+                with log.open() as handle:
+                    digest = handle.readline().strip().removeprefix(
+                        "===V710_PROVENANCE sha256=").removesuffix("===")
+                if digest not in remaining:
+                    raise SystemExit(f"unknown campaign provenance: {log}")
+                remaining[digest] -= 1
+                if omp != "1":
+                    continue
+                rows = parse(log)
+                if rows is None:
+                    problems.append(f"no verdict: {log}")
+                    continue
+                key = (tag, size, tech.upper(), suite)
+                if key in cells:
+                    raise SystemExit(f"duplicate measurement: {key}")
+                cells[key] = rows
+        for digest, delta in remaining.items():
+            if delta:
+                problems.append(f"{root}: manifest {digest} has a log count mismatch of {delta}")
     if problems and not partial:
         sys.exit("incomplete campaign:\n" + "\n".join(problems[:20]))
     return cells
@@ -166,7 +182,8 @@ def level_text(rows: List[dict]) -> str:
 
 
 def render(cells: Dict[Cell, List[dict]], title: str) -> str:
-    tiers = suite_tiers()
+    tiers = {suite: ("hier" if tier == "subcircuits" else tier.split("_")[0])
+             for suite, tier in suite_tiers().items()}
     models = " | ".join(f"{HEADER[t]}-{SIZE[s]}" for t, s in MODELS)
     rule = "---:|" * len(MODELS)
     out = [f"# {title} — L0–L4 accuracy by technology, test case and model", "",
@@ -214,12 +231,12 @@ def render(cells: Dict[Cell, List[dict]], title: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--pool", action="append", required=True, type=Path)
+    ap.add_argument("--root", action="append", required=True, type=Path)
     ap.add_argument("--title", required=True)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--partial", action="store_true")
     args = ap.parse_args()
-    cells = collect(args.pool, args.partial)
+    cells = collect(args.root, args.partial)
     args.out.write_text(render(cells, args.title) + "\n")
     print(f"{len(cells)} cells -> {args.out}")
     return 0

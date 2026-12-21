@@ -121,7 +121,7 @@ def report(name: str, ok: bool, detail: str = "") -> bool:
     print(f"  [{'PASS' if ok else 'FAIL'}] {name:52s} {detail}")
     return ok
 
-RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "cmg_multiplier"
+RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "L0_devices" / "cmg_multiplier"
 
 L = 30e-9
 NFIN = 10.0

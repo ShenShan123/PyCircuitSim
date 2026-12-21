@@ -16,7 +16,9 @@ in [`docs/accuracy/`](../../docs/accuracy/).
 The root [`main.py`](../../main.py) provides a shared interface for
 independent `data`, `train`, and `evaluate` stages and their combined `flow`.
 Start with the [root workflow guide](../../README.md#tutorial-overview)
-for isolated run directories, GPU selection, previews, and evaluation reports.
+for isolated run directories, GPU selection and previews. See the
+[commercial modelcard paths](../../README.md#commercial-modelcard-paths) and
+[results by testcase tier](../../README.md#results-by-testcase-tier).
 Generator and trainer argument definitions are shared in
 [`../cli_options.py`](../cli_options.py). The root CLI exposes those settings,
 named training recipes, and evaluation selection by device suite/circuit name.

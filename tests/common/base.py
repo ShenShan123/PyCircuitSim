@@ -32,6 +32,8 @@ sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models"))
 sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models" / "bsim_cmg"))
 sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models" / "bsim_cmg" / "tests"))
 
+from tests.common.simple_circuit_catalog import CIRCUIT_TIERS  # noqa: E402
+
 OSDI_PATH = (
     PROJECT_ROOT / "external_compact_models" / "bsim_cmg"
     / "build" / "osdi" / "bsimcmg.osdi"
@@ -46,20 +48,6 @@ NGSPICE_BIN = os.environ.get(
 #: they never carry a topology of their own. See ``render_template``.
 TEMPLATES_DIR = PROJECT_ROOT / "circuit_templates"
 
-#: Circuit templates are ordered by what they demand of a compact model, not
-#: by application domain.  The ladder is the point: L0 biases one device from
-#: ideal sources, L1 adds passive loading, L2 couples several devices while
-#: every bias rail stays ideal, L3 makes the model determine an operating
-#: point (internal bias generation or internal state), and L4 closes a
-#: negative-feedback loop around it.  A gate that passes L2 and fails L3 has
-#: localized its failure to basin selection rather than pointwise error.
-CIRCUIT_TIERS: Tuple[str, ...] = (
-    "L0_devices",
-    "L1_primitives",
-    "L2_stages",
-    "L3_blocks",
-    "L4_systems",
-)
 TIER_DIRS: Dict[str, Path] = {
     tier: TEMPLATES_DIR / tier for tier in CIRCUIT_TIERS
 }

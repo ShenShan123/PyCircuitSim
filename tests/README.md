@@ -70,24 +70,22 @@ campaign operator and are also executed by `test_hermetic_gate_suites.py`, so
 the collected run covers them. A new simulator-free gate suite belongs in that
 list. `verify_data_geometry_coverage.py` needs datasets but no simulator or
 checkpoint; the campaign runner executes it once against the campaign dataset
-root before any pool is dispatched.
-The root NN workflow also runs this guard, scoped to its selected technologies.
-Its catalog selection retains OMP=1 cells and keeps qualification and diagnostic
-pools separate; the versioned release runners retain their full inventories.
+root before dispatch. The root NN workflow scopes the guard to its selected
+technologies and retains OMP=1 cells. Release runs also keep the OMP repeats.
 
-Which gates a campaign executes is decided by `scripts/v710_regate_jobs.py`:
-the `clean` pool (device suites and the frozen simple-v1 cases), the
-`simple_v2` nominal screen, and the `canary` pool (`verify_nn_lifted_source_dc`
-per checkpoint group, with six required NMOS/PMOS source-shift rows). Old
-NMOS-only canary cells are incomplete under this contract. The remaining gates are manual: the LEVEL=72
-comprehensive and hierarchy gates, the legacy NN device/inverter gates, the
-parametric sweep driver, and the AR-cache gate.
+[`scripts/v710_regate_jobs.py`](../scripts/v710_regate_jobs.py) assigns each
+job to its [testcase tier](../README.md#results-by-testcase-tier). A circuit
+uses the tier declared in its catalog entry. The qualification score still
+uses four circuits. The other 23 circuits are diagnostics. The L0
+`verify_nn_lifted_source_dc` check requires six NMOS/PMOS source-shift rows
+per checkpoint group. Old NMOS-only cells are incomplete. Standalone
+LEVEL=72, hierarchy, device/inverter, parametric and performance gates
+remain available.
 
-Frozen renders: `test_circuit_harness_contracts.py` pins every nominal
-simple-v1 deck inline and every nominal simple-v2 deck through
-`frozen_simple_v2_renders.py`. A template or harness edit that changes a deck
-must regenerate that module in the same commit
-(`python -c "import tests.test_circuit_harness_contracts as t; t.write_simple_v2_render_freeze()"`).
+[`test_circuit_harness_contracts.py`](test_circuit_harness_contracts.py) pins
+nominal qualification decks inline and owns the diagnostic render freeze.
+When a template or harness edit changes a deck, regenerate the frozen hashes
+with the helper in that module in the same commit.
 
 ## Test contract
 
@@ -134,7 +132,7 @@ must regenerate that module in the same commit
   checks supplement those metamorphic tests. Deck parity alone cannot certify
   a trip-point, period, delay, droop, bandwidth, or rejection-ratio extractor.
 - Generated `.sp`, `.cir`, CSV, JSON, logs, plots, and reports belong under
-  `results/tests/` or another campaign directory below `results/`, never here.
+  `results/tests/<tier>/` or another campaign directory below `results/`, never here.
 
 Minimal malformed strings that test parser rejection are grammar fixtures, not
 runnable circuit topologies. They may remain next to their assertions, but any

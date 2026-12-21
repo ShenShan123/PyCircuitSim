@@ -10,6 +10,21 @@ from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 
+#: Circuit templates are ordered by what they demand of a compact model, not
+#: by application domain.  The ladder is the point: L0 biases one device from
+#: ideal sources, L1 adds passive loading, L2 couples several devices while
+#: every bias rail stays ideal, L3 makes the model determine an operating
+#: point (internal bias generation or internal state), and L4 closes a
+#: negative-feedback loop around it.  A gate that passes L2 and fails L3 has
+#: localized its failure to basin selection rather than pointwise error.
+CIRCUIT_TIERS: Tuple[str, ...] = (
+    "L0_devices",
+    "L1_primitives",
+    "L2_stages",
+    "L3_blocks",
+    "L4_systems",
+)
+
 SIMPLE_V1 = "simple-v1"
 SIMPLE_V2 = "simple-v2"
 QUALIFICATION = "qualification"

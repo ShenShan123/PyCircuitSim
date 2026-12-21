@@ -53,7 +53,7 @@ def test_hierarchical_ac_uses_the_complete_declared_decade_grid() -> None:
         },
     )
 
-    artifact_root = PROJECT_ROOT / "results" / "tests" / "subckt_contracts"
+    artifact_root = PROJECT_ROOT / "results" / "tests" / "subcircuits" / "subckt_contracts"
     artifact_root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=artifact_root) as temporary:
         frequencies, results = run_ac(

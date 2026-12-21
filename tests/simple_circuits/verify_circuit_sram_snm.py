@@ -51,6 +51,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "external_compact_models" / "bsim_cmg" / "tests"))
 
+from tests.common.simple_circuit_catalog import get_case  # noqa: E402
 from tests.common.circuit_benchmarks import (  # noqa: E402
     BENCH, BENCH_TECHS, RESULTS_BASE, BenchTech, active_model_label,
     active_model_name,
@@ -277,7 +278,7 @@ def force_ic_probe(bt: BenchTech, work_dir: Path) -> Dict[str, bool]:
 
 # ---------------------------------------------------------------------------
 def run_one(bt: BenchTech, nfins: List[int]) -> Dict:
-    work_dir = RESULTS_BASE / "sram_snm" / bt.name
+    work_dir = RESULTS_BASE / get_case("sram_snm").tier / "sram_snm" / bt.name
     work_dir.mkdir(parents=True, exist_ok=True)
     print(f"\n--- {bt.name} (VDD={bt.vdd} VT={bt.vt}) ---")
 

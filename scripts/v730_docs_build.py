@@ -1,35 +1,34 @@
 #!/usr/bin/env python3
 """Build active accuracy reports from measurement, not transcription.
 
-Emits clean reports for the two full-terminal NN families into
+Emits qualification reports for the two full-terminal NN families into
 ``docs/accuracy/``:
 
-    {DirectNet-L75, BSIM-AR-L76}-clean.md
+    {DirectNet-L75, BSIM-AR-L76}.md
 
 The prose lives in scripts/accuracy_doc_templates/*.md.in and the tables are
 substituted into `<!--MARKER-->` slots, so no table in the reports can drift
 from the evidence. Markers:
 
-    <!--HEADLINE-->     per-tier /20 strict summary
-    <!--TESTCASE-->     one tier x tech matrix per simple-v1 testcase
-    <!--BYTECH-->       per-tech roll-up across tiers and testcases
+    <!--HEADLINE-->     per-size /20 strict summary
+    <!--TESTCASE-->     one model size x technology matrix per qualification case
+    <!--BYTECH-->       per-tech roll-up across sizes and testcases
     <!--BYSCALE-->      per-scale roll-up across techs and testcases
     <!--DEVICE-->       parametric DC / transient, device AC, opamp AC
 
 Available sources (each rendered report is pinned to one complete pass):
 
-    results/v776_full_clean/data.json V7.7.6, clean pool of the V7.7.6
+    results/v776_evaluation/data.json V7.7.6, gate collection of the V7.7.6
                                       evaluation (limiter off, scored arm)
-    results/v780_campaign/eval/off/r2/<size>/clean/data.json
-                                      V7.8.0, clean pool of the V7.8.0 `r2`
+    results/v780_campaign/eval/off/r2/<size>/evidence/gates/data.json
+                                      V7.8.0, gate collection of the V7.8.0 `r2`
                                       arm (flags off, scored), collected as
                                       four per-size units (CAMPAIGN_UNITS)
 
 Run after any re-gate:
 
-    python scripts/v710_regate_collect.py --root results/v776_full_clean
-    python scripts/v730_docs_build.py --campaign v776_full_clean
-    python scripts/v730_docs_build.py --campaign v780_r2_clean
+    python scripts/v730_docs_build.py --campaign v776_evaluation
+    python scripts/v730_docs_build.py --campaign v780_r2
 """
 from __future__ import annotations
 
@@ -137,16 +136,16 @@ PASSES = [("V7.6.1", load_json("v761_directnet_full_clean")),
           ("V7.7.2", load_json("v772_full_clean")),
           ("V7.7.2 models / audited runtime 2026-09-12",
            load_json("v772_eval_20260912_full_clean")),
-          ("V7.7.6", load_json("v776_full_clean"))]
+          ("V7.7.6", load_json("v776_evaluation"))]
 # A pass collected as several units, each verified against its own campaign
-# manifest (never a merged one). The V7.8.0 `r2` clean pool ran per size, so
+# manifest (never a merged one). The V7.8.0 `r2` gate collection ran per size, so
 # it is four units of 150 jobs; their data merge by size, which must not
 # overlap. The CLI name selects the pass with ``--campaign``.
 CAMPAIGN_UNITS: Dict[str, Tuple[Tuple[str, int, int], ...]] = {
-    "V7.8.0": tuple((f"v780_campaign/eval/off/r2/{size}/clean", 150, 70)
+    "V7.8.0": tuple((f"v780_campaign/eval/off/r2/{size}/evidence/gates", 150, 70)
                     for size in ("small", "medium", "large", "xl")),
 }
-UNIT_CAMPAIGN_NAMES: Dict[str, str] = {"v780_r2_clean": "V7.8.0"}
+UNIT_CAMPAIGN_NAMES: Dict[str, str] = {"v780_r2": "V7.8.0"}
 
 
 def load_units(version: str) -> Dict:
@@ -177,7 +176,7 @@ CAMPAIGN_EVIDENCE: Dict[str, Tuple[str, int, int]] = {
     "V7.7.2": ("v772_full_clean", 600, 280),
     "V7.7.2 models / audited runtime 2026-09-12":
         ("v772_eval_20260912_full_clean", 600, 280),
-    "V7.7.6": ("v776_full_clean", 600, 280),
+    "V7.7.6": ("v776_evaluation", 600, 280),
 }
 
 # Every report is rendered from one coherent campaign. A later partial pass is
@@ -193,11 +192,11 @@ README_REQUIRED_CLEAN_TAGS = ("dnf", "tff")
 
 # A preserved report digest is allowed only when its raw campaign is absent.
 PRESERVED_REPORT_SHA256: Dict[str, str] = {
-    "dnf": "cf02244653f66a11c2bd3e1a1fdcfd19e12ee55fba7afe81d24c3c95ce5afadf",
-    "tff": "3821542c109885e44cbb453997aa8abd33933ff98e0eed3d0bfd21a4c2914fa0",
+    "dnf": "6e9adf178e7a698f2f903e7bd5cbbce7ba4afc5e5226c6f35a4228eb02c7c115",
+    "tff": "1f4eda7fb93cb613d9030208477b736943564c112000b2d2822eda522af8b659",
 }
 PRESERVED_README_SHA256 = (
-    "246d86dc859c2af74dedd6b3274369fd7b45b6549ad84916b85ee557575c6cf7"
+    "c3987bb12e266200de833e31feee8b3e9c50f43c5ceff37a1dc46c78bf34f6be"
 )
 
 
@@ -239,7 +238,7 @@ def at(
 
 def strict(tag: str, variant: str, circ: str, tech: str
            ) -> Tuple[Optional[str], Optional[float]]:
-    """Strict verdict for one simple-v1 cell at every required thread count.
+    """Strict verdict for one qualification cell at every required thread count.
 
     ring_osc and opamp sit on multistable fixed points, so a single-run pass on
     a cell that flips is an artifact (methodology.md §3). sram_snm and
@@ -292,7 +291,7 @@ def verdict_mark(v: Optional[str], metric: Optional[float],
 # ── table builders ──────────────────────────────────────────────────────────
 def headline(tag: str) -> str:
     rows = [
-        "| group | strict /20 | " + " | ".join(CIRCS)
+        "| model size | strict /20 | " + " | ".join(CIRCS)
         + " | flips | open cells |",
         "|---|" + "---|" * (len(CIRCS) + 3),
     ]
@@ -325,10 +324,11 @@ def headline(tag: str) -> str:
 
 def testcase_tables(tag: str) -> str:
     out: List[str] = []
-    for circ in CIRCS:
+    for case in sorted(SIMPLE_V1_CASES, key=lambda item: item.tier):
+        circ = case.result_key
         title, gate = CIRC_LABEL[circ]
-        out += [f"#### {title}", "", f"*Verdict is the gate's exit code; the number is the {gate}.*", "",
-                "| group | " + " | ".join(TECHS) + " |",
+        out += [f"### {case.tier.split('_')[0]} — {title}", "", f"*Verdict is the gate's exit code; the number is the {gate}.*", "",
+                "| model size | " + " | ".join(TECHS) + " |",
                 "|---|" + "---|" * len(TECHS)]
         dagger = False
         for tier in TIERS:
@@ -372,7 +372,7 @@ def by_tech_rollup(tag: str) -> str:
 
 
 def by_scale_rollup(tag: str) -> str:
-    out = ["| group | " + " | ".join(TECHS) + " | all |",
+    out = ["| model size | " + " | ".join(TECHS) + " | all |",
            "|---|" + "---|" * (len(TECHS) + 1)]
     for tier in TIERS:
         cells, tp, tn = [], 0, 0
@@ -411,13 +411,13 @@ def _ac_mark(r: Optional[Dict]) -> str:
 def device_tables(tag: str) -> str:
     out: List[str] = []
     for suite, title, error_unit in (
-            ("verify_nn_multi_tech_dc", "Parametric DC — `verify_nn_multi_tech_dc`",
+            ("verify_nn_multi_tech_dc", "L0 · Parametric DC — `verify_nn_multi_tech_dc`",
              "µA"),
-            ("verify_nn_multi_tech_tran", "Parametric transient — `verify_nn_multi_tech_tran`",
+            ("verify_nn_multi_tech_tran", "L2 · Parametric transient — `verify_nn_multi_tech_tran`",
              "mV")):
         out += [f"**{title}** *(mean NRMSE % / mean MRE % / min R² / "
                 f"max error {error_unit}; passing/total configs in parentheses)*", "",
-                "| group | " + " | ".join(TECHS) + " | pass |",
+                "| model size | " + " | ".join(TECHS) + " | pass |",
                 "|---|" + "---|" * (len(TECHS) + 1)]
         for tier in TIERS:
             cells, p, n = [], 0, 0
@@ -438,9 +438,9 @@ def device_tables(tag: str) -> str:
                 out.append(f"| {tier} | " + " | ".join(cells) + f" | {p}/{n} |")
         out.append("")
 
-    out += ["**Device CS-amp AC** — NMOS / PMOS "
+    out += ["**L1 · Device CS-amp AC** — NMOS / PMOS "
             "*(gate: gain0 ≤1.5 dB, f3db ratio ∈[0.7, 1.43], magNRMSE ≤10 %)*", "",
-            "| group | " + " | ".join(TECHS) + " | pass /10 |",
+            "| model size | " + " | ".join(TECHS) + " | pass /10 |",
             "|---|" + "---|" * (len(TECHS) + 1)]
     for tier in TIERS:
         cells, p, n = [], 0, 0
@@ -457,10 +457,10 @@ def device_tables(tag: str) -> str:
         if n:
             out.append(f"| {tier} | " + " | ".join(cells) + f" | **{p}/{n}** |")
 
-    out += ["", "**Opamp open-loop AC** — DC-gain error "
+    out += ["", "**L3 · Opamp open-loop AC** — DC-gain error "
             "*(gate: ≤3 dB, GBW ratio ∈[0.6, 1.67], PM err ≤15°, "
             "valid refined reference and converged NN OP)*", "",
-            "| group | " + " | ".join(TECHS) + " | pass /5 |",
+            "| model size | " + " | ".join(TECHS) + " | pass /5 |",
             "|---|" + "---|" * (len(TECHS) + 1)]
     for tier in TIERS:
         cells, p, n = [], 0, 0
@@ -650,7 +650,7 @@ def scoreboard() -> str:
 
 
 def _techs_measured(tag: str) -> List[str]:
-    """Techs with at least one measured simple-v1 cell in these groups."""
+    """Techs with at least one measured qualification cell in these groups."""
     got = []
     for tech in TECHS:
         for tier in TIERS:
@@ -681,7 +681,7 @@ def denominator_note(tag: Optional[str]) -> str:
                 "/20 total here and a /16 total there can be the same "
                 "measurement.")
     if not sizes:
-        return "No simple-v1 cells measured yet."
+        return "No qualification cells measured yet."
     lo, hi = min(sizes), max(sizes)
     span = f"**/{lo}**" if lo == hi else f"**/{lo}–/{hi}**"
     return (f"Totals are {span}, against the /20 these reports target "
@@ -703,7 +703,7 @@ BUILDERS = {
 
 
 def campaign_provenance(tag: str) -> str:
-    """Render immutable provenance for a generated clean report."""
+    """Render immutable provenance for a generated qualification report."""
     version = REPORT_PASS[tag]
     if version in CAMPAIGN_UNITS:
         return _units_provenance(version)
@@ -761,13 +761,13 @@ def _units_provenance(version: str) -> str:
 
 
 def build(tag: str, check: bool) -> bool:
-    tpl = TPL / f"{FILE_STEM[tag]}-clean.md.in"
+    tpl = TPL / f"{FILE_STEM[tag]}.md.in"
     if not tpl.exists():
-        print(f"  no template for {FILE_STEM[tag]}-clean, skipped")
+        print(f"  no template for {FILE_STEM[tag]}, skipped")
         return True
     version = REPORT_PASS[tag]
     complete = _matrix_complete_in_pass(tag, version)
-    dest = DOCS / f"{FILE_STEM[tag]}-clean.md"
+    dest = DOCS / f"{FILE_STEM[tag]}.md"
     if not complete:
         expected = PRESERVED_REPORT_SHA256.get(tag)
         actual = (hashlib.sha256(dest.read_bytes()).hexdigest()
@@ -808,7 +808,7 @@ def build_readme(check: bool) -> bool:
                   if dest.exists() else None)
         preserved = actual == PRESERVED_README_SHA256
         state = "checksum verified" if preserved else "MISSING OR DRIFTED"
-        print(f"  {dest.name}: clean matrix incomplete "
+        print(f"  {dest.name}: qualification matrix incomplete "
               f"({', '.join(incomplete)}), {state}")
         return preserved
     text = tpl.read_text().replace("<!--SCOREBOARD-->", scoreboard())

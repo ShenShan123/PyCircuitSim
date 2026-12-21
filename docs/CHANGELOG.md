@@ -14,8 +14,8 @@ reports removed on 2026-12-16 are at `47b8240`
 - AnalogGym denominators changed as decks were measured, quarantined or
   pruned. Compare totals only over an identical basket.
 - Generated reports, not this ledger, own detailed score tables.
-- V7.7.8 cut simple-v2 from 30 to 23 cases (1,200 → 920 cells for 40
-  checkpoint groups). The clean pool and the simple-v1 `/20` are unchanged.
+- V7.7.8 cut topology diagnostics from 30 to 23 cases (1,200 → 920 cells for 40
+  checkpoint groups). The gate inventory and the circuit qualification `/20` are unchanged.
 
 ## V7.8.2 — opt-in DirectNet ensemble
 
@@ -52,17 +52,25 @@ resume, V7.8.1 cleanup, technology restrictions and later report promotion.
 
 ## V7.8 — encoder–decoder BSIM-AR option
 
+### 2026-12-20 — Results grouped by testcase tier
+
+Reference traces, evaluation jobs and standalone outputs now follow the
+[template tiers](../README.md#results-by-testcase-tier). The original
+cross-tier manifests and collected data remain intact. Regrouping the
+1,560 campaign jobs changed no measurements or denominators. The model
+reports distinguish model size from testcase tier.
+
 ### 2026-12-19 — V7.8.0 report promotion
 
 The V7.8.0 campaign replaces V7.7.6 as the score of record (user). It scores
 the same 80 V7.7.2-trained bundles on runtime `c617d9c`; no checkpoint is
 promoted and the encoder–decoder stays opt-in.
 
-- Clean reports render from the V7.8.0 `r2` clean pool. It was collected as
+- Qualification reports use the V7.8.0 `r2` gate collection. It was collected as
   four per-size units, so `v730_docs_build.py` gained a multi-unit pass
-  (`--campaign v780_r2_clean`): each unit is checked against its own manifest,
+  (`--campaign v780_r2`): each unit is checked against its own manifest,
   all must share one gate commit, and a size measured twice is refused.
-- Every verdict is unchanged. Strict simple-v1 by size stays DirectNet 18, 20,
+- Every verdict is unchanged. Strict circuit scores by size stays DirectNet 18, 20,
   20, 20/20 and BSIM-AR 19, 17, 20, 20/20. Only the 6T SRAM read SNM metrics
   move, because the reference bakes each NFIN point's own bin (V7.7.7); for
   example DirectNet small TSMC5 goes from 6.10% to 1.93%.
@@ -121,8 +129,7 @@ runtime `c617d9c`).
   - The `FAMILY=` deck assertion accepts `directnet`/`bsimar`.
   - Unchanged, because they are stored in files: the marker `family` values
     `directnet-full`/`bsimar-full`, which published bundles and campaign
-    manifests hash, the `dnf`/`tff` stems and campaign IDs such as
-    `v762_directnet_full_clean`.
+    manifests hash, the `dnf`/`tff` stems and historical campaign IDs.
   - Entries below keep their original names. Before V7.7.0, a bare
     "DirectNet" or "BSIM-AR" there means the retired reduced LEVEL=73/74
     family.
@@ -312,7 +319,7 @@ per-cell tables.
 
 2026-12-05. No checkpoint promoted; published scores remain V7.7.6.
 
-- **Seven simple-v2 cases deleted** (34 → 27): `ring_osc_supply`,
+- **Seven diagnostic circuits deleted** (34 → 27): `ring_osc_supply`,
   `switchcap_multicycle`, `inverter_chain`, `transmission_gate_hold`,
   `bias_tree_fanout_{3t,5t,9t}`; 35 jobs per model/size/technology instead of
   42. In the V7.7.6 `off` arm none had a FAIL or ERROR row, together they cost
@@ -455,12 +462,12 @@ V7.7.2 bundles.
 
 ### 2026-10-01 — V7.7.6 report promotion and evidence purge
 
-- Clean reports render from the V7.7.6 scored arm (`ff4234b`, manifest
-  `297868d0`). Strict simple-v1 by size: DirectNet 18, 20, 20, 20/20; BSIM-AR
+- Qualification reports used the V7.7.6 scored arm (`ff4234b`, manifest
+  `297868d0`). Strict circuit scores by size: DirectNet 18, 20, 20, 20/20; BSIM-AR
   19, 17, 20, 20/20 (medium counts the TSMC12 Miller cell, failing only at 4
   threads, as `ERROR`).
 - Removed 14 superseded reports; they remain at `bde2c11`, and links point
-  there. The simple-v2 contract moved to `methodology.md` §2.
+  there. The diagnostic contract moved to `methodology.md` §2.
 - Local purge: `results/` 37 → 13 GB, twelve campaign worktrees, the 15 GB
   regate directory. Kept `v771_r2_checkpoints`/`v771_r2_data` (280 artifacts,
   10 datasets) and the V7.7.6 worktree. 1,175 tests.
@@ -523,7 +530,7 @@ technologies, not three; four BSIM-AR error labels were wrong.
 ### 2026-09-15 — V7.7.5 checkpoint targeted round 2
 
 [Round 2](https://github.com/ShenShan123/PyCircuitSim/blob/bde2c11/docs/accuracy/v775-round2.md):
-23 simple-v2 cases (920 cells) plus ring/Miller at OMP 2/4 (160 cells), after
+23 diagnostic circuits (920 cells) plus ring/Miller at OMP 2/4 (160 cells), after
 both round-1 harness defects were fixed. 65 checked support rejections are
 Newton trial states, not missing data. NGSPICE's first `uic` step overshoots
 the rails (NOR2 `v(pint)` −1.165 V), causing 0.52–1.92 V errors that are not
@@ -535,7 +542,7 @@ cost per cell.
 
 [Round 1](https://github.com/ShenShan123/PyCircuitSim/blob/bde2c11/docs/accuracy/v775-quick-round1.md):
 80 V7.7.2 bundles, 480 nominal OMP=1 cells; a continue/stop check, not a
-qualification. Simple-v1 by size: DirectNet-Full 18, 20, 20, 20/20; BSIM-AR-Full
+qualification. Circuit gates by size: DirectNet-Full 18, 20, 20, 20/20; BSIM-AR-Full
 19, 18, 20, 20/20, at 35–187× DirectNet cost on ring and switch-cap.
 
 ### 2026-09-12 — V7.7.2 model evaluation scheduled
@@ -572,7 +579,7 @@ Maintenance release; no training or accuracy promotion.
   outputs. Every backend option is reachable. No new model.
 - Planned a separately provenanced arm scoring the corrected runtime on V7.7.2
   checkpoints; the 09-12 evaluation and V7.7.6 realized it. Not done: freeze
-  simple-v2 thresholds after a 3-repeat LEVEL=72 matrix, and retire
+  diagnostic thresholds after a 3-repeat LEVEL=72 matrix, and retire
   `circuit_sweep.py` now that the 3/7/9-stage templates exist.
 
 ### V7.7.2 — complete four-terminal model refresh (training complete 2026-09-11)
@@ -621,7 +628,7 @@ no threshold or denominator change. All 80 analysis layouts across 47 metric
 profiles get identity and mutation checks, which found PMOS
 self-biased-cascode compliance measured with the NMOS sweep orientation. The
 NN flat/nested buffer gate runs DC, transient and AC. Merged the duplicated
-full-terminal contract modules. 567 tests; 600/600 clean jobs.
+full-terminal contract modules. 567 tests; 600/600 gate jobs.
 
 ### V7.6.9 — harness coverage audit: untested features and engine agreement (2026-09-04)
 
@@ -640,7 +647,7 @@ no threshold or denominator change.
 
 ### V7.6.8 — fail-closed circuit evidence and missing-model coverage (2026-09-03)
 
-- Froze SHA-256 hashes of all 40 simple-v1 decks; the `/20` is unchanged.
+- Froze SHA-256 hashes of all 40 circuit qualification decks; the `/20` is unchanged.
 - Partial or unconverged solves can no longer be characterized diagnostics.
   Rows record family, checkpoint pins, campaign digest, threads and error
   origin; physical parity covers values, waveforms, temperature, `.ic`,
@@ -658,9 +665,9 @@ no threshold or denominator change.
 
 ### V7.6.7 — evaluation coverage: device integrity, self-bias, and feedback (2026-09-02)
 
-Motivation: DirectNet-Full L75 `large` scored 20/20 simple-v1, 10/10 device AC
+Motivation: DirectNet-Full L75 `large` scored 20/20 circuit qualification, 10/10 device AC
 and 100/100 inverter configurations while solving 0/248 AnalogGym decks. All
-additions are diagnostics; simple-v1 is unchanged.
+additions are diagnostics; circuit qualification is unchanged.
 
 - Renamed `examples/` to `circuit_templates/` with tiers L0–L4 plus
   `subcircuits/`; `template_deck()` enforces one tier per topology.
@@ -682,8 +689,8 @@ additions are diagnostics; simple-v1 is unchanged.
   candidate and reference decks; test artifacts moved to `results/tests/`.
 - Provenance: untracked files count as dirty; manifests require a clean
   worktree; bundles carry checksum-bound dataset identity.
-- Versioned the existing matrix as `simple-v1` (/20 unchanged) and added 12
-  held-out `simple-v2` topology pairs outside qualification totals.
+- Versioned the existing matrix as the circuit qualification score (/20 unchanged) and added 12
+  held-out topology pairs outside qualification totals.
 
 ### Post-V7.6.4 — LEVEL=76 simple-circuit recovery (2026-09-01)
 
@@ -720,7 +727,7 @@ widening ([report](https://github.com/ShenShan123/PyCircuitSim/blob/bde2c11/docs
 Fixed the PMOS scalar-current comparison sign; added checksum-bound
 dataset-to-checkpoint provenance. 40 clean bundles, one 240-job pass: strict
 8, 5, 5, 7/20 small → XL; AnalogGym large 0/248. LEVEL=75 rejected for
-promotion; LEVEL=73 large stayed served ([report](accuracy/DirectNet-L75-clean.md)).
+promotion; LEVEL=73 large stayed served ([report](accuracy/DirectNet-L75.md)).
 
 ### V7.6.1 — full-terminal BSIM-AR and campaign integrity (2026-08-27)
 

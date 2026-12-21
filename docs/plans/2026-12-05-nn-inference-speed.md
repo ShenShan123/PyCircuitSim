@@ -180,7 +180,7 @@ its opt-in status requires.
 - **Use, or distill into, DirectNet where the V7.7.6 tables show no
   BSIM-AR advantage.** BSIM-AR costs 25–100× per evaluation, so the largest
   saving is not running it where DirectNet already matches it. Which gates
-  those are is an accuracy question for the clean reports, not settled
+  those are is an accuracy question for the qualification reports, not settled
   here. A distilled non-autoregressive student is the research version of
   the same idea.
 

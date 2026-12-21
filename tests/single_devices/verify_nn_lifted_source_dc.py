@@ -84,7 +84,7 @@ LIFTED_CASE_ID = "nn_lifted_source_dc"
 LIFTED_DEVICES = ("nmos", "pmos")
 RESULTS_DIR = Path(os.environ.get(
     "PYCIRCUITSIM_NN_RESULTS",
-    str(PROJECT_ROOT / "results" / "tests" / "nn_lifted_source_dc"),
+    str(PROJECT_ROOT / "results" / "tests" / "L0_devices" / "nn_lifted_source_dc"),
 ))
 
 

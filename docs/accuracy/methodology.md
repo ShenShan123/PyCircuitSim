@@ -2,7 +2,7 @@
 
 This file defines the shared scoring contract for `docs/accuracy/`. Release
 outcomes and retractions belong in [`docs/CHANGELOG.md`](../CHANGELOG.md);
-family-specific measurements belong in the corresponding `*-clean.md` report.
+family-specific measurements belong in the [corresponding family report](README.md#current-reports).
 
 ## 1. Ground truth and scope
 
@@ -25,14 +25,14 @@ are recoverable from the revision recorded in the
 The authoritative verdict is the verification script's exit code, not a
 printed metric interpreted by eye.
 
-| simple-v1 qualification gate | pass condition |
+| L2–L3 qualification gate | pass condition |
 |---|---|
 | `verify_circuit_ring_osc.py` | period error ≤ 5% |
 | `verify_circuit_opamp.py` | open-loop DC gain error ≤ 10%; trip shift is diagnostic |
 | `verify_circuit_sram_snm.py` | every lobe is positive and lobe NRMSE ≤ 10% at every NFIN corner |
 | `verify_circuit_switchcap.py` | transfer error ≤ 5% of VDD and droop ≤ max(10% of reference droop, 0.1% of VDD) |
 
-The simple-v1 score is 4 circuits × 5 technologies = **20 cells per tier**.
+The circuit qualification score is 4 circuits × 5 technologies = **20 cells per model size**.
 Reports before V7.3 used four electrically distinct technologies and `/16`;
 rescale before comparing totals.
 
@@ -52,7 +52,7 @@ missing gate.
 | `verify_terminal_integrity.py` | diagnostic four-terminal current/KCL and 4x4 transcapacitance accuracy |
 | `verify_nn_subckt.py` | diagnostic flat-versus-nested NN DC, transient, and AC equivalence against LEVEL=72 |
 
-### Simple-v2 topology diagnostics
+### L1–L4 topology diagnostics
 
 `verify_circuit_topologies.py` adds a held-out composition ladder covering
 single-stage, logic, transmission-gate, differential, active-load, self-bias,
@@ -62,13 +62,13 @@ AC analyses from canonical templates in
 declared in `tests/common/simple_circuit_catalog.py`; the tiers are defined in
 [`circuit_templates/README.md`](../../circuit_templates/README.md).
 
-Simple-v2 rows are **diagnostics**, are held out from training, and do not
-change the historical simple-v1 `/20` denominator. Numerical mismatches
+These held-out rows are **diagnostics** and leave the four-gate `/20`
+denominator unchanged. Numerical mismatches
 remain diagnostic; an uncharacterizable requested cell is an explicit
 `ERROR`.
 
 V7.7.8 trimmed the inventory from 30 to 23 cases (920 instead of 1,200
-cells for the 40 checkpoint groups). Compare simple-v2 totals only within
+cells for the 40 checkpoint groups). Compare diagnostic totals only within
 one inventory; the
 [changelog](../CHANGELOG.md#v778--trimmed-evaluation-inventory-and-tutorial-scripts)
 lists the removed cases and the coverage they took with them.
@@ -89,7 +89,7 @@ lists the removed cases and the coverage they took with them.
 - **AC phase.** Every AC analysis reports `phase_maxerr_deg` next to the
   magnitude NRMSE.
 
-Promote simple-v2 into a new score version only when all of these hold:
+Promote a diagnostic circuit into a new score version only when all of these hold:
 
 1. LEVEL=72 produces three repeatable, complete traces at every proposed cell.
 2. Each gate answers one declared question with a frozen threshold and unit.
@@ -114,6 +114,13 @@ counts as failure. SRAM and switchcap use one pinned run. Gates also set
 The scored axis is CPU-only (`CUDA_VISIBLE_DEVICES=""`). CUDA and other
 floating-point-perturbing optimizations require separate fidelity gates and
 never replace the CPU score.
+
+[Result directories](../../README.md#results-by-testcase-tier) follow the
+testcase tier. L2 and L3 each contain both qualification and diagnostic
+circuits. L0 holds single-device checks, including the lifted-source test.
+Hierarchy fixtures use `subcircuits/`. Each new tier has its own manifest.
+For an archived pass, verify the original cross-tier collection and its
+unchanged digest before using any tier summary.
 
 Every cell receives an isolated result directory below `results/`. Parallel
 jobs must not share `PYCIRCUITSIM_SIMPLE_RESULTS` or
@@ -209,13 +216,13 @@ A report is publishable only when all of the following hold:
 - Reference and candidate decks are rendered and compared before a numerical
   mismatch is attributed to the model.
 
-The current clean pool contains DirectNet and BSIM-AR × 4 tiers × 5
+The evaluation matrix covers DirectNet and BSIM-AR × 4 model sizes × 5
 technologies, with every catalog and device suite generated from one source.
 `scripts/v710_regate_jobs.py` is the denominator source of truth; record its
 job count and digest with every campaign. Older 480- and 600-job campaigns are
 not interchangeable when their suite sets differ.
 Report generation fails closed unless the applicable matrix and checkpoint
-artifacts are complete. The shared builder emits clean LEVEL=75/76 reports;
+artifacts are complete. The shared builder emits LEVEL=75/76 qualification reports;
 named recipe evaluations remain separate experiments under their run roots.
 Package maintenance versions do not change a report's campaign or source
 identity and do not imply that an unfinished evaluation has completed.
@@ -280,7 +287,7 @@ therefore change verdict between otherwise equivalent training runs.
 
 Use the `pycircuitsim` conda environment and repository NGSPICE binary. The
 authoritative launch, coverage, and report-build commands are in the
-[README](../../README.md#run-the-complete-clean-checkpoint-matrix).
+[README](../../README.md#run-the-complete-checkpoint-matrix).
 
 Historical raw trees are not mixed into a current pass. If complete local
 evidence is absent, the builder may preserve an already committed report only

@@ -121,7 +121,7 @@ it exists to catch:
 A token exists so that one topology can serve several experiments. The opamp's
 source specs (`VDD_SPEC`, `VINP_SPEC`, `VINN_SPEC`) are the worked example:
 their defaults render byte-identically to the pre-token deck, which is what
-keeps the frozen simple-v1 opamp cell unchanged while the same file also
+keeps the frozen L3 opamp qualification cell unchanged while the same file also
 serves the CMRR and PSRR experiments.
 
 ## Ownership

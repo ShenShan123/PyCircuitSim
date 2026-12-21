@@ -73,7 +73,7 @@ Why the V7.7.2 bundles (verified 2026-12-09; probe evidence deleted on
 | C1 | Regenerate the 10 canonical datasets (`main.py data`); compare arrays against `results/v771_r2_data` | done 2026-12-09: all 36 sample arrays of every dataset bit-identical; only 5 provenance arrays differ (command, release, commit, modelcard text hashes, and the unused class name `drain_origin`) |
 | C2 | Train the encoder–decoder: 40 bundles (small to XL) in `checkpoints_ed/`, clean recipe, GPUs 0/3/4 by A100 UUID (GPU 2 excluded, user 2026-12-11 and 2026-12-14; CUDA's default index 0 is the Blackwell). TSMC7 large and XL are skipped (user, 2026-12-14), so 36 bundles | **2026-12-16 03:10Z: 29/36 done; six trainers run and one is queued.** Four XL bundles finished before the reboot, each after 300 epochs: `tsmc12` pmos, `tsmc5` nmos and pmos, and `tsmc16` pmos. After the 01:53Z reboot every interrupted job resumed: XL nmos `tsmc6` after epoch 140, `tsmc12` after 247 and `tsmc16` (seed 43) after 96. XL `tsmc6` pmos and large pmos `tsmc12` and `tsmc16` started fresh, and large `tsmc6` pmos waits for a slot. Training should end about 12-17 15:00–19:00Z; see [Restart 2026-12-16](#restart-2026-12-16). Retrained small DirectNet and decoder-only (20 bundles) are kept as a cross-check |
 | C3 | Evaluate, off and fast arms together: `r2` (DirectNet and decoder-only at all four sizes; 1,560 cells per arm), `ed` (small to XL; 780, now 702 without TSMC7 large and XL) and the `main` small cross-check (390) | **done 2026-12-19 14:52Z: 27/27 units, both arms.** Report: [`v780-evaluation.md`](../accuracy/v780-evaluation.md) |
-| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z; still 96% at 17:17Z, under 1% at 19:17Z, so treat 19:17Z as the end). The `r2` small simple-v2 cell-hour ratio is not a speed measurement: 217 of its 230 off-arm cells ran after the reboot, mostly during the saturation, while its fast arm ran before the shutdown. The same holds for `ed` medium clean and simple-v2 and `r2` medium clean and simple-v2: their fast arms ran before the 12-12 crash and their off arms after it, at load about 95. `ed` large and XL cover four technologies against `r2`'s five, so compare families on the common technologies and rescale any total. Do not rerun `analysis/interim.py` as it stands ([Restart and decisions](#restart-2026-12-13-and-decisions-2026-12-14)) | **done 2026-12-19: scored report [`v780-evaluation.md`](../accuracy/v780-evaluation.md)** (`analysis/c4_report.py`). Attribution: 87 flipped rows in batches b1–b3 (b4, `ed` XL clean, has none); every control bit-identical; P4 sole cause of 32 and involved in 68, P3 alone 10, P2 alone 5; three cells resolved by knob pairs; AR-M TSMC5 `opamp_rejection` (4 rows) needs three or more knobs. Concurrent per-cell speed pairs exist only for `ed` large simple-v2 (4 cells) and three `ed` canaries; ED-XL rows differ from October only in TSMC16 (seed-43 nmos) |
+| C4 | Report: scoreboard, ED versus DO, arm comparison, retrained-versus-V7.7.2 cross-check. In the speed comparison, flag by start time every cell that ran while the data disk (`/dev/sdd`) was saturated after the reboot (about 95% busy from 2026-12-10 12:00Z; still 96% at 17:17Z, under 1% at 19:17Z, so treat 19:17Z as the end). The `r2` small diagnostic cell-hour ratio is not a speed measurement: 217 of its 230 off-arm cells ran after the reboot, mostly during the saturation, while its fast arm ran before the shutdown. The same holds for `ed` medium gate and diagnostic and `r2` medium gate and diagnostic units: their fast arms ran before the 12-12 crash and their off arms after it, at load about 95. `ed` large and XL cover four technologies against `r2`'s five, so compare families on the common technologies and rescale any total. Do not rerun `analysis/interim.py` as it stands ([Restart and decisions](#restart-2026-12-13-and-decisions-2026-12-14)) | **done 2026-12-19: scored report [`v780-evaluation.md`](../accuracy/v780-evaluation.md)** (`analysis/c4_report.py`). Attribution: 87 flipped rows in batches b1–b3 (b4, `ed` XL gate collection, has none); every control bit-identical; P4 sole cause of 32 and involved in 68, P3 alone 10, P2 alone 5; three cells resolved by knob pairs; AR-M TSMC5 `opamp_rejection` (4 rows) needs three or more knobs. Concurrent per-cell speed pairs exist only for `ed` large diagnostic (4 cells) and three `ed` canaries; ED-XL rows differ from October only in TSMC16 (seed-43 nmos) |
 
 Arms, same commit, same bundles, run concurrently:
 
@@ -92,8 +92,8 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 
 ## Closeout (2026-12-19, user)
 
-- **Score of record:** V7.8.0 replaces V7.7.6. Both clean reports render from
-  the `r2` clean pool (four per-size units, `--campaign v780_r2_clean`). Only
+- **Score of record:** V7.8.0 replaces V7.7.6. Both qualification reports render from
+  the `r2` gate collection (four per-size units, `--campaign v780_r2`). Only
   the SRAM read SNM metrics change; see the
   [changelog](../CHANGELOG.md#2026-12-19--v780-report-promotion).
 - **No three-knob reruns.** AR-M TSMC5 `opamp_rejection` stays
@@ -105,7 +105,7 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
 
 - **Clean reboot.** The host shut down at 10:01Z and booted at 10:09Z. The
   crontab watchdog relaunched the evaluation supervisor at 10:13Z with
-  23/27 units complete. The four `ed` large and XL clean and simple-v2 units
+  23/27 units complete. The four `ed` large and XL gate and diagnostic units
   resumed: finished cells were skipped and in-flight cells restarted from
   zero. Those were mostly ring-oscillator and SRAM cells, about 2.3 h into
   their run. The A100 that kept faulting (the old index 2) is no longer on
@@ -137,9 +137,9 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
     section must flag every `ed` large and XL cell that ran from 12:21Z
     until batch 1 ends** as running beside the reruns.
   - `watchdog.sh` there resumes any driver after a reboot and chains them:
-    batch 2 (`ed` large and XL simple-v2) once both units are complete,
-    batch 3 (`ed` large clean) once it is complete, batch 4 (`ed` XL
-    clean) at 27/27, and after each batch `pairs.py` on its `interaction`
+    batch 2 (`ed` large and XL diagnostics) once both units are complete,
+    batch 3 (`ed` large gate collection) once it is complete, batch 4 (`ed` XL
+    gate collection) at 27/27, and after each batch `pairs.py` on its `interaction`
     cells. It runs from the user crontab at minutes 7, 27 and 47
     (user, 2026-12-18).
 - **Batch 1 result (12:21:35Z–18:29:25Z; 293/293 collected).** Every rerun
@@ -154,11 +154,11 @@ Cost estimate (2026-10-10 campaign and V7.7.6):
   `r2` AR-XL TSMC5 `ota_5t_buffer`, DN-M TSMC16 `beta_multiplier`, AR-M
   TSMC5 `opamp_rejection`). A flip that no pair reproduces stays
   `interaction (3+ knobs)`.
-- **Evaluation 25/27 at 03:50Z (12-19).** `ed` large simple-v2 finished at
-  12-18 19:32Z and XL simple-v2 at 12-19 02:55Z. Only the two clean units
+- **Evaluation 25/27 at 03:50Z (12-19).** `ed` large diagnostics finished at
+  12-18 19:32Z and XL diagnostics at 12-19 02:55Z. Only the two gate units
   remain, and their `off` arms set the pace: large at 59/60 cells, XL at
-  6/60 (ring-oscillator cells). `ed` large clean finished at 05:12Z
-  (26/27); XL clean's `off` arm is at 8/60.
+  6/60 (ring-oscillator cells). `ed` large gate collection finished at 05:12Z
+  (26/27); XL gate collection's `off` arm is at 8/60.
 
 ## Training complete (2026-12-18)
 
@@ -474,12 +474,12 @@ training commit.
 
 C4 inputs that the interim report does not carry:
 
-- **The `r2` large clean pass→ERROR rows are one cell** (DirectNet large
+- **The `r2` large gate collection pass→ERROR rows are one cell** (DirectNet large
   TSMC6 scored `opamp` `transfer`, repeated at OMP 1/2/4). One-knob reruns
   attribute it to **P4 (batched devices)**: the DC solve visits
   `Vbs = −0.906 V` on `Mn1`, outside the certified box (about −0.89 V), and
   P4's float32 batch rounding moved the Newton path there
-  (`analysis/knob_attr/`).
+  (`analysis/knob_attr/L3_blocks/`).
 - **The 13.9 pp outlier** is DirectNet large TSMC12 `nn_subckt` AC: NRMSE
   79% off and 93% fast, an already ill-conditioned row. AC reads the
   Jacobian, which P2 perturbs.

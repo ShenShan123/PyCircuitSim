@@ -37,7 +37,7 @@ from tests.common.bsimcmg_dc import (
 )
 from tests.common.base import parse_csv_choices  # noqa: E402
 
-RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "bsimcmg_dc" / "comprehensive"
+RESULTS_DIR = PROJECT_ROOT / "results" / "tests" / "L0_devices" / "bsimcmg_dc" / "comprehensive"
 
 
 def build_vt_sweep(tech: TechProfile, devices: List[str]) -> List[DCTestConfig]:
